@@ -1,0 +1,174 @@
+//! Mixer and FX.
+
+use super::tracks::meter;
+use crate::effects;
+use crate::ui::canvas::*;
+use crate::ui::draw::{Style, COLUMN};
+use crate::ui::*;
+
+impl Ui {
+    pub(in crate::ui) fn draw_mixer(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        if self.shown_tab(studio.project) == 0 {
+            for number in 0..TRACKS {
+                self.draw_strip(canvas, studio, number);
+            }
+            // What the knobs turn.
+            let row = match self.mix_row {
+                0 => Rect::new(2, 42, 1276, 193),
+                n => Rect::new(2, 238 + i32::from(n - 1) * 29, 1276, 30),
+            };
+            canvas.outline(row, 8, WHITE, 2);
+        } else {
+            self.draw_sends(canvas, studio.project);
+        }
+    }
+
+    /// One track, in the column of its knob and pads.
+    fn draw_strip(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize) {
+        let track = &studio.project.tracks[number];
+        let x = number as i32 * COLUMN + 4;
+        let color = TRACK_COLORS[number];
+        let column = Rect::new(x, 4, 152, 432);
+        canvas.round(column, 8, PANEL);
+        self.area(column, Tap::Track(number as u8));
+        let chip = Rect::new(x + 8, 10, 136, 28);
+        canvas.round(chip, 6, color);
+        let name = self.track_name(studio.project, number);
+        canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
+        let volume = f32::from(track.volume) / 200.0;
+        meter(canvas, Rect::new(x + 64, 46, 24, 184), volume, color);
+        let cap = 46 + 184 - 184 * i32::from(track.volume.min(200)) / 200;
+        canvas.round(Rect::new(x + 46, cap - 3, 60, 7), 3, WHITE);
+        self.area(Rect::new(x, 44, 152, 190), Tap::MixRow(0));
+        self.draw_strip_values(canvas, studio, number, x);
+        let mute = Rect::new(x + 8, 330, 136, 50);
+        let muted = self.muted >> number & 1 != 0;
+        let style = Style::on(muted, Style::Soft);
+        let tap = Tap::Mute(number as u8);
+        self.push_button(canvas, mute, ("Mute", Face::S22), style, tap);
+        let solo = Rect::new(x + 8, 384, 136, 46);
+        let soloed = self.soloed >> number & 1 != 0;
+        let style = Style::on(soloed, Style::Soft);
+        let tap = Tap::Solo(number as u8);
+        self.push_button(canvas, solo, ("Solo", Face::S22), style, tap);
+    }
+
+    fn draw_strip_values(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize, x: i32) {
+        let track = &studio.project.tracks[number];
+        let pan = match track.pan {
+            0 => text(format_args!("Center")),
+            1.. => text(format_args!("R {}", track.pan)),
+            _ => text(format_args!("L {}", -i16::from(track.pan))),
+        };
+        let rows = [
+            ("Pan", pan),
+            (
+                "Reverb",
+                text(format_args!("{}", studio.project.sends.reverb[number])),
+            ),
+            (
+                "Delay",
+                text(format_args!("{}", studio.project.sends.delay[number])),
+            ),
+        ];
+        for (n, (label, value)) in rows.into_iter().enumerate() {
+            let rect = Rect::new(x + 8, 240 + n as i32 * 29, 136, 26);
+            canvas.round(rect, 4, SOFT);
+            let inner = Rect::new(rect.x + 6, rect.y, rect.wide - 12, rect.high);
+            canvas.text(inner, label, Face::M17, DIM, Align::Left);
+            canvas.text(inner, value.as_str(), Face::B18, TEXT, Align::Right);
+            self.area(rect, Tap::MixRow(n as u8 + 1));
+        }
+    }
+
+    /// The two sends and the master, each over the knobs that turn it.
+    fn draw_sends(&mut self, canvas: &mut Canvas, project: &Project) {
+        let returns = project.sends.returns;
+        let master = self.extras.master;
+        for (x, wide, name, color, level) in [
+            (4, 472, "Reverb send", TRACK_COLORS[5], returns[0]),
+            (484, 472, "Delay send", TRACK_COLORS[4], returns[3]),
+            (964, 312, "Master", WHITE, master),
+        ] {
+            canvas.round(Rect::new(x, 4, wide, 432), 8, PANEL);
+            let chip = Rect::new(x + 8, 10, wide - 16, 34);
+            canvas.round(chip, 6, color);
+            canvas.text(chip, name, Face::B26, INK, Align::Center);
+            for side in [-40, 12] {
+                let level = f32::from(level) / 100.0;
+                let bar = Rect::new(x + wide / 2 + side, 60, 36, 360);
+                meter(canvas, bar, level, color);
+            }
+        }
+        let style = Style::on(project.sends.ping_pong, Style::Plain);
+        let rect = Rect::new(808, 312, 140, 54);
+        let label = ("Ping-pong", Face::S22);
+        self.push_button(canvas, rect, label, style, Tap::SendPingPong);
+        let unit = if returns[4] <= effects::LAST_NOTE {
+            "Notes"
+        } else {
+            "ms"
+        };
+        let rect = Rect::new(808, 372, 140, 54);
+        let label = (unit, Face::S22);
+        self.push_button(canvas, rect, label, Style::Plain, Tap::SendUnit);
+    }
+
+    pub(in crate::ui) fn draw_fx(&mut self, canvas: &mut Canvas, project: &Project) {
+        let slot = self.effect_slot();
+        for (n, insert) in project.inserts[slot].into_iter().enumerate() {
+            self.draw_insert(canvas, insert, n);
+        }
+        for (number, color) in TRACK_COLORS.into_iter().enumerate() {
+            let rect = Rect::new(number as i32 * COLUMN + 4, 340, 152, 92);
+            let name = self.track_name(project, number);
+            let style = if slot == number {
+                Style::Chosen(color)
+            } else {
+                Style::Panel
+            };
+            // On the master tab a track leads back to the track tab.
+            let tap = Tap::Track(number as u8);
+            self.push_button(canvas, rect, (name.as_str(), Face::B26), style, tap);
+            if slot != number {
+                let line = Rect::new(rect.x + 12, 344, 128, 5);
+                canvas.fill(line, color);
+            }
+        }
+    }
+
+    fn draw_insert(&mut self, canvas: &mut Canvas, insert: Insert, n: usize) {
+        let x = 4 + n as i32 * 640;
+        let card = Rect::new(x, 4, 632, 300);
+        canvas.round(card, 8, PANEL);
+        if n == self.insert {
+            canvas.outline(card, 8, WHITE, 4);
+        }
+        self.area(card, Tap::Insert(n as u8));
+        let title = text(format_args!("Insert {}", n + 1));
+        let at = Rect::new(x + 20, 16, 200, 28);
+        canvas.text(at, title.as_str(), Face::S22, DIM, Align::Left);
+        let name = effects::NAMES[usize::from(insert.kind) % effects::NAMES.len()];
+        let at = Rect::new(x, 90, 632, 70);
+        canvas.text(at, name, Face::B52, TEXT, Align::Center);
+        if insert.kind == effects::DELAY {
+            let button = Rect::new(x + 171, 166, 290, 52);
+            let style = Style::on(insert.ping_pong, Style::Plain);
+            let label = ("Ping-pong", Face::S22);
+            self.push_button(canvas, button, label, style, Tap::PingPong(n as u8));
+        } else if insert.kind != effects::NONE && !effects::sounds(insert.kind) {
+            let at = Rect::new(x, 172, 632, 40);
+            let note = "Makes no sound yet";
+            canvas.text(at, note, Face::S22, DIM, Align::Center);
+        }
+        let change = Rect::new(x + 20, 228, 290, 56);
+        let tap = Tap::ChangeEffect(n as u8);
+        let label = ("Change effect", Face::S22);
+        self.push_button(canvas, change, label, Style::Plain, tap);
+        let toggle = Rect::new(x + 322, 228, 290, 56);
+        let label = if insert.on { "On" } else { "Off" };
+        let style = Style::on(insert.on, Style::Plain);
+        let tap = Tap::ToggleEffect(n as u8);
+        self.push_button(canvas, toggle, (label, Face::S22), style, tap);
+    }
+}

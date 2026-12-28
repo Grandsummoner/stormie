@@ -1,0 +1,578 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Drums.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Drum kit",
+      "w": 1280,
+      "x": 0,
+      "y": 4000
+    },
+    "DrumsKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Drum kit, knob turned",
+      "w": 1280,
+      "x": 0,
+      "y": 4880
+    },
+    "Granular.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Granular",
+      "w": 1280,
+      "x": 4080,
+      "y": 4000
+    },
+    "GranularKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Granular, knob turned",
+      "w": 1280,
+      "x": 4080,
+      "y": 4880
+    },
+    "Launch.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Launch",
+      "w": 1280,
+      "x": 4080,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "How it works",
+      "w": 1280,
+      "x": 0,
+      "y": 0
+    },
+    "Mix.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Mixer: tracks",
+      "w": 1280,
+      "x": 0,
+      "y": 10000
+    },
+    "Mix2.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Mixer: sends and master",
+      "w": 1280,
+      "x": 1360,
+      "y": 10000
+    },
+    "Mix2Knobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Mixer: sends and master, knob turned",
+      "w": 1280,
+      "x": 1360,
+      "y": 10880
+    },
+    "MixKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Mixer: tracks, knob turned",
+      "w": 1280,
+      "x": 0,
+      "y": 10880
+    },
+    "Multisample.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Multisample",
+      "w": 1280,
+      "x": 1360,
+      "y": 4000
+    },
+    "MultisampleKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Multisample, knob turned",
+      "w": 1280,
+      "x": 1360,
+      "y": 4880
+    },
+    "NotesDrums.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Notes: drum kit",
+      "w": 1280,
+      "x": 0,
+      "y": 2000
+    },
+    "NotesDrumsKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Notes: drum kit, knob turned",
+      "w": 1280,
+      "x": 0,
+      "y": 2880
+    },
+    "NotesKeys.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Notes: multisample",
+      "w": 1280,
+      "x": 1360,
+      "y": 2000
+    },
+    "NotesKeysKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Notes: multisample, knob turned",
+      "w": 1280,
+      "x": 1360,
+      "y": 2880
+    },
+    "PresetMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Presets: menu",
+      "w": 1280,
+      "x": 1360,
+      "y": 6000
+    },
+    "PresetSave.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Presets: replace?",
+      "w": 1280,
+      "x": 2720,
+      "y": 6000
+    },
+    "Presets.dc.html": {
+      "h": 1229,
+      "is_interactive": true,
+      "title": "Presets",
+      "w": 1087,
+      "x": 96,
+      "y": 5919
+    },
+    "PresetsKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Presets, knob turned",
+      "w": 1280,
+      "x": 0,
+      "y": 6880
+    },
+    "PresetsPlaying.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Presets while playing",
+      "w": 1280,
+      "x": 4080,
+      "y": 6000
+    },
+    "Proj.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Project",
+      "w": 1280,
+      "x": 0,
+      "y": 8000
+    },
+    "ProjAsk.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Unsaved changes",
+      "w": 1280,
+      "x": 4080,
+      "y": 8000
+    },
+    "ProjLoad.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Load a project",
+      "w": 1280,
+      "x": 2720,
+      "y": 8000
+    },
+    "ProjLoadKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Load a project, knob turned",
+      "w": 1280,
+      "x": 2720,
+      "y": 8880
+    },
+    "ProjMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Project: menu",
+      "w": 1280,
+      "x": 1360,
+      "y": 8000
+    },
+    "Sampler.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Sampler",
+      "w": 1280,
+      "x": 2720,
+      "y": 4000
+    },
+    "SamplerKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Sampler, knob turned",
+      "w": 1280,
+      "x": 2720,
+      "y": 4880
+    },
+    "Splash.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Splash screen",
+      "w": 1280,
+      "x": 1360,
+      "y": 0
+    },
+    "System.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "System settings",
+      "w": 1280,
+      "x": 5440,
+      "y": 8000
+    },
+    "Tracks.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Tracks",
+      "w": 1280,
+      "x": 2720,
+      "y": 0
+    },
+    "TracksKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Tracks, knob turned",
+      "w": 1280,
+      "x": 2720,
+      "y": 479
+    },
+    "Scene.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Scene",
+      "w": 1280,
+      "x": 0,
+      "y": 12000
+    },
+    "SceneMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Scene: menu",
+      "w": 1280,
+      "x": 1360,
+      "y": 12000
+    },
+    "Song.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Song",
+      "w": 1280,
+      "x": 2720,
+      "y": 12000
+    },
+    "SongKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Song, knob turned",
+      "w": 1280,
+      "x": 2720,
+      "y": 12880
+    },
+    "Fx.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: track",
+      "w": 1280,
+      "x": 0,
+      "y": 14000
+    },
+    "FxMaster.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: master",
+      "w": 1280,
+      "x": 1360,
+      "y": 14000
+    },
+    "FxKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: track, knob turned",
+      "w": 1280,
+      "x": 0,
+      "y": 14880
+    },
+    "FxMasterKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: master, knob turned",
+      "w": 1280,
+      "x": 1360,
+      "y": 14880
+    },
+    "Play.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: Play",
+      "w": 1280,
+      "x": 0,
+      "y": 16000
+    },
+    "PlayKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: Play, knob turned",
+      "w": 1280,
+      "x": 0,
+      "y": 16880
+    },
+    "SystemMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "System: menu",
+      "w": 1280,
+      "x": 5440,
+      "y": 8880
+    },
+    "Pads.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Pad settings",
+      "w": 1280,
+      "x": 6800,
+      "y": 8000
+    },
+    "PadsMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Pad settings: menu",
+      "w": 1280,
+      "x": 6800,
+      "y": 8880
+    },
+    "Charging.dc.html": {
+      "h": 800,
+      "is_interactive": false,
+      "title": "Charging while off",
+      "w": 1280,
+      "x": 1360,
+      "y": 880
+    },
+    "Monitor.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Monitor",
+      "w": 1280,
+      "x": 8160,
+      "y": 8000
+    },
+    "Envelope.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: Envelope",
+      "w": 1280,
+      "x": 5440,
+      "y": 4000
+    },
+    "Filter.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: Filter",
+      "w": 1280,
+      "x": 6800,
+      "y": 4000
+    },
+    "Wavetable.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Wavetable",
+      "w": 1280,
+      "x": 8160,
+      "y": 4000
+    },
+    "WavetableKnobs.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Wavetable, knob turned",
+      "w": 1280,
+      "x": 8160,
+      "y": 4880
+    },
+    "InstMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: menu",
+      "w": 1280,
+      "x": 9520,
+      "y": 4000
+    },
+    "SystemAsk.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "System: USB dev mode?",
+      "w": 1280,
+      "x": 8160,
+      "y": 8880
+    },
+    "Ready.dc.html": {
+      "h": 800,
+      "is_interactive": false,
+      "title": "USB dev mode",
+      "w": 1280,
+      "x": 4080,
+      "y": 880
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-24T09:42:24Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "row0": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Start and play",
+      "w": 240,
+      "x": 0,
+      "y": -240
+    },
+    "row1": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Notes",
+      "w": 240,
+      "x": 0,
+      "y": 1760
+    },
+    "row2": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Instruments",
+      "w": 240,
+      "x": 0,
+      "y": 3760
+    },
+    "row3": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Presets",
+      "w": 240,
+      "x": 0,
+      "y": 5760
+    },
+    "row4": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Project",
+      "w": 240,
+      "x": 0,
+      "y": 7760
+    },
+    "row5": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Mixer",
+      "w": 240,
+      "x": 0,
+      "y": 9760
+    },
+    "row6": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Scene and Song",
+      "w": 240,
+      "x": 0,
+      "y": 11760
+    },
+    "row7": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Effects",
+      "w": 240,
+      "x": 0,
+      "y": 13760
+    },
+    "row8": {
+      "kind": "title1",
+      "maxW": 2000,
+      "text": "Chords and arpeggiator",
+      "w": 240,
+      "x": 0,
+      "y": 15760
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Splash.dc.html",
+    "Tracks.dc.html",
+    "Launch.dc.html",
+    "TracksKnobs.dc.html",
+    "NotesDrums.dc.html",
+    "NotesKeys.dc.html",
+    "NotesDrumsKnobs.dc.html",
+    "NotesKeysKnobs.dc.html",
+    "Drums.dc.html",
+    "Multisample.dc.html",
+    "Sampler.dc.html",
+    "Granular.dc.html",
+    "DrumsKnobs.dc.html",
+    "MultisampleKnobs.dc.html",
+    "SamplerKnobs.dc.html",
+    "GranularKnobs.dc.html",
+    "Presets.dc.html",
+    "PresetMenu.dc.html",
+    "PresetSave.dc.html",
+    "PresetsKnobs.dc.html",
+    "Proj.dc.html",
+    "ProjMenu.dc.html",
+    "ProjLoad.dc.html",
+    "ProjAsk.dc.html",
+    "System.dc.html",
+    "ProjLoadKnobs.dc.html",
+    "Mix.dc.html",
+    "Mix2.dc.html",
+    "MixKnobs.dc.html",
+    "Mix2Knobs.dc.html",
+    "PresetsPlaying.dc.html",
+    "Scene.dc.html",
+    "SceneMenu.dc.html",
+    "Song.dc.html",
+    "SongKnobs.dc.html",
+    "Fx.dc.html",
+    "FxMaster.dc.html",
+    "FxKnobs.dc.html",
+    "FxMasterKnobs.dc.html",
+    "Play.dc.html",
+    "PlayKnobs.dc.html",
+    "SystemMenu.dc.html",
+    "Pads.dc.html",
+    "PadsMenu.dc.html",
+    "Charging.dc.html",
+    "Monitor.dc.html",
+    "Envelope.dc.html",
+    "Filter.dc.html",
+    "Wavetable.dc.html",
+    "WavetableKnobs.dc.html",
+    "InstMenu.dc.html",
+    "SystemAsk.dc.html",
+    "Ready.dc.html"
+  ],
+  "pages": [],
+  "title": "Shokado design A"
+}

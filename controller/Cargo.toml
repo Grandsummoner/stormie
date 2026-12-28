@@ -1,0 +1,19 @@
+[package]
+name = "shokado-controller"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Our bento2.bin: the bento's second chip, for the pads, knobs, buttons and lights"
+
+[[bin]]
+name = "shokado-controller"
+test = false
+bench = false
+
+[dependencies]
+shokado-proto = { path = "../proto" }
+cortex-m = "0.7"
+
+[lints]
+workspace = true

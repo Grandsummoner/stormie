@@ -1,0 +1,5 @@
+#!/bin/sh
+# No commit while the checks fail. Enable once per clone:
+#   git config core.hooksPath tools/githooks
+# It checks the files as they are on disk, not only what is staged.
+exec "$(git rev-parse --show-toplevel)/tools/check.sh"

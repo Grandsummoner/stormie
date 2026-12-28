@@ -1,0 +1,480 @@
+# Shokado: buttons and screens
+
+A first version was proposed by Claude and accepted by the user on 2026-12-23. After trying it
+on a PC, the user chose design A on 2026-12-24: "Eight columns", one of three proposed. This is
+that design. Its screens run on the bento with the [groovebox](groovebox.md), loaded over USB,
+though not every page has been looked at there. Not all that is described here is built:
+[groovebox.md](groovebox.md) says what is missing.
+
+| | |
+|---|---|
+| This page | what was decided, in words |
+| [canvas/](canvas/README.md) | every screen drawn, with made up names and values |
+| [prototype.md](prototype.md) | the screens running on a PC |
+
+`ux/` and `tools/mockups.py` are the pictures of the first version.
+
+## How the music is organised
+
+- A project has 8 tracks. Each is an instrument or a drum kit.
+- Each track has several patterns.
+- A scene picks one pattern for each track.
+- A song is a list of scenes in order.
+
+## Principles
+
+Agreed with the user on 2026-12-24.
+
+A button says where you are, a menu says what you can do there.
+
+| | Press the button again | Menu (three lines) |
+|---|---|---|
+| For | another view of the same page | actions: save, rename, load |
+| Seen by | the tabs in the bottom bar | the three lines in the corner |
+| Never holds | actions | views |
+
+- Wherever a second press does something, the tabs are on screen.
+- Menus are touch only, so nothing used often is only in a menu.
+
+Knobs:
+
+- Turning a knob shows what all eight do. It doesn't have to be visible beforehand, only easy to
+  find out. Where it's a drawer, it has eight slots in knob order, unused ones left empty.
+- If knobs act on what is in the screen's columns, knob n acts on column n. Knobs for global
+  things, as on Tracks, are fine. A knob never sits over something it seems to change but doesn't.
+
+## The same on every page
+
+- The screen is 1280x480. The 8 knobs sit in a row above it, the buttons and the pads below.
+- A button opens its page and its light goes bright. Pressing it again goes to the next tab.
+- Holding a button shows its page until you let go.
+- The bottom bar, see below.
+- The pads are two rows of eight, column n belonging to track n.
+- Up and Down choose the track, Left and Right move through steps, bars or lists, except where
+  the table says otherwise (and on Seq, see [Notes](#notes)).
+- Rec, Stop and Play work everywhere. Holding Stop and Play for 3 s restarts the bento.
+- **Rec with Left undoes, Rec with Right redoes** (#61, decided on 2026-12-27). So Rec on its
+  own acts when it is let go. See [Undo](#undo).
+
+## The bottom bar
+
+Decided on 2026-12-27 (#80), as it had become too crowded. Built, and part of a build tried on a bento on 2026-12-27, without a word on the bar itself.
+
+From left to right:
+
+- **The track**, in its colour: number and name. Only on pages about one track.
+- **The pattern's** letter, on Tracks, Launch and Seq. Not on Inst.
+- **The tabs**, as one row of connected parts. Only the chosen one shows its name, the others
+  are icons, so that 10 tabs still fit. A green dot on a tab says something on it is on: the
+  arpeggiator, on Play.
+- **The play position**, red while recording.
+- **The battery**, only at 15 % or less and not charging.
+- **The menu**, in the right corner, where there is one.
+
+Gone from it: the page's name (the lit button says it), the tempo, the project's name, the dot
+for unsaved changes (Proj says whether the project is saved), the battery's percentage (Proj,
+System has it) and the words about what is chosen.
+
+## Knobs and the drawer
+
+The knobs are endless and only report their angle, so nothing can happen on a touch without
+turning. Turning one opens a drawer over the top of the screen with what all eight do, and it
+closes again by itself. The first nudge only opens it, so that nothing changes by surprise.
+Scene and Proj show their values on the screen itself and have no drawer, except in the list of projects.
+Launch doesn't use the knobs.
+
+On Seq, knobs 5 to 7 change the selected note (below).
+
+## Start
+
+A splash screen: the name, the version and eight small bars in the track colours.
+
+Decided on 2026-12-28 (#56): the bento opens the groovebox at power on. It shows the ready screen
+instead (`Ready` in the canvas) when any button but Stop and Play is held while it turns on, after
+a crash, so that it can't crash again and again, and in the USB dev mode. With USB power it waits
+2 s, so that a computer finds it first. A command from the computer in that time keeps the ready
+screen too. Play opens the groovebox from there.
+
+**USB dev mode**: Proj, System, "USB dev mode". It asks first (`SystemAsk` in the canvas), keeps
+unsaved work like turning off does, and restarts into the ready screen, where a computer can load
+builds. It lasts over restarts, until Play is pressed or the bento is turned off.
+
+## On and off
+
+Decided on 2026-12-26: like a phone. Holding power for 2 s turns it off, plugged in or not.
+Plugged in, it charges while off. Plugging it in while off doesn't turn it on: a battery,
+filled as far as it is charged, shows for 4 s on a black screen (`Charging` in the canvas),
+then the screen goes dark, and so do the button lights. While it is off and plugged in, a
+short press of power shows the battery again for 4 s. Holding power for 1 s turns it on.
+Without a computer it turns itself off
+after 10 minutes with nothing pressed or playing.
+
+Unsaved work is kept (#46, decided on 2026-12-27; on the bento since 2026-12-28). Before
+turning off, by the button or by itself, the bento saves it into a recovery file. The project
+file isn't touched. If saving fails it stays on and says so. The next time the groovebox
+starts it asks "Bring it back" or "Throw it away", and keeps the file until the brought back
+work is saved or thrown away. Only turning off and the USB dev mode do this: Stop and Play, loading a build
+and `screen` still drop unsaved work.
+
+## Pages
+
+| Button | What it does | Tabs | Screen and touch | Knobs | Pads |
+|---|---|---|---|---|---|
+| Tracks | Choose tracks and play them | | 8 columns: name, type, meter, effects, preset. Touch one to choose it | 1 to 4: headphones and Out 1 to 3. 7: tempo. 8: playhead | Play the chosen track. Up and Down: octave. Left and Right: track |
+| Inst | Edit the track's sound, one page per instrument type: drum kit, multisample, sampler, granular, wavetable | The type's own, Envelope, Filter, Play (not for a kit or a sampler), Presets | Waveform, key zones or kit slots | The tab's settings. Presets: 1 the folder, 2 what is in it | Play the sound |
+| Seq | Edit the pattern | | A piano roll for every track, below. A drum kit's rows are its sounds | 1 and 2: scroll in time and pitch. 3 and 4: zoom time and pitch. 5 to 7: the selected note's velocity, length and chance. 8: grid | Play the track |
+| Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one | None | Patterns of the chosen track. Up, Down, Left and Right: track |
+| Scene | Whole scenes: how they sound and come in | | 16 tiles laid out as the pads, and under them the chosen scene's settings. Save what is playing, in the menu | 1: when it comes in. 2: with what. 4 to 6: bring back mutes, levels, effects | Start a scene. Up, Down, Left and Right: choose |
+| Song | Arrange scenes | | Timeline: add, move, repeat | Position, repeats, loop from, loop to | Add a scene to the end |
+| Mixer | Balance the mix | Tracks, Sends | The 8 tracks, or the two effect sends and the master | Tracks: one per track, volume, pan, reverb or delay, whichever row was tapped. Sends: the reverb's and delay's settings, 7: master | Mute and solo |
+| FX | 2 inserts per track, master chain | Track, Master | Effect slots, tap to choose | The effect's settings | Play the chosen track |
+| Proj | Project and device | Project, System, Monitor | The project: load, save, new, card. System: screen and pad settings, the scale of new projects, back to stock. Monitor: how busy the bento is (below) | Project: tempo, swing, root, scale, 8 master. System: screen, pad lights, pad touch, velocity curve, new scale. System's menu has Pad settings (below) | Not used |
+
+## Notes
+
+Decided on 2026-12-27: a piano roll like Bitwig's on every track, in place of the step
+sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried on the bento on 2026-12-27.
+
+- The pads only play the track: drum sounds, or keys. They aren't steps.
+- A drum kit has the same roll, with each row named after its sound.
+- Tap empty space: add a note, one grid step long.
+- Tap a note: select it. Knobs 5 to 7 change it.
+- Drag a note: move it in time and pitch.
+- Drag its right end: make it longer or shorter.
+- Double tap a note: delete it.
+- Drag empty space: scroll, both ways.
+- The grid is 1/4, 1/8, 1/16 or 1/32. Half a bar to 4 bars and 8 to 14 rows are on the screen.
+- Turning knob 3 or 4 right zooms in, in time and in pitch.
+- The view doesn't follow the playhead.
+- Room is to be left for a lane under the notes, for drawing velocity and automation later.
+- The pattern's length is set by dragging the end marker in the ruler. While it is dragged, the
+  length is shown in words, such as "3 bars 3 beats" (#100).
+- Left and Right step through the bars. Up and Down jump an octave, or on a kit a page of
+  sounds.
+- Swing is only on Proj.
+- **Select**, in the corner left of the ruler, chooses several notes (#75, decided on
+  2026-12-27). While it is on, a tap chooses a note or lets it go, dragging draws a box, and a
+  row's name chooses the whole row. Nothing is added or moved. Copy, Paste, Duplicate and
+  Delete are over the top right of the roll while it is on. Paste puts the first copied note on
+  the first grid line on the screen, also in another pattern or track. Duplicate puts the copy
+  right after what is chosen. A whole pattern is copied and pasted from the menu of Launch,
+  which asks before replacing notes. One clipboard holds what was copied last. On the bento
+  since 2026-12-28. Where the buttons are was Claude's choice.
+- The menu has **Quantize** and **Humanize**, for every note of the pattern (#65, decided on
+  2026-12-27). Each asks how strongly: Quantize 100, 50 or 25 % of the way to the grid,
+  Humanize a little, some or a lot. On the bento since 2026-12-28. That they are in the menu,
+  and these three steps, were Claude's choice.
+
+## Multisample zones
+
+A multisample has a zone for each sample: the notes it plays and, with layers, how hard the
+hits are. The screen shows 16 of them at a time, those around the chosen one, and its title
+says which one that is of how many. Playing a note, or touching it under the zones, chooses
+the zone that plays it, so that is also how to get to the other 16s.
+
+## Envelope and Filter
+
+A screen each since 2026-12-28 (#120, #121), as the user asked. Before, these tabs of Inst showed
+the Sample screen and only had their own knobs. The values are tiles under their knobs, so the
+drawer doesn't open. A kit shows and changes the chosen sound, any other track all its sounds.
+Claude's choices, to be changed if they are in the way:
+
+- **Envelope:** below the tiles its shape is drawn, how long each part takes and how loud it is.
+  It says when a setting does nothing: the release of a one shot, the sustain without a decay.
+- **Filter:** Off, Low pass, High pass and Band pass are buttons too, the cutoff is also in Hz,
+  and below is the filter's curve from 20 Hz to 20 kHz.
+
+## Sampler, granular and wavetable
+
+Built on 2026-12-28 (#51, #19, #105). Until one sample can be loaded from the card on the
+screens (#55), a track becomes one of these from Inst's menu: "Cut into slices" and "Play as
+grains" use the chosen sound of the track, "Random wavetable" needs none. What is below is
+Claude's choice unless it says otherwise, to be changed after trying it.
+
+**Sampler:** one sample cut into slices, one per pad.
+
+- "Cut evenly" and "Cut at hits" cut it again, and Slices (knob 6) says into how many, up to 64.
+  Left and Right choose a slice, and the pads play the 16 around it. A new one is cut at its
+  hits, into up to 16.
+- Knobs: start, end, pitch, gain and pan of the chosen slice, and its loop on 7 and 8.
+- One shot, Gate or Loop is one button for all slices, and so are the envelope and the filter.
+- Slices cut each other off, and play at their own speed, not the project's.
+
+**Granular:** a note is a cloud of short pieces of the sample. The grains are Mutable
+Instruments Clouds', as decided on 2026-12-23.
+
+- Knobs: position, grain size, density, window (how soft a grain's edges are), jitter, pitch,
+  spread, gain.
+- "Position: stays" or "moves": then it goes through the sample at its own speed while a note
+  sounds.
+- 48 grains for all notes together. When they run out the clouds get thinner.
+- The user decided on one granular track per project, as stock has. That isn't built in: several
+  work and share the grains.
+
+**Wavetable:** two oscillators, A and B, each with a table of waves. Asked for by the user:
+press Random, play on the pads, press Random again.
+
+- Random picks two tables from the card and all the settings, within limits that are never
+  silent or far too loud. It keeps the voice mode and the glide.
+- "Step back" goes back through the last 8 sounds. Keeping one is "Save here" on Presets.
+- Knobs: where A and B are in their tables, how far they move from there and how fast, the mix,
+  B's detune, the octave, the spread. "Moves" is back and forth, or once.
+- The tables are the WAVs in `/Wavetables` and those of stock's wavetable presets
+  (`/Patches/Wavetable`). Of a table with more than 64 waves, 64 are taken evenly. All are made
+  equally loud.
+
+## Chords and arpeggiator
+
+Built on 2026-12-28 (#14, #13), on the "Play" tab of Inst, for each track that isn't a kit or a
+sampler. Decided by the user: chords come from the project's root and scale, and a pattern
+records the pads pressed, so the chord and the arpeggio can still be changed afterwards.
+Claude's choices, to be changed if they are in the way:
+
+- **Chords:** triad, 7th, sus2, sus4 and power, in three inversions. Every pad is the chord on
+  its step of the scale, also where that makes it a diminished one.
+- The scales of five notes take their chords from Minor and Major. With "All" every pad is a
+  major chord. A note that isn't in the scale gets the chord of the step below, moved.
+- The notes of a chord share their loudness: three together are 1.7 times one, not 3 times.
+- **Strum** (up to 100 ms): the notes start one after the other, the lowest first.
+- In mono and legato there is one chord at a time, without glide.
+- **Arpeggiator:** up, down, up down, random (never the same note twice in a row), or as
+  played. 1/4 to 1/32, with 1/8 and 1/16 triplets, over 1 to 4 octaves. With chords on it runs
+  through their notes.
+- While the sequencer plays, a pad joins its beat: a little late still sounds at once, otherwise
+  at the next step. Stopped, it starts at once. It follows the swing, except in triplets.
+- Notes of a pattern start their own arpeggio where they are.
+- A gate of 100 % ties the notes, so legato and glide work.
+- **Hold** keeps it running until other pads are pressed, Hold is turned off or Stop is pressed.
+  It is for the pads, a pattern's notes end where they end.
+- The settings belong to the track in the project. Loading another preset keeps them.
+- The Play tab has a green dot while one of them is on, and Tracks says ARP or CHORD.
+
+## Monitor
+
+Decided on 2026-12-27 (#42), and a tab of its own on Proj since 2026-12-28, as the user asked
+after trying it from System's menu. It shows how busy the bento is, as it is now and the highest
+since Reset. The sound is in the upper row:
+
+- **Sound:** how much of its time the first core spends mixing. The rest of what it does isn't
+  counted.
+- **Slowest piece:** the longest one piece of sound took to mix. At 100 % it is late.
+- **Voices**, the pieces of sound that were **late**, and the voices **dropped**.
+- **Screen core** and **Picture:** how much of its time the second core draws, and how long one
+  picture takes.
+- **Card behind:** how often a long sample went on without a piece that the card hadn't brought
+  yet. Each time is a hole of 0.7 ms in one voice.
+- **Samples:** the memory they take.
+
+It is nowhere else on the screens. The tab's icon is drawn by the program, not taken from the
+font, so that adding it needed no flashing (Claude's choice).
+
+## Pad settings
+
+Decided on 2026-12-26, for pads that ghost or stick. Proj, System, ☰, Pad settings shows the
+16 pads in two rows of 8 with what each reads now, the most it read since the screen was
+opened, and its two levels: where it goes down, and below which it is let go. Hit or tap a pad
+to choose it, knobs 1 and 2 set the levels. ☰ has Reset all pads. Leaving the screen keeps
+changes in `/Shokado/system.json` on the card, which is read when the groovebox starts. Drawn
+in the canvas as `SystemMenu`, `Pads` and `PadsMenu`.
+
+## Voices
+
+Decided on 2026-12-27. A multisample is played in one of three ways, chosen on Inst's Play tab,
+and kept with the project:
+
+- **Poly**: every note its own sound.
+- **Mono**: one note at a time, each starting the sound again. Letting go goes back to a note
+  that is still held.
+- **Legato**: one note at a time, and moving on while the first is held changes the pitch without
+  starting again.
+
+**Glide** (knob 4) is the time the pitch takes from note to note in mono and legato, only from a
+note that is still held. In the sequencer that is a note that runs into the next one. Kits have
+choke groups for this.
+
+## Voice priority
+
+Decided on 2026-12-27 (#63). Each track is High, Normal or Low, Normal unless set. When there
+are too many voices, those of the lowest priority are faded out first: of those, the ones
+already let go, then the oldest. It is kept in the project, not in presets. A change counts for
+notes played after it.
+
+It is set from the menu of Tracks, for the chosen track. On the bento since 2026-12-28. That
+it is set there was Claude's choice.
+
+## Typing names
+
+#54, decided on 2026-12-27. On the bento since 2026-12-28. A keyboard over the whole
+screen, with the name above it: digits, `-`, `_`, the letters, space, Shift, Delete, Clear,
+Cancel and Save. A word starts with a capital, and Shift turns the next letter around. It
+asks at a project's first save, at "Save as a copy" and at "Save here" of a preset, with a
+name filled in. A name that another project has asks "Replace" or "Other name". Not built:
+renaming a project or preset that is there (the card writer can't rename or delete), and
+names of tracks and scenes (the project file doesn't keep them).
+
+## Root and scale
+
+#53, decided on 2026-12-27. Built, not yet tried on a bento. On a track of keys the pads are
+locked to the scale: the bottom left pad is the root, the pads go up the scale's notes, and
+the root pads are lit in the track's colour. With the scale "All" they are chromatic. The
+piano roll shows every note, with the scale's rows lighter and the root rows standing out.
+Changing the root or scale leaves the notes that are there. New projects start in C Minor,
+or what the System settings say: the "New key" knob goes through every root and scale, then
+"All" and "Random", which never picks "All".
+
+## Outputs
+
+#50, decided on 2026-12-27. On the bento since 2026-12-28. Each track goes to Main, Out 2
+or Out 3, set from the Tracks menu, "Output", and saved with the project. Main is the master
+mix, on the headphones and Out 1. A track sent to Out 2 or 3 leaves the master mix: its
+inserts apply, the sends and the master's effects don't. The headphones hear everything. On
+the Tracks page, knob 1 turns everything down and knobs 2 to 4 are Out 1 to 3 on top of
+that. These volumes aren't saved. There is no "Out 1" choice, as Out 1 already has Main.
+
+## Metronome and count-in
+
+Decided on 2026-12-27 (#64). On the bento since 2026-12-28. Set under Proj, System, with
+knobs 6 to 8, and kept in `system.json`:
+
+- **Click**: off, or how loud. It clicks on every beat while playing or recording, higher on the
+  first of a bar. Its loudness follows the headphone volume.
+- **Count-in**: off, one or two bars, when Play starts recording from stopped. The bottom bar
+  counts the beats that are left. A pad hit a little before the end is recorded as the first
+  note. With the click off, the count-in still clicks.
+- **Click on**: the headphones, or Out 1, 2 or 3 alone.
+
+That knob 6 is both the switch and the volume was Claude's choice.
+
+## Undo
+
+Decided on 2026-12-27 (#61). On the bento since 2026-12-28.
+
+- Everything that changes the project can be undone: notes, recording, sound settings, loading
+  a preset or kit, scenes and the song, tempo and the key. Mixer moves and mutes are left out,
+  and so are the effects that a scene brings back by itself.
+- One step is one tap or drag, one turn of a knob, or one time round the pattern while
+  recording. A knob counts as turning until it has rested for 0.7 s, so two knobs turned right
+  after each other are one step.
+- Up to 256 steps. They start empty when a project is opened or a new one begun.
+- Undoing a preset or kit reads its old samples from the card again, which takes a moment.
+
+## Effects
+
+Decided on 2026-12-27 (#48, #49). Each track has 2 inserts, and the whole mix has 2 more. An
+effect has four knobs:
+
+| Effect | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| Filter | Type: low, high or band pass | Cutoff | Resonance | Mix |
+| Drive | Amount | Tone | Level | Mix |
+| Delay | Time | Feedback | Tone | Mix |
+| Compressor | Threshold | Ratio | Release | Gain |
+| Crusher | Bits | Sample rate | Tone | Mix |
+| Chorus | Rate | Depth | Tone | Mix |
+
+- A delay's time goes through note values (1/32 to 1/2) and then on into milliseconds, up to
+  2 s. Ping-pong is a button on its card.
+- There is no reverb insert. Reverb is a send, from a small room to nearly endless. It is dark on
+  purpose: it runs at half the sound's rate, and the user likes it so. Later a
+  "Cloud" insert, with shimmer and freeze.
+- The two sends are shared by all tracks, after a track's inserts and volume, and come back
+  ahead of the master's inserts. Each has a level. The reverb has size and tone, the delay
+  time and feedback, and on its panel ping-pong and a switch between note values and
+  milliseconds. With nothing sent and nothing left ringing they stop running.
+- An effect that might not fit is refused when it is added. The ones that are on always run,
+  and voices fade out if it gets tight.
+- All of them sound. A reverb insert from an older project says "Makes no sound yet", and
+  nothing is refused yet.
+- The compressor goes from -60 to 0 dB threshold, 1:1 to 20:1, 20 ms to 1 s release and 0 to
+  24 dB gain. Its attack is always 5 ms. The crusher goes down to 2 bits and 500 values a
+  second, the chorus sways 0.05 to 5 times a second.
+
+## Scenes
+
+Decided on 2026-12-25, so that Scene does more than Launch. Launch is what plays, Scene is how
+it sounds and how you get there, Song is in what order.
+
+- A scene picks a pattern for each track, and remembers the mix: mutes, volumes and pans, sends
+  and effects. Each of the three can be switched off for a scene.
+- The mix changes when the scene's patterns have started, also when the song plays.
+- A scene comes in when the patterns end, or at the next bar.
+- On the way in there can be a filter sweep, a drum fill or an echo tail.
+- Saving what is playing as a scene, in the menu, also saves the mix.
+
+## Presets
+
+Presets are browsed by the folders on the SD card, without categories or tags. While nothing
+else plays, the pads play the highlighted preset, with no preview file. This needs samples to
+stream from the card.
+
+A track has no fixed type. The browser lists presets of all types together, and loading
+or trying one gives the track its type. The notes stay, and may sound different: a drum
+pattern on a multisample plays as low notes, and notes outside a kit's sounds are silent.
+
+- A preset is a preset file ([formats.md](formats.md)), or a folder with one of its own name
+  in it. All of them are in `/Presets`, and the browser doesn't leave it ([The card](#the-card)).
+- Folders next to the open one are on the left, what is in it on the right.
+- Left and Right go out of and into folders, Up and Down move in the list.
+- Leaving the page without loading puts the track's own sound and type back.
+- "Save here" keeps the track's sounds in the open folder. For a name that is taken it asks:
+  replace, keep both or cancel.
+
+On the bento, browsing and loading work (2026-12-27). Playing the highlighted preset from the
+pads and "Save here" are built, but haven't run on a bento yet (#41):
+
+- The preset is loaded once the highlight has rested for 0.3 s. Of a multisample only the zones
+  that the pads reach, until it is loaded.
+- While the sequencer plays, the tracks keep their own sounds.
+- "Save here" asks for a name and suggests "Track 1 sound", after its track.
+
+## The card
+
+Decided on 2026-12-28 (#104), and used on the bento the same day.
+
+| Folder | What is in it |
+|---|---|
+| `/Projects` | the projects |
+| `/Presets` | the presets, in folders of your own choice. They are never read or written anywhere else |
+| `/Shokado` | the bento's settings, the template, and the work kept when it turns off |
+| `/record` | what the bento records of itself (#69). Nothing makes it yet |
+| `/Wavetables` | wavetables for Random (#105), if there are any |
+| anywhere else | samples |
+
+Capitals don't matter. Claude's choices, to be changed if they are in the way:
+
+- The browser starts in `/Presets`, and "Up a folder" stops there. A card without that folder
+  shows an empty list, and the first save makes it.
+- A preset that lies next to its samples in `/Presets` still finds them. Nothing of ours puts
+  samples there.
+- A plain folder of WAVs isn't a preset. `kit` and `keys` still load one over USB, from
+  anywhere, but refuse a preset file from outside `/Presets`.
+- Stock's presets, once ported, are in `/Presets/Drum kits` and `/Presets/Multisamples`. Their
+  samples stay in stock's `/Patches`, so stock's own presets go on working.
+- Projects that are still in `/Shokado` aren't listed. They have to be copied, as we can't move
+  files.
+
+## Projects
+
+The Proj page is the current project: name, whether it is saved, tempo, swing, root, scale and
+the scale's notes, volume, and what is in it. The menu has new, load, save, save as a copy, save as
+template and rename. Leaving a project with unsaved changes asks first: save, don't save or cancel.
+A project that opens without some of its samples says how many and names them, until OK is tapped.
+
+What the groovebox opens with (#74, decided on 2026-12-27; on the bento since 2026-12-28)
+is chosen on the System settings, "Start with": Empty, Last project (the usual one) or
+Template. "Save as template" in the Proj menu makes the template, which opens as a new
+project without a name. If it can't be opened, or the bento restarted while opening it the
+last time, the groovebox starts empty and says why.
+
+## Sample streaming
+
+Decided by the user on 2026-12-24: samples stream from the SD card, the start of each stays in
+memory. Without it the preset browser can't play a preset at once.
+
+## Open
+
+- How long a transition lasts, and whether there are more kinds.
+- Turning a knob to slide from one scene's mix to another's. Could come later.
+- Whether the send reverb could run on the second chip (#79).
+- What the root and scale do to the notes.
+- Typing names, needed to rename a project, preset, track or scene.

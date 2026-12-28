@@ -1,0 +1,543 @@
+//! What buttons, pads and taps do.
+
+use super::buttons::{DOWN, LEFT, PLAY, REC, RIGHT, STOP, UP};
+use super::pages::arrange;
+use super::*;
+use crate::system::PadLevels;
+use crate::{effects, instrument, slices};
+
+impl Ui {
+    /// A button went down or up.
+    pub fn button(&mut self, button: usize, down: bool, studio: &mut Studio) {
+        self.splash_until = 0;
+        self.hands.touched();
+        let was = self.buttons_down;
+        self.buttons_down = was & !(1 << button) | u16::from(down) << button;
+        let both = 1 << STOP | 1 << PLAY;
+        if self.buttons_down & both != both {
+            self.stock_since = None;
+        } else if self.stock_since.is_none() {
+            self.stock_since = Some(self.now);
+        }
+        if !down {
+            self.button_up(button);
+        } else if let Some(page) = Page::of_button(button) {
+            self.open_page(button, page, studio.project);
+        } else {
+            self.held_used = true;
+            self.press(button, studio);
+        }
+    }
+
+    fn open_page(&mut self, button: usize, page: Page, project: &Project) {
+        (self.asking, self.menu_open) = (None, false);
+        self.question = None;
+        self.stop_naming();
+        if self.selection.on {
+            self.toggle_select();
+        }
+        (self.view, self.drawer_until) = (View::Project, 0);
+        if self.page == page {
+            self.next_tab(project);
+        } else {
+            (self.held, self.held_used) = (Some((button, self.page, 0)), false);
+            self.page = page;
+        }
+    }
+
+    fn button_up(&mut self, button: usize) {
+        if button == REC && self.rec_held.take() == Some(false) {
+            self.recording = !self.recording;
+        }
+        if let Some((_, before, held)) = self.held.filter(|held| held.0 == button) {
+            if self.held_used || held >= HOLD_MS {
+                self.page = before;
+            }
+            self.held = None;
+        }
+    }
+
+    /// The buttons that don't open a page.
+    fn press(&mut self, button: usize, studio: &mut Studio) {
+        match button {
+            LEFT | RIGHT if self.rec_held.is_some() => {
+                self.rec_held = Some(true);
+                let redo = button == RIGHT;
+                self.request = Some(if redo { Request::Redo } else { Request::Undo });
+            }
+            UP | DOWN => self.up_down(button == UP, studio),
+            LEFT | RIGHT => self.sideways(if button == LEFT { -1 } else { 1 }, studio),
+            // Acts when it is let go, as it may be half of undo or redo.
+            REC => self.rec_held = Some(false),
+            PLAY if !studio.engine.playing() => {
+                studio.engine.set_click(self.extras.click);
+                studio.engine.play(studio.project, self.page == Page::Song);
+                if self.recording {
+                    studio.engine.count_in();
+                }
+                if self.playhead > 0 {
+                    studio.engine.seek(studio.project, self.playhead * BAR);
+                }
+            }
+            STOP => {
+                if studio.engine.playing() {
+                    studio.engine.stop();
+                } else {
+                    self.playhead = 0;
+                    studio.engine.silence();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn choose_track(&mut self, track: usize) {
+        (self.track, self.note) = (track, None);
+        (self.press, self.last_tap) = (None, None);
+    }
+
+    /// The octave on the Tracks page, the scene on Launch, a list where there is one,
+    /// elsewhere the track.
+    fn up_down(&mut self, up: bool, studio: &mut Studio) {
+        match self.page {
+            Page::Inst if self.tab() == PRESETS_TAB => {
+                self.highlight(if up { -1 } else { 1 });
+            }
+            Page::Proj if self.view == View::Load => {
+                self.pick_project(if up { -1 } else { 1 });
+            }
+            Page::Tracks => {
+                if pads(studio.project.tracks[self.track].kind) == 0 {
+                    self.shift_octave(if up { 1 } else { -1 });
+                }
+            }
+            Page::Seq => {
+                let number = studio.engine.pattern(self.track);
+                self.step_rows(up, studio.project, number);
+            }
+            // A row of the tiles.
+            Page::Scene => self.move_scene(if up { -8 } else { 8 }, studio.project),
+            _ => {
+                let step = if up { TRACKS - 1 } else { 1 };
+                self.choose_track((self.track + step) % TRACKS);
+            }
+        }
+    }
+
+    fn move_scene(&mut self, by: isize, project: &Project) {
+        let last = usize::from(project.scene_count).max(1) - 1;
+        self.scene = self.scene.saturating_add_signed(by).min(last);
+    }
+
+    fn shift_octave(&mut self, by: i8) {
+        let octave = &mut self.octave[self.track];
+        *octave = (*octave + by).clamp(-3, 4);
+        let message = text(format_args!("Octave {octave}"));
+        self.say(message.as_str());
+    }
+
+    /// Left and Right move through tracks, steps, bars, lists or octaves.
+    fn sideways(&mut self, by: isize, studio: &mut Studio) {
+        let moved = |at: usize, count: usize| at.saturating_add_signed(by).min(count.max(1) - 1);
+        let project = &studio.project;
+        match self.page {
+            Page::Seq => {
+                let number = studio.engine.pattern(self.track);
+                self.step_bar(by > 0, project, number);
+            }
+            Page::Tracks | Page::Launch => {
+                let track = moved(self.track, TRACKS);
+                self.choose_track(track);
+            }
+            Page::Scene => self.move_scene(by, project),
+            Page::Song => self.part = moved(self.part, usize::from(project.song_len)),
+            Page::Proj => self.pick_project(by),
+            Page::Inst if self.tab() == PRESETS_TAB => self.browse(by),
+            _ if pads(project.tracks[self.track].kind) > 0 => {
+                let track = &project.tracks[self.track];
+                let count = if track.kind == SAMPLER {
+                    slices::count(track)
+                } else {
+                    PADS
+                };
+                let slot = &mut self.chosen[self.track];
+                *slot = moved(usize::from(*slot), count) as u8;
+            }
+            _ => self.shift_octave(by as i8),
+        }
+    }
+
+    /// A pad went down with this velocity, or up with 0.
+    pub fn pad(&mut self, pad: usize, velocity: u8, studio: &mut Studio) {
+        let down = velocity > 0;
+        if self.pads[pad].down == down {
+            return;
+        }
+        self.hands.touched();
+        self.pads[pad].down = down;
+        self.splash_until = 0;
+        if !down {
+            self.release(pad, studio);
+            return;
+        }
+        self.held_used = true;
+        if self.page == Page::Proj && self.view == View::Pads {
+            self.pad_at = pad;
+        }
+        let column = pad % 8;
+        match self.page {
+            Page::Mixer if pad < 8 => self.toggle_mute(column, studio.project),
+            Page::Mixer => {
+                self.soloed ^= 1 << column;
+                self.apply_mutes(studio.project);
+            }
+            Page::Launch if pad < PATTERNS => studio.engine.queue(self.track, pad),
+            Page::Scene => self.launch_scene(pad, studio),
+            Page::Song => arrange::add_part(self, studio.project, pad),
+            Page::Tracks | Page::Inst | Page::Seq | Page::Fx => {
+                self.play_pad(pad, velocity, studio)
+            }
+            Page::Launch | Page::Proj => {}
+        }
+    }
+
+    fn play_pad(&mut self, pad: usize, velocity: u8, studio: &mut Studio) {
+        let key = self.key(studio.project, pad);
+        self.row_key[self.track] = key;
+        if studio.project.tracks[self.track].kind == DRUMS {
+            self.chosen[self.track] = pad as u8;
+        } else if let Some(slot) = studio.project.tracks[self.track].slot_for(key, velocity) {
+            self.chosen[self.track] = slot as u8;
+        }
+        studio.engine.note_on(
+            &crate::engine::Source {
+                project: studio.project,
+                bank: studio.bank,
+                data: studio.data,
+                streamed: crate::stream::Streamed::NONE,
+            },
+            self.track,
+            key,
+            velocity,
+        );
+        self.pads[pad].sounding = Some((self.track as u8, key));
+        if self.recording {
+            let went_down = studio.engine.ticks();
+            self.pads[pad].recorded = studio
+                .engine
+                .record(studio.project, self.track, key, velocity)
+                .map(|(pattern, start)| (pattern, start, went_down));
+        }
+    }
+
+    fn release(&mut self, pad: usize, studio: &mut Studio) {
+        let Some((track, key)) = self.pads[pad].sounding.take() else {
+            return;
+        };
+        studio.engine.note_off(
+            &crate::engine::Source {
+                project: studio.project,
+                bank: studio.bank,
+                data: studio.data,
+                streamed: crate::stream::Streamed::NONE,
+            },
+            usize::from(track),
+            key,
+        );
+        let recorded = self.pads[pad].recorded.take();
+        if let Some((pattern, start, since)) = recorded.filter(|_| studio.engine.playing()) {
+            // How long it was held, in whole steps.
+            let held = (studio.engine.ticks().saturating_sub(since) + STEP / 2) / STEP;
+            let pattern = &mut studio.project.tracks[usize::from(track)].patterns[pattern];
+            let length = (held.max(1) * STEP).min(pattern.ticks()) as u16;
+            let count = usize::from(pattern.count).min(NOTES);
+            if let Some(note) = pattern.notes[..count]
+                .iter_mut()
+                .find(|note| note.key == key && note.start == start)
+            {
+                note.length = length;
+            }
+        }
+    }
+
+    fn toggle_mute(&mut self, track: usize, project: &mut Project) {
+        self.muted ^= 1 << track;
+        self.apply_mutes(project);
+    }
+
+    /// A tap on the screen.
+    pub fn touch(&mut self, x: i32, y: i32, studio: &mut Studio) {
+        self.touch_down(x, y, studio);
+        self.touch_up(studio);
+    }
+
+    /// A finger landed on the screen.
+    pub fn touch_down(&mut self, x: i32, y: i32, studio: &mut Studio) {
+        self.hands.finger(true);
+        if self.now < self.splash_until {
+            self.splash_until = 0;
+            return;
+        }
+        let found = self.areas[..self.area_count]
+            .iter()
+            .rev()
+            .find(|(area, _)| area.holds(x, y));
+        if let Some(&(_, tap)) = found {
+            self.held_used = true;
+            self.tap(tap, (x, y), studio);
+        }
+    }
+
+    /// The finger on the screen moved.
+    pub fn touch_move(&mut self, x: i32, y: i32, studio: &mut Studio) {
+        self.drag_roll((x, y), studio);
+    }
+
+    /// The finger is gone.
+    pub fn touch_up(&mut self, studio: &mut Studio) {
+        self.hands.finger(false);
+        self.release_roll(studio);
+    }
+
+    fn tap(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {
+        // Anything chosen, or a tap beside it, closes the menu.
+        self.menu_open = tap == Tap::Menu && !self.menu_open;
+        match tap {
+            Tap::Menu | Tap::Nothing => {}
+            Tap::Tab(tab) => (self.tabs[self.page as usize], self.view) = (tab, View::Project),
+            Tap::Track(track) => self.choose_track(usize::from(track)),
+            Tap::Mute(track) => self.toggle_mute(usize::from(track), studio.project),
+            Tap::Solo(track) => {
+                self.soloed ^= 1 << track;
+                self.apply_mutes(studio.project);
+            }
+            Tap::MixRow(row) => self.mix_row = row,
+            Tap::Slot(slot) => self.chosen[self.track] = slot,
+            Tap::Voicing(voicing) => studio.project.tracks[self.track].voicing = voicing,
+            Tap::Filter(kind) => self.choose_filter(kind, studio.project),
+            Tap::Note(pad) => self.choose_note(usize::from(pad), studio.project),
+            Tap::Slices => self.choose_slice(at.0, studio),
+            Tap::Cut(at_hits) => {
+                let own = &mut studio.project.tracks[self.track].own;
+                own[instrument::SLICE_AT_HITS] = u16::from(at_hits);
+                self.cut_slices(studio);
+            }
+            Tap::Switch(setting) => {
+                studio.project.tracks[self.track].own[usize::from(setting)] ^= 1;
+            }
+            Tap::Make(kind) => self.make(kind, studio.project),
+            Tap::StepBack => self.request = Some(Request::StepBack),
+            Tap::Chords | Tap::Arp | Tap::Hold => self.tap_play(tap, studio.project),
+            Tap::LoadFolder => self.say("Choosing a folder isn't designed yet"),
+            Tap::Keep(what) => self.tap_keep(what, studio.project),
+            Tap::Mode => {
+                let chosen = usize::from(self.chosen[self.track]);
+                let track = &mut studio.project.tracks[self.track];
+                let mode = (track.slots[chosen].mode + 1) % 3;
+                if track.kind == SAMPLER {
+                    // All slices, as nobody wants to set each of them.
+                    let used = track.slots.iter_mut().filter(|slot| slot.sample != 0);
+                    used.for_each(|slot| slot.mode = mode);
+                } else {
+                    track.slots[chosen].mode = mode;
+                }
+            }
+            Tap::LoadSample => self.say("Choosing a sample isn't designed yet"),
+            Tap::Preset(track) => {
+                self.choose_track(usize::from(track));
+                (self.page, self.tabs[Page::Inst as usize]) = (Page::Inst, PRESETS_TAB as u8);
+            }
+            Tap::Grid => self.press_roll(at, studio),
+            Tap::Ruler => self.press_ruler(at, studio),
+            Tap::Row(key) if self.selection.on => {
+                let number = studio.engine.pattern(self.track);
+                let pattern = &studio.project.tracks[self.track].patterns[number];
+                self.selection
+                    .toggle_row((self.track, number), pattern, key);
+            }
+            Tap::Row(key) => self.choose_key(key, studio.project),
+            Tap::Cell { track, pattern } => {
+                self.choose_track(usize::from(track));
+                studio
+                    .engine
+                    .queue(usize::from(track), usize::from(pattern));
+            }
+            Tap::SendPingPong => studio.project.sends.ping_pong ^= true,
+            Tap::SendUnit => {
+                let tempo = studio.project.tempo;
+                let time = &mut studio.project.sends.returns[4];
+                *time = effects::other_unit(*time, tempo);
+            }
+            Tap::Insert(_) | Tap::ChangeEffect(_) | Tap::ToggleEffect(_) | Tap::PingPong(_) => {
+                self.tap_effect(tap, studio.project);
+            }
+            Tap::Scene(_)
+            | Tap::SaveScene
+            | Tap::OverwriteScene
+            | Tap::RenameScene
+            | Tap::Part(_)
+            | Tap::AddPart
+            | Tap::DuplicatePart
+            | Tap::PartLeft
+            | Tap::PartRight
+            | Tap::RemovePart => arrange::tap(self, tap, studio),
+            Tap::Folder(_) | Tap::Entry(_) | Tap::Ask(_) | Tap::CancelSave => self.tap_presets(tap),
+            Tap::Later => self.say("Not designed yet"),
+            Tap::Select => self.toggle_select(),
+            Tap::Notes(action) => self.note_action(action, studio),
+            Tap::CopyPattern => self.copy_pattern(studio),
+            Tap::PastePattern => self.paste_pattern(studio, false),
+            Tap::Question(edit) => self.question = Some(edit),
+            Tap::Dismiss => self.question = None,
+            Tap::Key(_)
+            | Tap::KeySpace
+            | Tap::KeyShift
+            | Tap::KeyBack
+            | Tap::KeyClear
+            | Tap::KeyCancel
+            | Tap::KeyDone
+            | Tap::ReplaceProject
+            | Tap::OtherName => self.tap_keyboard(tap),
+            Tap::Choose(strength) => self.answer(strength, studio),
+            _ => self.tap_project(tap),
+        }
+    }
+
+    /// The slice at this column of the sampler's waveform.
+    fn choose_slice(&mut self, x: i32, studio: &Studio) {
+        let track = &studio.project.tracks[self.track];
+        let at = self.moment_at(x, studio);
+        let slices = &track.slots[..slices::count(track)];
+        let found = slices.iter().rposition(|slice| slice.start <= at);
+        self.chosen[self.track] = found.unwrap_or(0) as u8;
+    }
+
+    /// Ask for another instrument on the track, made out of what is there.
+    fn make(&mut self, kind: u8, project: &Project) {
+        let slot = &project.tracks[self.track].slots[usize::from(self.chosen[self.track])];
+        if kind != WAVETABLE && slot.sample == 0 {
+            self.say("There is no sample here");
+        } else {
+            (self.request, self.tabs[Page::Inst as usize]) = (Some(Request::Make(kind)), 0);
+        }
+    }
+
+    /// A note under a multisample: its sample is the chosen one.
+    fn choose_note(&mut self, pad: usize, project: &Project) {
+        let key = self.key(project, pad);
+        self.row_key[self.track] = key;
+        if let Some(slot) = project.tracks[self.track].slot_for(key, 100) {
+            self.chosen[self.track] = slot as u8;
+        }
+    }
+
+    fn tap_play(&mut self, tap: Tap, project: &mut Project) {
+        let play = &mut project.tracks[self.track].play;
+        match tap {
+            Tap::Chords => play.chords = !play.chords,
+            Tap::Arp => play.arp = !play.arp,
+            _ => play.hold = !play.hold,
+        }
+    }
+
+    fn tap_effect(&mut self, tap: Tap, project: &mut Project) {
+        let inserts = &mut project.inserts[self.effect_slot()];
+        match tap {
+            Tap::Insert(n) => self.insert = usize::from(n),
+            Tap::ChangeEffect(n) => {
+                self.insert = usize::from(n);
+                let insert = &mut inserts[usize::from(n)];
+                *insert = effects::chosen(effects::after(insert.kind));
+            }
+            Tap::ToggleEffect(n) => {
+                self.insert = usize::from(n);
+                let insert = &mut inserts[usize::from(n)];
+                insert.on = !insert.on;
+            }
+            Tap::PingPong(n) => {
+                self.insert = usize::from(n);
+                let insert = &mut inserts[usize::from(n)];
+                insert.ping_pong = !insert.ping_pong;
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn pick_project(&mut self, by: isize) {
+        let last = self.project_count.max(1) - 1;
+        self.project_at = self.project_at.saturating_add_signed(by).min(last);
+    }
+
+    /// Leave the open project for another one, asking first if that would lose changes.
+    fn leave_for(&mut self, next: Request) {
+        if self.changed {
+            self.view = View::Ask(next);
+        } else {
+            (self.view, self.request) = (View::Project, Some(next));
+        }
+    }
+
+    fn tap_project(&mut self, tap: Tap) {
+        match tap {
+            Tap::Project(n) => self.project_at = usize::from(n),
+            Tap::ShowLoad => {
+                (self.view, self.request) = (View::Load, Some(Request::Projects));
+            }
+            Tap::Load if self.project_count > 0 => self.leave_for(Request::Open(self.project_at)),
+            Tap::New => self.leave_for(Request::New),
+            Tap::Save => self.request = Some(Request::Save),
+            Tap::SaveCopy => self.request = Some(Request::SaveCopy),
+            Tap::Rename => self.say("Typing names isn't designed yet"),
+            Tap::Done => self.view = View::Project,
+            Tap::ResetMonitor => self.extras.monitor.reset(),
+            Tap::ShowPads => {
+                self.view = View::Pads;
+                self.extras.highest = [0; 16];
+            }
+            Tap::PickPad(n) => self.pad_at = usize::from(n),
+            Tap::ResetPads => {
+                self.extras.levels = [PadLevels::DEFAULT; 16];
+                self.system_changed = true;
+            }
+            Tap::SaveFirst | Tap::Discard => {
+                let View::Ask(next) = self.view else {
+                    return;
+                };
+                self.view = View::Project;
+                if tap == Tap::Discard {
+                    self.request = Some(next);
+                } else {
+                    (self.request, self.then) = (Some(Request::Save), Some(next));
+                }
+            }
+            Tap::SaveTemplate => self.request = Some(Request::SaveTemplate),
+            Tap::StartWith(with) => {
+                self.extras.start = with;
+                self.system_changed = true;
+            }
+            Tap::Recover => (self.recovery, self.request) = (None, Some(Request::Recover)),
+            Tap::ForgetRecovery => {
+                (self.recovery, self.request) = (None, Some(Request::ForgetRecovery));
+            }
+            Tap::Stock => self.asking = Some(Request::BackToStock),
+            Tap::DevMode => self.asking = Some(Request::DevMode),
+            Tap::Read => self.missing = None,
+            Tap::Answer(yes) => {
+                let asked = self.asking.take();
+                if yes {
+                    self.request = asked;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Which pair of inserts the FX page shows.
+    pub(super) fn effect_slot(&self) -> usize {
+        if self.tabs[Page::Fx as usize] == 1 {
+            TRACKS
+        } else {
+            self.track
+        }
+    }
+}

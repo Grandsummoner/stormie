@@ -1,0 +1,3 @@
+[alias]
+fw = "build --release -p shokado --target thumbv7em-none-eabihf"
+controller = "build --release -p shokado-controller --target thumbv7em-none-eabihf"

@@ -1,0 +1,63 @@
+# Checks the code and builds Shokado for each new release, and adds the files to it: bento1.bin
+# and bento2.bin for the SD card, and shokado-usb.bin to load over USB. Started by hand it only
+# builds, to try it. The tests that compare with stock can't run here: they need 1010music's
+# files, which aren't ours to share. So run tools/check.sh --all before a release.
+name: Firmware
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST: "1.100.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tools
+        run: |
+          rustup toolchain install "$RUST" --profile minimal --component clippy,rustfmt,llvm-tools --target thumbv7em-none-eabihf
+          rustup default "$RUST"
+          sudo apt-get update -q
+          sudo apt-get install -yq exfatprogs
+          python3 -m venv .venv
+          .venv/bin/pip install -q ruff==0.17.8 unicorn==2.1.4
+      - name: Check and build
+        run: tools/check.sh
+      - run: |
+          mkdir files
+          cp private/builds/*/bento1.bin private/builds/*/bento2.bin files/
+          cp private/builds/*/memory.bin files/shokado-usb.bin
+          cp LICENSE THIRD-PARTY-LICENSES.txt files/
+          cd files && sha256sum * > sha256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware
+          path: files
+          if-no-files-found: error
+
+  # On its own, so that nothing that runs our code may write to the repository.
+  attach:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: firmware
+      - run: gh release upload "$TAG" bento1.bin bento2.bin shokado-usb.bin LICENSE THIRD-PARTY-LICENSES.txt sha256.txt --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}

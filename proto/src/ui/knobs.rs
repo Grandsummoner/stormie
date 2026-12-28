@@ -1,0 +1,1113 @@
+//! What the eight knobs change on each page, and how their values are shown.
+
+use super::roll;
+use super::*;
+use crate::chords::*;
+use crate::effects::{self, Time};
+use crate::engine::SampleInfo;
+use crate::instrument::*;
+use crate::system::{self, PadLevels};
+use crate::{granular, slices, wavetable};
+
+/// One thing a knob can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Setting {
+    Nothing,
+    TrackVolume(u8),
+    TrackPan(u8),
+    TrackSend(u8),
+    Start,
+    End,
+    Pitch,
+    Fine,
+    Gain,
+    SoundPan,
+    Attack,
+    Decay,
+    Sustain,
+    Release,
+    FilterKind,
+    Cutoff,
+    Resonance,
+    Velocity,
+    Length,
+    Chance,
+    Swing,
+    /// The piano roll's: where it is, how close, and what notes snap to.
+    ScrollTime,
+    ScrollPitch,
+    ZoomTime,
+    ZoomPitch,
+    Grid,
+    Position,
+    Repeats,
+    LoopFrom,
+    LoopTo,
+    Effect(u8),
+    Tempo,
+    Master,
+    /// Out 1 to 3, from 0.
+    Output(u8),
+    Playhead,
+    Brightness,
+    /// Where the chosen pad goes down, and where it is let go.
+    PadPress,
+    PadRelease,
+    TrackDelay(u8),
+    /// What the two sends come back as: reverb, then delay.
+    Return(u8),
+    Root,
+    Scale,
+    PadLights,
+    PadTouch,
+    Curve,
+    NewKey,
+    SceneWhen,
+    SceneWith,
+    /// Number in [`KEPT`].
+    SceneKeeps(u8),
+    /// Which project to load.
+    Choice,
+    /// Which folder of presets, and what in it.
+    Folder,
+    InFolder,
+    ChordType,
+    Inversion,
+    Strum,
+    /// The time the pitch takes from note to note on a track of keys.
+    Glide,
+    ArpMode,
+    ArpRate,
+    ArpOctaves,
+    ArpGate,
+    /// A setting of the kind of instrument, see [`crate::instrument`].
+    Own(u8),
+    /// Of a wavetable track.
+    Detune,
+    Octave,
+    LoopStart,
+    LoopEnd,
+    /// The metronome: off or how loud, the bars counted before recording, and the output.
+    ClickLevel,
+    CountIn,
+    ClickOut,
+}
+
+/// What a knob's box says: its name, its value, and how full its bar is in percent.
+pub(super) struct Shown {
+    pub name: Text,
+    pub value: Text,
+    pub amount: u8,
+}
+
+const FILTERS: [&str; 4] = ["Off", "Low pass", "High pass", "Band pass"];
+
+/// A volume or loudness in percent, as decibels.
+fn decibels(percent: u8) -> Text {
+    if percent == 0 {
+        return text(format_args!("off"));
+    }
+    let value = libm::roundf(20.0 * libm::log10f(f32::from(percent) / 100.0)) as i32;
+    text(format_args!("{value} dB"))
+}
+
+fn pan(value: i8) -> Text {
+    match value {
+        0 => text(format_args!("Center")),
+        1.. => text(format_args!("R {value}")),
+        _ => text(format_args!("L {}", -i16::from(value))),
+    }
+}
+
+/// The furthest that the second oscillator is tuned away from the first, in cents.
+const DETUNE: i32 = 2450;
+/// A sound is never trimmed or looped shorter than this many moments, unless its sample is.
+const SHORTEST: i32 = 960;
+
+/// The longest glide, in milliseconds.
+const GLIDE_MAX: u16 = 2000;
+
+/// `value` turned by `steps` of `by`, kept between `low` and `high`.
+pub(super) fn turned(value: i32, steps: i32, by: i32, low: i32, high: i32) -> i32 {
+    (value + steps * by).clamp(low, high)
+}
+
+/// Times get coarser as they get longer.
+fn longer(ms: u16, steps: i32) -> u16 {
+    (0..steps.unsigned_abs()).fold(ms, |ms, _| {
+        let by = (ms / 12).max(1);
+        if steps > 0 {
+            (ms + by).min(10_000)
+        } else {
+            ms.saturating_sub(by)
+        }
+    })
+}
+
+pub(super) fn time_amount(ms: u16) -> u8 {
+    (libm::sqrtf(f32::from(ms) / 10_000.0) * 100.0) as u8
+}
+
+impl Ui {
+    /// The settings of the current page, from left to right.
+    pub(super) fn settings(&self, project: &Project) -> [Setting; 8] {
+        use Setting::*;
+        let row = |of: &[Setting]| core::array::from_fn(|n| of.get(n).copied().unwrap_or(Nothing));
+        let tracks = |of: fn(u8) -> Setting| core::array::from_fn(|n| of(n as u8));
+        match (self.page, self.shown_tab(project)) {
+            (Page::Tracks, _) => row(&[
+                Master,
+                Output(0),
+                Output(1),
+                Output(2),
+                Nothing,
+                Nothing,
+                Tempo,
+                Playhead,
+            ]),
+            (Page::Launch, _) => row(&[]),
+            (Page::Scene, _) => row(&[
+                SceneWhen,
+                SceneWith,
+                Nothing,
+                SceneKeeps(0),
+                SceneKeeps(1),
+                SceneKeeps(2),
+            ]),
+            (Page::Mixer, 0) => tracks(match self.mix_row {
+                0 => TrackVolume,
+                1 => TrackPan,
+                2 => TrackSend,
+                _ => TrackDelay,
+            }),
+            (Page::Mixer, _) => row(&[
+                Return(0),
+                Return(1),
+                Return(2),
+                Return(3),
+                Return(4),
+                Return(5),
+                Master,
+            ]),
+            (Page::Inst, 0) => self.sample_settings(project),
+            (Page::Inst, ENVELOPE_TAB) => row(&[Attack, Decay, Sustain, Release]),
+            (Page::Inst, FILTER_TAB) => row(&[FilterKind, Cutoff, Resonance]),
+            (Page::Inst, PLAY_TAB) => self.play_settings(),
+            (Page::Inst, _) => row(&[Folder, InFolder]),
+            (Page::Seq, _) => [
+                ScrollTime,
+                ScrollPitch,
+                ZoomTime,
+                ZoomPitch,
+                Velocity,
+                Length,
+                Chance,
+                Grid,
+            ],
+            (Page::Song, _) => row(&[Position, Repeats, LoopFrom, LoopTo]),
+            (Page::Fx, _) => row(&[Effect(0), Effect(1), Effect(2), Effect(3)]),
+            (Page::Proj, _) => self.project_settings(),
+        }
+    }
+
+    /// What the knobs change on the first tab of the Sound page.
+    fn sample_settings(&self, project: &Project) -> [Setting; 8] {
+        use Setting::*;
+        match self.look(project, self.track) {
+            Look::Kit => [Start, End, Pitch, Fine, Gain, SoundPan, Nothing, Nothing],
+            Look::Multisample => [
+                Pitch, Fine, Gain, SoundPan, Attack, Release, Cutoff, Resonance,
+            ],
+            Look::Sampler => [
+                Start,
+                End,
+                Pitch,
+                Gain,
+                SoundPan,
+                Own(SLICE_COUNT as u8),
+                LoopStart,
+                LoopEnd,
+            ],
+            Look::Granular => [
+                Own(POSITION as u8),
+                Own(GRAIN_SIZE as u8),
+                Own(DENSITY as u8),
+                Own(WINDOW as u8),
+                Own(JITTER as u8),
+                Pitch,
+                Own(GRAIN_SPREAD as u8),
+                Gain,
+            ],
+            Look::Wavetable => [
+                Own(FIRST_WAVE as u8),
+                Own(SECOND_WAVE as u8),
+                Own(MOVE as u8),
+                Own(SPEED as u8),
+                Own(MIX as u8),
+                Detune,
+                Octave,
+                Own(WAVE_SPREAD as u8),
+            ],
+        }
+    }
+
+    /// Chords in the left three columns, the voices in the fourth, the arpeggiator in the
+    /// right four.
+    pub(super) fn play_settings(&self) -> [Setting; 8] {
+        use Setting::*;
+        [
+            ChordType, Inversion, Strum, Glide, ArpMode, ArpRate, ArpOctaves, ArpGate,
+        ]
+    }
+
+    fn project_settings(&self) -> [Setting; 8] {
+        use Setting::*;
+        let row = |of: &[Setting]| core::array::from_fn(|n| of.get(n).copied().unwrap_or(Nothing));
+        match self.view {
+            View::Project if self.tab() == SYSTEM_TAB => row(&[
+                Brightness, PadLights, PadTouch, Curve, NewKey, ClickLevel, CountIn, ClickOut,
+            ]),
+            View::Project if self.tab() == MONITOR_TAB => row(&[]),
+            View::Project => row(&[Tempo, Swing, Root, Scale, Nothing, Nothing, Nothing, Master]),
+            View::Load => row(&[Choice]),
+            View::Pads => row(&[PadPress, PadRelease]),
+            View::Ask(_) => row(&[]),
+        }
+    }
+
+    /// A knob turned by this many steps. Where the page doesn't show what the knobs do,
+    /// the first nudge only opens the drawer that does.
+    pub fn knob(&mut self, knob: usize, steps: i32, studio: &mut Studio) {
+        self.held_used = true;
+        self.splash_until = 0;
+        self.hands.turned(self.now);
+        let setting = self.settings(studio.project)[knob];
+        // The Scene, Proj and System screens and some tabs of Inst have the values on them
+        // already.
+        let tab = self.shown_tab(studio.project);
+        let shown = (self.page == Page::Inst
+            && matches!(tab, ENVELOPE_TAB | FILTER_TAB | PLAY_TAB))
+            || self.page == Page::Scene
+            || (self.page == Page::Proj && self.view != View::Load);
+        let nudge = !shown && !self.drawer_open() && self.press.is_none();
+        if !shown && self.page != Page::Launch {
+            (self.drawer_until, self.drawer_knob) = (self.now + DRAWER_MS, knob);
+        }
+        if nudge {
+            return;
+        }
+        if let Some(press) = &mut self.press {
+            press.turned = true;
+        }
+        self.turn(setting, steps, studio);
+    }
+
+    fn turn(&mut self, setting: Setting, steps: i32, studio: &mut Studio) {
+        use Setting::*;
+        let project = &mut *studio.project;
+        match setting {
+            TrackVolume(n) => {
+                let volume = &mut project.tracks[usize::from(n)].volume;
+                *volume = turned((*volume).into(), steps, 2, 0, 200) as u8;
+            }
+            TrackPan(n) => {
+                let pan = &mut project.tracks[usize::from(n)].pan;
+                *pan = turned((*pan).into(), steps, 4, -100, 100) as i8;
+            }
+            TrackDelay(n) => {
+                let send = &mut project.sends.delay[usize::from(n)];
+                *send = turned((*send).into(), steps, 2, 0, 100) as u8;
+            }
+            Return(n) => turn_return(&mut project.sends, usize::from(n), steps),
+            SceneWhen | SceneWith | SceneKeeps(_) => self.turn_scene(setting, steps, project),
+            Root => project.root = turned(project.root.into(), steps, 1, 0, 11) as u8,
+            Scale => {
+                let most = SCALES.len() as i32 - 1;
+                project.scale = turned(project.scale.into(), steps, 1, 0, most) as u8;
+            }
+            NewKey | PadLights | PadTouch | Curve => self.turn_choice(setting, steps),
+            ClickLevel | CountIn | ClickOut => self.turn_click(setting, steps),
+            Choice => self.pick_project(steps as isize),
+            Folder => self.browse(steps as isize),
+            InFolder => self.highlight(steps as isize),
+            TrackSend(n) => {
+                let send = &mut project.sends.reverb[usize::from(n)];
+                *send = turned((*send).into(), steps, 2, 0, 100) as u8;
+            }
+            Start | End | LoopStart | LoopEnd => self.trim(setting, steps, studio),
+            Own(n) => self.turn_own(n, steps, studio),
+            Detune | Octave => self.turn_tuning(setting, steps, project),
+            Pitch | Fine | Gain | SoundPan | Attack | Decay | Sustain | Release | FilterKind
+            | Cutoff | Resonance => self.turn_sound(setting, steps, project),
+            Velocity | Length | Chance => {
+                let number = studio.engine.pattern(self.track);
+                let pattern = &mut project.tracks[self.track].patterns[number];
+                self.turn_note(setting, steps, pattern);
+            }
+            ScrollTime | ScrollPitch | ZoomTime | ZoomPitch => {
+                let number = studio.engine.pattern(self.track);
+                self.turn_view(setting, steps, project, number);
+            }
+            Grid => {
+                let most = roll::GRIDS.len() as i32 - 1;
+                self.grid = turned(self.grid.into(), steps, 1, 0, most) as u8;
+            }
+            Swing => project.swing = turned(project.swing.into(), steps, 1, 50, 75) as u8,
+            Position => {
+                let last = i32::from(project.song_len.max(1)) - 1;
+                self.part = turned(self.part as i32, steps, 1, 0, last) as usize;
+            }
+            Repeats if project.song_len > 0 => {
+                let repeats = &mut project.song[self.part].repeats;
+                *repeats = turned((*repeats).into(), steps, 1, 1, 99) as u8;
+            }
+            LoopFrom | LoopTo => {
+                let end = usize::from(setting == LoopTo);
+                let parts = i32::from(project.song_len.max(1));
+                let value = &mut self.extras.loop_parts[end];
+                *value = turned((*value).into(), steps, 1, 1, parts) as u8;
+            }
+            Effect(n) => {
+                let insert = &mut project.inserts[self.effect_slot()][self.insert];
+                turn_effect(insert, usize::from(n), steps);
+            }
+            Tempo => {
+                project.tempo = turned(project.tempo.into(), steps, 10, 400, 2400) as u16;
+            }
+            Master => {
+                let master = &mut self.extras.master;
+                *master = turned((*master).into(), steps, 2, 0, 100) as u8;
+            }
+            Output(n) => {
+                let level = &mut self.extras.outputs[usize::from(n)];
+                *level = turned((*level).into(), steps, 2, 0, 100) as u8;
+            }
+            Playhead => self.turn_playhead(steps, studio),
+            Brightness => {
+                let light = &mut self.extras.brightness;
+                *light = turned((*light).into(), steps, 2, 5, 100) as u8;
+            }
+            PadPress | PadRelease => self.turn_pad(setting, steps),
+            Glide => {
+                let glide = &mut project.tracks[self.track].glide;
+                *glide = longer(*glide, steps).min(GLIDE_MAX);
+            }
+            ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
+                self.turn_play(setting, steps, project)
+            }
+            Nothing | Repeats => {}
+        }
+    }
+
+    fn turn_pad(&mut self, setting: Setting, steps: i32) {
+        let levels = &mut self.extras.levels[self.pad_at];
+        let by = i32::from(system::STEP);
+        let moved = |level: u16| {
+            let (low, high) = (system::LOWEST.into(), system::HIGHEST.into());
+            turned(level.into(), steps, by, low, high) as u16
+        };
+        let new = if setting == Setting::PadPress {
+            PadLevels::new(moved(levels.press), levels.release)
+        } else {
+            PadLevels::new(levels.press, moved(levels.release))
+        };
+        self.system_changed |= new != *levels;
+        *levels = new;
+    }
+
+    fn turn_play(&mut self, setting: Setting, steps: i32, project: &mut Project) {
+        use Setting::*;
+        let play = &mut project.tracks[self.track].play;
+        let (value, low, high) = match setting {
+            ChordType => (&mut play.chord, 0, CHORDS.len() - 1),
+            Inversion => (&mut play.inversion, 0, INVERSIONS.len() - 1),
+            Strum => (&mut play.strum, 0, LONGEST_STRUM.into()),
+            ArpMode => (&mut play.mode, 0, MODES.len() - 1),
+            ArpRate => (&mut play.rate, 0, RATES.len() - 1),
+            ArpOctaves => (&mut play.octaves, 1, OCTAVES.into()),
+            _ => (&mut play.gate, 5, 100),
+        };
+        *value = turned((*value).into(), steps, 1, low, high as i32) as u8;
+    }
+
+    fn turn_scene(&mut self, setting: Setting, steps: i32, project: &mut Project) {
+        let sound = &mut project.mixes[self.scene];
+        match setting {
+            Setting::SceneWhen => {
+                let most = COMES_IN.len() as i32 - 1;
+                sound.comes_in = turned(sound.comes_in.into(), steps, 1, 0, most) as u8;
+            }
+            Setting::SceneWith => {
+                let most = TRANSITIONS.len() as i32 - 1;
+                sound.transition = turned(sound.transition.into(), steps, 1, 0, most) as u8;
+            }
+            Setting::SceneKeeps(what) if steps > 0 => sound.keeps |= 1 << what,
+            Setting::SceneKeeps(what) => sound.keeps &= !(1 << what),
+            _ => {}
+        }
+    }
+
+    fn turn_choice(&mut self, setting: Setting, steps: i32) {
+        let extras = &mut self.extras;
+        let (value, by, most) = match setting {
+            Setting::NewKey => (&mut extras.new_key, 1, scale::KEYS_RANDOM.into()),
+            Setting::PadLights => (&mut extras.pads[0], 5, 100),
+            Setting::PadTouch => (&mut extras.pads[1], 25, 100),
+            _ => (&mut extras.pads[2], 25, 100),
+        };
+        *value = turned((*value).into(), steps, by, 0, most) as u8;
+        if setting == Setting::NewKey {
+            self.system_changed = true;
+        }
+    }
+
+    fn turn_click(&mut self, setting: Setting, steps: i32) {
+        let click = &mut self.extras.click;
+        let before = *click;
+        let (value, by, most) = match setting {
+            Setting::ClickLevel => (&mut click.level, 5, 100),
+            Setting::CountIn => (&mut click.count_in, 1, click::MOST_BARS.into()),
+            _ => (&mut click.output, 1, click::OUTPUTS.into()),
+        };
+        *value = turned((*value).into(), steps, by, 0, most) as u8;
+        self.system_changed |= *click != before;
+    }
+
+    /// By bars. Playing jumps there at once, stopped Play starts there.
+    fn turn_playhead(&mut self, steps: i32, studio: &mut Studio) {
+        let playing = studio.engine.playing();
+        let from = if playing {
+            studio.engine.ticks() / BAR
+        } else {
+            self.playhead
+        };
+        self.playhead = turned(from as i32, steps, 1, 0, 998) as u32;
+        if playing {
+            studio.engine.seek(studio.project, self.playhead * BAR);
+        }
+    }
+
+    /// Where the chosen sound starts, ends or loops. All of it stays in order, and at least
+    /// a few milliseconds apart.
+    fn trim(&self, setting: Setting, steps: i32, studio: &mut Studio) {
+        let Some(info) = self.sample_info(studio) else {
+            return;
+        };
+        let track = &mut studio.project.tracks[self.track];
+        let slot = &mut track.slots[usize::from(self.chosen[self.track])];
+        let frames = info.frames as i32;
+        let least = (frames / 200).clamp(1, SHORTEST);
+        // A pad is trimmed by hundredths of its sample, a slice much finer.
+        let by = if track.kind == SAMPLER {
+            (frames / 2000).max(1)
+        } else {
+            (frames / 200).max(1)
+        };
+        let start = slot.start as i32;
+        let end = if slot.end > 0 {
+            slot.end as i32
+        } else {
+            frames
+        };
+        let looped = slot.loop_to > slot.loop_from;
+        let (from, to) = if looped {
+            (slot.loop_from as i32, slot.loop_to as i32)
+        } else {
+            (start, end)
+        };
+        let moved = |at: i32, low: i32, high: i32| turned(at, steps, by, low, high.max(low));
+        match setting {
+            Setting::Start => {
+                // Of a long sample only the beginning is in memory at once.
+                let last = if info.head > 0 {
+                    (info.head / 2) as i32
+                } else {
+                    frames
+                };
+                slot.start = moved(start, 0, (end - least).min(last)) as u32;
+            }
+            Setting::End => {
+                let new = moved(end, start + least, frames);
+                slot.end = if new == frames { 0 } else { new as u32 };
+            }
+            Setting::LoopStart => {
+                (slot.loop_from, slot.loop_to) = (moved(from, start, to - least) as u32, to as u32);
+            }
+            _ => {
+                (slot.loop_from, slot.loop_to) = (from as u32, moved(to, from + least, end) as u32);
+            }
+        }
+        if slot.loop_to > slot.loop_from {
+            // The loop stays inside what is played.
+            let end = if slot.end > 0 { slot.end } else { info.frames };
+            slot.loop_from = slot.loop_from.max(slot.start);
+            slot.loop_to = slot.loop_to.min(end);
+        }
+    }
+
+    /// What is known of the chosen sound's sample, if it is loaded.
+    pub(super) fn sample_info(&self, studio: &Studio) -> Option<SampleInfo> {
+        let slot = &studio.project.tracks[self.track].slots[usize::from(self.chosen[self.track])];
+        let number = usize::from(slot.sample).checked_sub(1)?;
+        let info = studio.bank.get(number).copied()?;
+        (info.channels > 0).then_some(info)
+    }
+
+    fn turn_own(&mut self, setting: u8, steps: i32, studio: &mut Studio) {
+        let track = &mut studio.project.tracks[self.track];
+        let at = usize::from(setting);
+        let most = i32::from(most(track.kind, at));
+        let by = if most == 1000 { 5 } else { 1 };
+        let low = i32::from(track.kind == SAMPLER);
+        track.own[at] = turned(track.own[at].into(), steps, by, low, most) as u16;
+        if track.kind == SAMPLER {
+            self.cut_slices(studio);
+        }
+    }
+
+    /// Cut the sampler's sample again, as its settings say.
+    pub(super) fn cut_slices(&mut self, studio: &mut Studio) {
+        let number = studio.project.tracks[self.track].slots[0].sample;
+        let info = usize::from(number).checked_sub(1);
+        let info = info.and_then(|n| studio.bank.get(n)).copied();
+        let Some(info) = info.filter(|info| info.channels > 0) else {
+            return;
+        };
+        let track = &mut studio.project.tracks[self.track];
+        slices::cut(track, &info, studio.data);
+        let last = slices::count(track).max(1) as u8 - 1;
+        self.chosen[self.track] = self.chosen[self.track].min(last);
+    }
+
+    fn turn_tuning(&self, setting: Setting, steps: i32, project: &mut Project) {
+        let (first, others) = project.tracks[self.track].slots.split_at_mut(1);
+        let [first, second] = [&mut first[0].tune, &mut others[0].tune];
+        let apart = i32::from(*second - *first);
+        if setting == Setting::Octave {
+            let octave = turned(i32::from(*first / 1200), steps, 1, -3, 3);
+            *first = (octave * 1200) as i16;
+            *second = (octave * 1200 + apart) as i16;
+        } else {
+            *second = *first + turned(apart, steps, 1, -DETUNE, DETUNE) as i16;
+        }
+    }
+
+    /// A tap on the kind of filter, for the sounds that its knob changes.
+    pub(super) fn choose_filter(&mut self, kind: u8, project: &mut Project) {
+        let chosen = usize::from(self.chosen[self.track]);
+        let track = &mut project.tracks[self.track];
+        let keys = track.kind != DRUMS;
+        for (number, slot) in track.slots.iter_mut().enumerate() {
+            if (keys || number == chosen) && slot.sample != 0 {
+                slot.filter = kind.min(BAND_PASS);
+            }
+        }
+    }
+
+    /// A kit's knobs change the chosen sound, those of any other track all its sounds. Of a
+    /// sampler the envelope and the filter are for all slices, the rest for the chosen one.
+    fn turn_sound(&mut self, setting: Setting, steps: i32, project: &mut Project) {
+        use Setting::*;
+        let chosen = usize::from(self.chosen[self.track]);
+        let track = &mut project.tracks[self.track];
+        let one = matches!(setting, Pitch | Fine | Gain | SoundPan) && track.kind == SAMPLER;
+        let keys = track.kind != DRUMS && !one;
+        for (number, slot) in track.slots.iter_mut().enumerate() {
+            if (!keys && number != chosen) || slot.sample == 0 {
+                continue;
+            }
+            let add = |value: i32, by, low, high| turned(value, steps, by, low, high);
+            match setting {
+                Pitch => slot.tune = add(slot.tune.into(), 100, -4800, 4800) as i16,
+                Fine => slot.tune = add(slot.tune.into(), 1, -4800, 4800) as i16,
+                Gain => slot.volume = add(slot.volume.into(), 2, 0, 200) as u8,
+                SoundPan => slot.pan = add(slot.pan.into(), 4, -100, 100) as i8,
+                Attack => slot.attack = longer(slot.attack, steps),
+                Decay => slot.decay = longer(slot.decay, steps),
+                Sustain => slot.sustain = add(slot.sustain.into(), 2, 0, 100) as u8,
+                Release => slot.release = longer(slot.release, steps),
+                FilterKind => slot.filter = add(slot.filter.into(), 1, 0, 3) as u8,
+                Cutoff => slot.cutoff = add(slot.cutoff.into(), 1, 0, 100) as u8,
+                Resonance => slot.resonance = add(slot.resonance.into(), 1, 0, 100) as u8,
+                _ => {}
+            }
+        }
+    }
+
+    pub(super) fn show(&self, setting: Setting, studio: &Studio) -> Shown {
+        use Setting::*;
+        let project = &*studio.project;
+        let (name, value, amount) = match setting {
+            TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) => {
+                self.show_track(setting, n, project)
+            }
+            Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
+            Pitch | Fine | Gain | SoundPan | Attack | Decay | Sustain | Release | FilterKind
+            | Cutoff | Resonance => self.show_sound(setting, project),
+            Velocity => number("Velocity", self.velocity.into(), 127),
+            Length => self.show_length(studio),
+            Chance => percent("Chance", self.chance),
+            Swing => ("Swing", text(format_args!("{} %", project.swing)), {
+                (project.swing.saturating_sub(50)) * 4
+            }),
+            ScrollTime | ScrollPitch | ZoomTime | ZoomPitch | Grid => {
+                self.show_view(setting, studio)
+            }
+            Position => {
+                let parts = usize::from(project.song_len);
+                let at = (self.part + 1).min(parts);
+                let amount = (at * 100 / parts.max(1)) as u8;
+                ("Position", text(format_args!("{at} of {parts}")), amount)
+            }
+            Repeats => {
+                let repeats = project.song[self.part].repeats;
+                number("Repeats", repeats.into(), 16)
+            }
+            LoopFrom => number("Loop from", self.extras.loop_parts[0].into(), 32),
+            LoopTo => number("Loop to", self.extras.loop_parts[1].into(), 32),
+            Effect(n) => {
+                let insert = project.inserts[self.effect_slot()][self.insert];
+                effect(insert, usize::from(n))
+            }
+            Tempo => (
+                "Tempo",
+                text(format_args!(
+                    "{}.{}",
+                    project.tempo / 10,
+                    project.tempo % 10
+                )),
+                (project.tempo / 24) as u8,
+            ),
+            Master => {
+                let name = if self.page == Page::Tracks {
+                    "Headphones"
+                } else {
+                    "Master"
+                };
+                (name, decibels(self.extras.master), self.extras.master)
+            }
+            Playhead => {
+                let bar = if studio.engine.playing() {
+                    studio.engine.ticks() / BAR
+                } else {
+                    self.playhead
+                };
+                let value = text(format_args!("bar {}", bar + 1));
+                ("Playhead", value, bar.min(100) as u8)
+            }
+            Brightness => percent("Screen", self.extras.brightness),
+            Output(_) | Return(_) | SceneWhen | SceneWith | SceneKeeps(_) | Root | Scale
+            | ClickLevel | CountIn | ClickOut | NewKey | PadLights | PadTouch | PadPress
+            | PadRelease | Curve | Choice | Folder | InFolder => self.show_other(setting, project),
+            ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
+                self.show_play(setting, project)
+            }
+            Glide => self.show_glide(studio.project),
+            Own(n) => self.show_own(n, project),
+            Detune | Octave => self.show_tuning(setting, project),
+            Nothing => ("", Text::EMPTY, 0),
+        };
+        Shown {
+            name: match setting {
+                TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) => {
+                    self.track_name(project, usize::from(n))
+                }
+                // Say which note a finger is on.
+                Velocity | Length | Chance if self.press.is_some() => {
+                    let note = self.note.map_or(0, |(_, key)| key);
+                    text(format_args!("{} {}", note_name(note).as_str(), name))
+                }
+                _ => text(format_args!("{name}")),
+            },
+            value,
+            amount: amount.min(100),
+        }
+    }
+
+    /// The selected note's, in sixteenths or in finer steps.
+    fn show_length(&self, studio: &Studio) -> (&'static str, Text, u8) {
+        let number = studio.engine.pattern(self.track);
+        let pattern = &studio.project.tracks[self.track].patterns[number];
+        let Some(note) = self.selected(pattern) else {
+            return ("Length", text(format_args!("-")), 0);
+        };
+        let ticks = u32::from(note.length);
+        let value = if ticks.is_multiple_of(STEP) {
+            text(format_args!("{}/16", ticks / STEP))
+        } else {
+            text(format_args!("{}/32", (ticks * 2 + STEP / 2) / STEP))
+        };
+        ("Length", value, (ticks * 100 / BAR).min(100) as u8)
+    }
+
+    /// The knobs that move around the piano roll, and its grid.
+    fn show_view(&self, setting: Setting, studio: &Studio) -> (&'static str, Text, u8) {
+        let number = studio.engine.pattern(self.track);
+        let view = self.roll_view(studio.project, number);
+        match setting {
+            Setting::ScrollTime => {
+                let (bar, beat) = (view.scroll / BAR + 1, view.scroll % BAR / BEAT + 1);
+                let amount = view.scroll * 100 / (STEPS * STEP);
+                (
+                    "Scroll time",
+                    text(format_args!("{bar}.{beat}")),
+                    amount as u8,
+                )
+            }
+            Setting::ScrollPitch => {
+                let name = self.row_name(studio.project, view.low);
+                ("Scroll pitch", name, view.low)
+            }
+            Setting::ZoomTime => {
+                let at = roll::SPANS.iter().position(|span| span.1 == view.span);
+                let at = at.unwrap_or(0);
+                let name = text(format_args!("{}", roll::SPANS[at].0));
+                ("Zoom time", name, (roll::SPANS.len() - at) as u8 * 25)
+            }
+            Setting::ZoomPitch => {
+                let rows = view.rows;
+                (
+                    "Zoom pitch",
+                    text(format_args!("{rows} rows")),
+                    (22 - rows as u8) * 7,
+                )
+            }
+            _ => {
+                let at = usize::from(self.grid) % roll::GRIDS.len();
+                let name = text(format_args!("{}", roll::GRIDS[at].0));
+                ("Grid", name, (at as u8 + 1) * 25)
+            }
+        }
+    }
+
+    pub(super) fn show_glide(&self, project: &Project) -> (&'static str, Text, u8) {
+        let ms = project.tracks[self.track].glide;
+        let amount = libm::sqrtf(f32::from(ms) / f32::from(GLIDE_MAX)) * 100.0;
+        ("Glide", text(format_args!("{ms} ms")), amount as u8)
+    }
+
+    pub(super) fn show_play(
+        &self,
+        setting: Setting,
+        project: &Project,
+    ) -> (&'static str, Text, u8) {
+        use Setting::*;
+        let play = project.tracks[self.track].play;
+        let word = |name, words: &[&str], at: u8| {
+            let shown = words[usize::from(at) % words.len()];
+            let amount = ((usize::from(at) + 1) * 100 / words.len()) as u8;
+            (name, text(format_args!("{shown}")), amount)
+        };
+        match setting {
+            ChordType => word("Chord type", &CHORDS, play.chord),
+            Inversion => word("Inversion", &INVERSIONS, play.inversion),
+            Strum => {
+                let ms = u16::from(play.strum) * 5;
+                ("Strum", text(format_args!("{ms} ms")), play.strum * 5)
+            }
+            ArpMode => word("Mode", &MODES, play.mode),
+            ArpRate => word("Rate", &RATES, play.rate),
+            ArpOctaves => number("Octaves", play.octaves.into(), OCTAVES.into()),
+            _ => percent("Gate", play.gate),
+        }
+    }
+
+    /// A setting of the kind of instrument that the track is.
+    fn show_own(&self, setting: u8, project: &Project) -> (&'static str, Text, u8) {
+        let track = &project.tracks[self.track];
+        let at = usize::from(setting);
+        let value = track.own[at];
+        let amount = (u32::from(value) * 100 / u32::from(most(track.kind, at)).max(1)) as u8;
+        let name = match (track.kind, at) {
+            (SAMPLER, SLICE_COUNT) => "Slices",
+            (GRANULAR, POSITION) => "Position",
+            (GRANULAR, GRAIN_SIZE) => "Grain size",
+            (GRANULAR, DENSITY) => "Density",
+            (GRANULAR, WINDOW) => "Window",
+            (GRANULAR, JITTER) => "Jitter",
+            (WAVETABLE, FIRST_WAVE) => "Wave A",
+            (WAVETABLE, SECOND_WAVE) => "Wave B",
+            (WAVETABLE, MOVE) => "Move",
+            (WAVETABLE, SPEED) => "Speed",
+            (WAVETABLE, MIX) => "Mix A to B",
+            _ => "Spread",
+        };
+        let shown = match (track.kind, at) {
+            (SAMPLER, _) => text(format_args!("{}", slices::count(track))),
+            (GRANULAR, POSITION) | (WAVETABLE, FIRST_WAVE | SECOND_WAVE) => {
+                text(format_args!("{}.{} %", value / 10, value % 10))
+            }
+            (GRANULAR, GRAIN_SIZE) => text(format_args!("{} ms", granular::milliseconds(value))),
+            (WAVETABLE, SPEED) => match wavetable::way_ms(value) {
+                ms @ 0..1000 => text(format_args!("{ms} ms")),
+                ms => text(format_args!("{}.{} s", ms / 1000, ms % 1000 / 100)),
+            },
+            _ => text(format_args!("{value} %")),
+        };
+        (name, shown, amount)
+    }
+
+    /// How the oscillators of a wavetable track are tuned.
+    fn show_tuning(&self, setting: Setting, project: &Project) -> (&'static str, Text, u8) {
+        let [first, second] = [0, 1].map(|n| project.tracks[self.track].slots[n].tune);
+        if setting == Setting::Octave {
+            let octave = first / 1200;
+            let amount = (i32::from(octave) + 3) * 100 / 6;
+            return ("Octave", text(format_args!("{octave:+}")), amount as u8);
+        }
+        let apart = second - first;
+        // To the nearest semitone, so that a little below an octave isn't 11 and a lot.
+        let semitones = (apart + apart.signum() * 50) / 100;
+        let cents = apart - semitones * 100;
+        let shown = if semitones == 0 {
+            text(format_args!("{cents:+} ct"))
+        } else {
+            text(format_args!("{semitones:+} {cents:+}"))
+        };
+        (
+            "Detune B",
+            shown,
+            ((i32::from(apart) + DETUNE) * 50 / DETUNE) as u8,
+        )
+    }
+
+    /// Where a sound starts, ends and loops, in seconds.
+    fn show_place(&self, setting: Setting, studio: &Studio) -> (&'static str, Text, u8) {
+        let slot = &studio.project.tracks[self.track].slots[usize::from(self.chosen[self.track])];
+        let info = self.sample_info(studio).unwrap_or_default();
+        let end = if slot.end > 0 { slot.end } else { info.frames };
+        let looped = slot.loop_to > slot.loop_from;
+        let (name, at) = match setting {
+            Setting::Start => ("Start", slot.start),
+            Setting::End => ("End", end),
+            Setting::LoopStart => (
+                "Loop from",
+                if looped { slot.loop_from } else { slot.start },
+            ),
+            _ => ("Loop to", if looped { slot.loop_to } else { end }),
+        };
+        let ms = u64::from(at) * 1000 / u64::from(info.rate.max(1));
+        let amount = u64::from(at) * 100 / u64::from(info.frames.max(1));
+        let shown = text(format_args!("{}.{:03} s", ms / 1000, ms % 1000));
+        (name, shown, amount.min(100) as u8)
+    }
+
+    /// Settings that aren't about a track or a sound.
+    fn show_other(&self, setting: Setting, project: &Project) -> (&'static str, Text, u8) {
+        match setting {
+            Setting::Return(n) => show_return(&project.sends, usize::from(n)),
+            Setting::Output(n) => {
+                let level = self.extras.outputs[usize::from(n)];
+                let name = ["Out 1", "Out 2", "Out 3"][usize::from(n)];
+                (name, decibels(level), level)
+            }
+            Setting::Choice => {
+                let at = (self.project_at + 1).min(self.project_count);
+                let count = self.project_count;
+                ("Project", text(format_args!("{at} of {count}")), 0)
+            }
+            Setting::PadPress | Setting::PadRelease => {
+                let levels = self.extras.levels[self.pad_at];
+                let (name, level) = if setting == Setting::PadPress {
+                    ("Goes down at", levels.press)
+                } else {
+                    ("Lets go below", levels.release)
+                };
+                let amount = (level / (system::HIGHEST / 100)) as u8;
+                (name, text(format_args!("{level}")), amount)
+            }
+            Setting::Folder => ("Folder", self.browser.folder(), 0),
+            Setting::InFolder => ("In it", self.browser.place(), 0),
+            Setting::SceneWhen | Setting::SceneWith | Setting::SceneKeeps(_) => {
+                ("", Text::EMPTY, 0)
+            }
+            Setting::Root => (
+                "Root",
+                note_letter(project.root),
+                project.root.saturating_mul(9),
+            ),
+            Setting::Scale => {
+                let name = SCALES[usize::from(project.scale) % SCALES.len()].0;
+                (
+                    "Scale",
+                    text(format_args!("{name}")),
+                    project.scale.saturating_mul(20),
+                )
+            }
+            _ => self.show_choice(setting),
+        }
+    }
+
+    fn show_choice(&self, setting: Setting) -> (&'static str, Text, u8) {
+        let extras = &self.extras;
+        match setting {
+            Setting::NewKey => {
+                let name = scale::key_name(extras.new_key);
+                (
+                    "New key",
+                    name,
+                    extras.new_key.saturating_mul(100 / scale::KEYS_RANDOM),
+                )
+            }
+            Setting::PadLights => percent("Pad lights", extras.pads[0]),
+            Setting::ClickLevel => match extras.click.level {
+                0 => ("Click", text(format_args!("Off")), 0),
+                level => percent("Click", level),
+            },
+            Setting::CountIn => {
+                let bars = extras.click.count_in;
+                let value = match bars {
+                    0 => text(format_args!("Off")),
+                    1 => text(format_args!("1 bar")),
+                    _ => text(format_args!("{bars} bars")),
+                };
+                ("Count-in", value, bars * 50)
+            }
+            Setting::ClickOut => {
+                let output = extras.click.output;
+                let value = match output {
+                    0 => text(format_args!("Phones")),
+                    _ => text(format_args!("Out {output}")),
+                };
+                ("Click on", value, output * 33)
+            }
+            Setting::PadTouch => percent("Pad touch", extras.pads[1]),
+            _ => percent("Velocity curve", extras.pads[2]),
+        }
+    }
+
+    fn show_track(&self, setting: Setting, n: u8, project: &Project) -> (&'static str, Text, u8) {
+        let track = &project.tracks[usize::from(n)];
+        match setting {
+            Setting::TrackPan(_) => ("", pan(track.pan), (i16::from(track.pan) / 2 + 50) as u8),
+            Setting::TrackSend(_) => {
+                let send = project.sends.reverb[usize::from(n)];
+                ("", text(format_args!("{send} %")), send)
+            }
+            Setting::TrackDelay(_) => {
+                let send = project.sends.delay[usize::from(n)];
+                ("", text(format_args!("{send} %")), send)
+            }
+            _ => ("", decibels(track.volume), track.volume / 2),
+        }
+    }
+
+    fn show_sound(&self, setting: Setting, project: &Project) -> (&'static str, Text, u8) {
+        use Setting::*;
+        let chosen = usize::from(self.chosen[self.track]);
+        let slot = &project.tracks[self.track].slots[chosen];
+        let semitones = (slot.tune + slot.tune.signum() * 50) / 100;
+        let cents = slot.tune - semitones * 100;
+        match setting {
+            Pitch => (
+                "Pitch",
+                text(format_args!("{semitones:+} st")),
+                (i32::from(semitones) + 48).clamp(0, 96) as u8,
+            ),
+            Fine => (
+                "Fine",
+                text(format_args!("{cents:+} ct")),
+                (cents + 50).clamp(0, 100) as u8,
+            ),
+            Gain => ("Gain", decibels(slot.volume), slot.volume / 2),
+            SoundPan => ("Pan", pan(slot.pan), (i16::from(slot.pan) / 2 + 50) as u8),
+            Attack => time("Attack", slot.attack),
+            Decay => time("Decay", slot.decay),
+            Sustain => percent("Sustain", slot.sustain),
+            Release => time("Release", slot.release),
+            FilterKind => (
+                "Filter",
+                text(format_args!("{}", FILTERS[usize::from(slot.filter.min(3))])),
+                slot.filter * 33,
+            ),
+            Cutoff => percent("Cutoff", slot.cutoff),
+            _ => percent("Resonance", slot.resonance),
+        }
+    }
+}
+
+fn turn_effect(insert: &mut Insert, n: usize, steps: i32) {
+    let most = effects::knobs(insert.kind)[n].most;
+    let value = &mut insert.settings[n];
+    *value = turned((*value).into(), steps, 1, 0, most.into()) as u8;
+}
+
+/// The delay's time is one of the two units, and keeps to it.
+fn turn_return(sends: &mut Sends, n: usize, steps: i32) {
+    let value = &mut sends.returns[n];
+    let (by, low, high) = match n {
+        4 if *value <= effects::LAST_NOTE => (1, 0, effects::LAST_NOTE),
+        4 => (1, effects::LAST_NOTE + 1, 100),
+        _ => (2, 0, 100),
+    };
+    *value = turned((*value).into(), steps, by, low.into(), high.into()) as u8;
+}
+
+fn show_return(sends: &Sends, n: usize) -> (&'static str, Text, u8) {
+    let names = [
+        "Reverb level",
+        "Reverb size",
+        "Reverb tone",
+        "Delay level",
+        "Delay time",
+        "Delay feedback",
+    ];
+    let value = sends.returns[n];
+    if n == 4 {
+        (names[n], delay_text(value), value)
+    } else {
+        percent(names[n], value)
+    }
+}
+
+fn delay_text(value: u8) -> Text {
+    match effects::delay_time(value) {
+        Time::Note(note) => text(format_args!("{note}")),
+        Time::Ms(ms) => text(format_args!("{ms} ms")),
+    }
+}
+
+/// What an insert's knob shows: its name, its value and how far it is turned.
+fn effect(insert: Insert, n: usize) -> (&'static str, Text, u8) {
+    let knob = effects::knobs(insert.kind)[n];
+    let value = insert.settings[n];
+    let amount = (u32::from(value) * 100 / u32::from(knob.most.max(1))).min(100) as u8;
+    let shown = match (insert.kind, n) {
+        (effects::NONE, _) => text(format_args!("-")),
+        (effects::FILTER, 0) => {
+            let kind = effects::FILTER_TYPES[usize::from(value) % effects::FILTER_TYPES.len()];
+            text(format_args!("{kind}"))
+        }
+        (effects::DELAY, 0) => delay_text(value),
+        _ => text(format_args!("{value} %")),
+    };
+    (knob.name, shown, amount)
+}
+
+fn percent(name: &'static str, value: u8) -> (&'static str, Text, u8) {
+    (name, text(format_args!("{value} %")), value)
+}
+
+fn number(name: &'static str, value: u32, most: u32) -> (&'static str, Text, u8) {
+    let amount = (value.min(most) * 100 / most) as u8;
+    (name, text(format_args!("{value}")), amount)
+}
+
+fn time(name: &'static str, ms: u16) -> (&'static str, Text, u8) {
+    (name, text(format_args!("{ms} ms")), time_amount(ms))
+}
+
+const LETTERS: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+
+/// A note without its octave.
+pub(super) fn note_letter(key: u8) -> Text {
+    text(format_args!("{}", LETTERS[usize::from(key % 12)]))
+}
+
+/// What a note is called. C3 is 60.
+pub(super) fn note_name(key: u8) -> Text {
+    let octave = i32::from(key / 12) - 2;
+    text(format_args!("{}{octave}", LETTERS[usize::from(key % 12)]))
+}

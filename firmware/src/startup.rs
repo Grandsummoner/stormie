@@ -1,0 +1,113 @@
+//! What the groovebox opens with (#74): nothing, the last project or a template. And keeping
+//! the template and the name of the last project.
+
+use super::*;
+use crate::crash;
+use shokado_proto::crc32;
+use shokado_proto::system::{START_LAST, START_TEMPLATE};
+
+/// The file of the template. It doesn't end like a project, so it isn't in their list.
+const TEMPLATE: &str = "template.txt";
+
+impl Session {
+    pub fn start_up_next(&mut self) {
+        self.screens.start_up();
+    }
+
+    /// Open what the settings say. If that doesn't work we start empty, and say why.
+    #[inline(never)]
+    pub(super) fn start_up(
+        &mut self,
+        time: &mut Millis,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        let extras = &self.screens.extras;
+        let last = extras.last_project;
+        let template = match extras.start {
+            START_LAST if !last.as_str().is_empty() => false,
+            START_TEMPLATE => true,
+            _ => return Ok(()),
+        };
+        let what = if template { TEMPLATE } else { last.as_str() };
+        let mark = crc32(what.as_bytes());
+        let result = if crash::was_opening(mark) {
+            Err("the bento restarted while opening it")
+        } else {
+            crash::opening(mark);
+            self.screens.say("Loading...");
+            self.draw_all();
+            if template {
+                self.open_template(time, say)
+            } else {
+                self.open(time, last.as_str(), say)
+            }
+        };
+        // Whatever came of it, the next start may try again.
+        crash::opened();
+        match result {
+            Ok(()) => self.screens.say("Loaded"),
+            Err(why) => {
+                let mut message = Label::EMPTY;
+                let _ = write!(message, "Started empty: {why}");
+                self.screens.say(message.as_str());
+                let _ = write!(say, "# groove {what}: {why}\r\n");
+            }
+        }
+        Ok(())
+    }
+
+    fn open_template(
+        &mut self,
+        time: &mut Millis,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        let missing = self.read_project(time, (FOLDER, TEMPLATE), say)?;
+        // A new project, without a name.
+        self.opened("");
+        let _ = write!(
+            say,
+            "# groove ok: opened the template, {missing} missing\r\n"
+        );
+        Ok(())
+    }
+
+    /// Keep the project as the template. The project stays as it is, saved or not.
+    #[inline(never)]
+    pub(super) fn save_template(
+        &mut self,
+        time: &mut Millis,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        // Safe: only saving uses this part of the memory, one file at a time.
+        let bytes =
+            unsafe { core::slice::from_raw_parts_mut(TEXT as *mut u8, project_file::TEXT_MAX) };
+        let mut text = Text { bytes, len: 0 };
+        self.screens
+            .write_project(self.project, &mut text)
+            .map_err(|_| "the project is too big")?;
+        let len = text.len;
+        watchdog::feed();
+        let (card, volume) = files::open_card(time)?;
+        let mut disk = CardDisk::new(&card, time);
+        volume.save(&mut disk, FOLDER, TEMPLATE, &text.bytes[..len])?;
+        self.screens.say("Saved as the template");
+        let _ = write!(say, "# groove ok: saved {FOLDER}/{TEMPLATE}\r\n");
+        Ok(())
+    }
+
+    /// After a project was opened or saved: it is the one to start with next time.
+    pub(super) fn remember(&mut self, time: &mut Millis, say: &mut impl Write) {
+        let mut name = Label::EMPTY;
+        let _ = name.write_str(self.screens.project_name());
+        // The card doesn't tell capitals apart, so neither do we: no write for those.
+        let last = self.screens.extras.last_project;
+        if !self.settings_read || last.as_str().eq_ignore_ascii_case(name.as_str()) {
+            return;
+        }
+        self.screens.extras.last_project = name;
+        // The project's work is done, so a failure here isn't its.
+        if let Err(why) = self.write_system(time, say) {
+            let _ = write!(say, "# groove settings: {why}\r\n");
+        }
+    }
+}

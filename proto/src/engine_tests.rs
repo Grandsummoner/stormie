@@ -1,0 +1,1275 @@
+use super::*;
+use crate::click;
+use crate::project::boxed;
+use crate::{instrument, slices};
+
+const HIGH: i16 = 16384;
+
+/// A project with a kit on track 0: pad 0 is a long steady value, pad 1 a short one, and
+/// pad 2 a ramp.
+struct Setup {
+    project: Box<Project>,
+    bank: Bank,
+    data: Vec<i16>,
+    engine: Box<Engine>,
+}
+
+impl Setup {
+    fn new() -> Self {
+        let mut project = boxed();
+        let mut bank = EMPTY_BANK;
+        let mut data = Vec::new();
+        let ramp: Vec<i16> = (0..1000).map(|n| n * 16).collect();
+        for (n, sample) in [vec![HIGH; 96_000], vec![HIGH; 100], ramp]
+            .into_iter()
+            .enumerate()
+        {
+            bank[n] = SampleInfo {
+                start: data.len() as u32,
+                frames: sample.len() as u32,
+                channels: 1,
+                loop_start: 0,
+                loop_end: 0,
+                rate: 48_000,
+                file_rate: 48_000,
+                head: 0,
+                stored: 0,
+                waves: 0,
+            };
+            data.extend(sample);
+            project.tracks[0].slots[n].sample = n as u16 + 1;
+        }
+        let mut engine = Box::new(Engine::new());
+        engine.set_loudness(20);
+        Self {
+            project,
+            bank,
+            data,
+            engine,
+        }
+    }
+
+    /// The left side of the next moments, with 1 as full scale of the sample.
+    fn hear(&mut self, count: usize) -> Vec<f32> {
+        let source = Source {
+            project: &self.project,
+            bank: &self.bank,
+            data: &self.data,
+            streamed: crate::stream::Streamed::NONE,
+        };
+        (0..count)
+            .map(|_| self.engine.next(&source)[0] as f32 / (0.2 * 2_147_483_392.0))
+            .collect()
+    }
+
+    fn on(&mut self, key: u8) {
+        self.on_track(0, key);
+    }
+
+    fn on_track(&mut self, track: usize, key: u8) {
+        let source = Source {
+            project: &self.project,
+            bank: &self.bank,
+            data: &self.data,
+            streamed: crate::stream::Streamed::NONE,
+        };
+        self.engine.note_on(&source, track, key, 127);
+    }
+
+    fn off(&mut self, key: u8) {
+        let source = Source {
+            project: &self.project,
+            bank: &self.bank,
+            data: &self.data,
+            streamed: crate::stream::Streamed::NONE,
+        };
+        self.engine.note_off(&source, 0, key);
+    }
+
+    /// Track 0 as keys: one long sound over all of them, at its own speed on key 60.
+    fn keys(voicing: u8, glide: u16) -> Self {
+        let mut setup = Self::new();
+        let track = &mut setup.project.tracks[0];
+        (track.kind, track.voicing, track.glide) = (KEYS, voicing, glide);
+        track.slots.fill(Slot::EMPTY);
+        track.slots[0] = Slot {
+            sample: 1,
+            mode: GATE,
+            ..Slot::EMPTY
+        };
+        setup
+    }
+
+    /// The notes being played, not those dying away, with their voices' ages.
+    fn playing_now(&self) -> Vec<(u8, u32)> {
+        let voices = self.engine.voices.iter();
+        let mut now: Vec<(u8, u32)> = voices
+            .filter(|voice| voice.sounds() && voice.stage != Stage::Release)
+            .map(|voice| (voice.key, voice.age))
+            .collect();
+        now.sort_unstable();
+        now
+    }
+
+    /// How many octaves above its own speed the newest note runs.
+    fn octaves(&self) -> f32 {
+        let voice = self.engine.voices.iter().max_by_key(|voice| voice.age);
+        (voice.unwrap().step as f32 / 4_294_967_296.0).log2()
+    }
+
+    fn sounding(&self) -> usize {
+        self.engine
+            .voices
+            .iter()
+            .filter(|voice| voice.stage != Stage::Off)
+            .count()
+    }
+
+    fn note(&mut self, pattern: usize, step: u32, key: u8) {
+        self.project.tracks[0].patterns[pattern].add(Note {
+            start: (step * STEP) as u16,
+            length: STEP as u16,
+            key,
+            velocity: 127,
+            chance: 100,
+        });
+    }
+
+    /// The moments at which a sound starts.
+    fn starts(&mut self, count: usize) -> Vec<usize> {
+        let out = self.hear(count);
+        (0..count)
+            .filter(|n| out[*n] > 0.25 && (*n == 0 || out[n - 1] <= 0.25))
+            .collect()
+    }
+}
+
+#[test]
+fn the_engine_built_in_place() {
+    // Over memory that holds rubbish, so that a field that isn't written shows.
+    let mut place = Box::new(core::mem::MaybeUninit::<Engine>::uninit());
+    // Safe: any bytes are fine where nothing is read yet.
+    unsafe { place.as_mut_ptr().write_bytes(0x01, 1) };
+    let built = format!("{:?}", Engine::new_in(&mut place));
+    assert_eq!(built, format!("{:?}", Engine::new()));
+}
+
+#[test]
+fn a_sample_plays_once_as_it_is() {
+    let mut setup = Setup::new();
+    setup.on(FIRST_PAD + 1);
+    let out = setup.hear(200);
+    assert!(
+        out[..100].iter().all(|x| (x - 0.5).abs() < 0.001),
+        "{out:?}"
+    );
+    assert!(out[100..].iter().all(|x| *x == 0.0));
+    assert_eq!(setup.sounding(), 0);
+}
+
+#[test]
+fn loudness_never_passes_the_limit() {
+    let mut setup = Setup::new();
+    setup.engine.set_loudness(100);
+    for _ in 0..30 {
+        setup.on(FIRST_PAD);
+    }
+    let out = setup.hear(1000);
+    assert!(out.iter().all(|x| *x <= 1.0));
+    assert!((0.78..0.82).contains(&out[999]), "turned down, not bent");
+}
+
+#[test]
+fn silent_pads_and_tracks() {
+    let mut setup = Setup::new();
+    setup.on(FIRST_PAD + 9);
+    setup.on(3);
+    assert_eq!(setup.sounding(), 0);
+    setup.project.tracks[0].mute = 1;
+    setup.on(FIRST_PAD);
+    assert!(setup.hear(100).iter().all(|x| *x == 0.0));
+}
+
+#[test]
+fn tuning_changes_the_speed() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[2].tune = 1200;
+    setup.on(FIRST_PAD + 2);
+    let out = setup.hear(400);
+    // Twice as fast, so twice as steep.
+    let want = |n: usize| (n * 2 * 16) as f32 / 32768.0;
+    assert!((out[100] - want(100)).abs() < 0.001, "{}", out[100]);
+    setup.hear(200);
+    assert_eq!(setup.sounding(), 0);
+}
+
+#[test]
+fn keys_follow_the_note() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].kind = KEYS;
+    for (n, slot) in setup.project.tracks[0].slots.iter_mut().enumerate().take(3) {
+        (slot.low, slot.high, slot.root) = ((n as u8) * 20, n as u8 * 20 + 19, 50);
+    }
+    // Key 45 is in the third zone, the ramp, five semitones below its root.
+    setup.on(45);
+    assert_eq!(setup.project.tracks[0].slot_for(45, 100), Some(2));
+    let out = setup.hear(300);
+    let want = 200.0 * 2f32.powf(-5.0 / 12.0) * 16.0 / 32768.0;
+    assert!((out[200] - want).abs() < 0.001, "{}", out[200]);
+}
+
+#[test]
+fn a_held_sound_stops_when_let_go() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[0].mode = GATE;
+    setup.on(FIRST_PAD);
+    setup.hear(1000);
+    setup.off(FIRST_PAD);
+    let out = setup.hear(2000);
+    assert!(out.windows(2).all(|w| w[1] <= w[0] && w[0] - w[1] < 0.02));
+    assert_eq!(setup.sounding(), 0);
+}
+
+#[test]
+fn a_loop_goes_on() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[1].mode = LOOP;
+    setup.on(FIRST_PAD + 1);
+    let out = setup.hear(5000);
+    assert!(out.iter().all(|x| (x - 0.5).abs() < 0.001));
+    setup.off(FIRST_PAD + 1);
+    setup.hear(2000);
+    assert_eq!(setup.sounding(), 0);
+}
+
+/// The end of a loop is blended into what leads up to its start.
+#[test]
+fn a_loop_is_crossfaded() {
+    let mut setup = Setup::new();
+    let slot = &mut setup.project.tracks[0].slots[2];
+    (slot.mode, slot.loop_from, slot.loop_to) = (LOOP, 200, 600);
+    let step = 16.0 / 32768.0;
+    let jumps = |out: &[f32]| {
+        out.windows(2)
+            .filter(|two| two[1] < two[0] - 2.0 * step)
+            .count()
+    };
+    setup.on(FIRST_PAD + 2);
+    let hard = setup.hear(3000);
+    assert_eq!(jumps(&hard), 6, "back to the start each time round");
+
+    // A quarter of the loop: from 500 on, what leads up to 200 comes in.
+    let mut setup = Setup::new();
+    let slot = &mut setup.project.tracks[0].slots[2];
+    (slot.mode, slot.loop_from, slot.loop_to, slot.loop_fade) = (LOOP, 200, 600, 25);
+    setup.on(FIRST_PAD + 2);
+    let soft = setup.hear(3000);
+    assert_eq!(soft[..500], hard[..500], "as it was before the crossfade");
+    assert!((soft[599] - 199.0 * step).abs() < 0.001, "{}", soft[599]);
+    assert!((soft[600] - 200.0 * step).abs() < 0.001, "{}", soft[600]);
+    // No step is bigger than the fade's own way down: 400 moments of ramp over 100.
+    let steepest = soft.windows(2).map(|two| (two[1] - two[0]).abs());
+    assert!(steepest.fold(0.0, f32::max) < 5.0 * step);
+
+    // Nothing to blend with before a loop at the very start.
+    let mut setup = Setup::new();
+    let slot = &mut setup.project.tracks[0].slots[2];
+    (slot.mode, slot.loop_from, slot.loop_to, slot.loop_fade) = (LOOP, 0, 400, 100);
+    setup.on(FIRST_PAD + 2);
+    let out = setup.hear(1000);
+    assert!((out[399] - 399.0 * step).abs() < 0.001, "{}", out[399]);
+}
+
+/// A sound can end early, and have a loop of its own.
+#[test]
+fn a_sound_has_its_own_end_and_loop() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[2].end = 100;
+    setup.on(FIRST_PAD + 2);
+    let out = setup.hear(300);
+    assert!(out[99] > 0.0);
+    assert!(out[100..].iter().all(|x| *x == 0.0));
+
+    let slot = &mut setup.project.tracks[0].slots[2];
+    (slot.end, slot.mode, slot.loop_from, slot.loop_to) = (0, LOOP, 10, 20);
+    setup.on(FIRST_PAD + 2);
+    let out = setup.hear(1000);
+    // The ramp rises by 16 a moment.
+    let top = 20.0 * 16.0 / 32768.0;
+    assert!(out[500..].iter().all(|x| *x > 0.0 && *x < top));
+}
+
+#[test]
+fn envelope() {
+    let mut setup = Setup::new();
+    let slot = &mut setup.project.tracks[0].slots[0];
+    (slot.attack, slot.decay, slot.sustain) = (10, 20, 50);
+    setup.on(FIRST_PAD);
+    let out = setup.hear(3000);
+    assert!((out[240] - 0.25).abs() < 0.01, "half way up: {}", out[240]);
+    assert!((out[480] - 0.5).abs() < 0.01, "the top: {}", out[480]);
+    assert!((out[2999] - 0.25).abs() < 0.01, "the rest: {}", out[2999]);
+}
+
+#[test]
+fn choke() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[0].choke = 1;
+    setup.project.tracks[0].slots[2].choke = 1;
+    setup.on(FIRST_PAD);
+    setup.hear(100);
+    setup.on(FIRST_PAD + 2);
+    setup.hear(200);
+    assert_eq!(setup.sounding(), 1);
+}
+
+#[test]
+fn too_many_fade_the_oldest() {
+    let mut setup = Setup::new();
+    for n in 0..100 {
+        setup.on(FIRST_PAD);
+        setup.hear(10);
+        assert!(setup.sounding() <= VOICES, "{n}");
+    }
+    setup.hear(200);
+    assert_eq!(setup.sounding(), MOST);
+}
+
+#[test]
+fn taking_too_long_fades_out_the_oldest() {
+    let mut setup = Setup::new();
+    for key in 0..16_u8 {
+        setup.project.tracks[0].slots[usize::from(key)].sample = 1;
+        setup.on(FIRST_PAD + key);
+    }
+    setup.hear(32);
+    // Half over the time there is: 16 * 75 / 150 are left.
+    setup.engine.keep_up(150);
+    assert_eq!(setup.engine.dropped(), 8);
+    // The next timing still has the fade in it.
+    setup.engine.keep_up(150);
+    assert_eq!(setup.engine.dropped(), 8);
+    setup.hear(200);
+    assert_eq!(setup.sounding(), 8);
+    assert!(setup
+        .engine
+        .voices
+        .iter()
+        .all(|voice| voice.stage == Stage::Off || voice.key >= FIRST_PAD + 8));
+    // And no more than that are started.
+    setup.on(FIRST_PAD);
+    setup.hear(200);
+    assert_eq!(setup.sounding(), 8);
+}
+
+#[test]
+fn a_few_sounds_are_never_faded_out() {
+    let mut setup = Setup::new();
+    for key in 0..8_u8 {
+        setup.project.tracks[0].slots[usize::from(key)].sample = 1;
+        setup.on(FIRST_PAD + key);
+    }
+    setup.hear(32);
+    setup.engine.keep_up(1000);
+    setup.hear(200);
+    assert_eq!(setup.sounding(), FEWEST);
+}
+
+#[test]
+fn room_to_spare_allows_more_again() {
+    let mut setup = Setup::new();
+    for key in 0..16_u8 {
+        setup.project.tracks[0].slots[usize::from(key)].sample = 1;
+    }
+    (0..8).for_each(|key| setup.on(FIRST_PAD + key));
+    setup.hear(32);
+    setup.engine.keep_up(100);
+    setup.engine.keep_up(100);
+    setup.hear(200);
+    let most = setup.sounding();
+    assert_eq!(most, 6);
+    // Nothing is learned from a quiet moment that isn't at the limit.
+    setup.engine.cut();
+    setup.engine.keep_up(1);
+    (0..16).for_each(|key| setup.on(FIRST_PAD + key));
+    setup.hear(200);
+    assert_eq!(setup.sounding(), most);
+    setup.engine.keep_up(30);
+    (0..16).for_each(|key| setup.on(FIRST_PAD + key));
+    setup.hear(200);
+    assert_eq!(setup.sounding(), most + 1);
+}
+
+#[test]
+fn filters_let_the_right_part_through() {
+    // A steady value is as low as it gets.
+    for (filter, want) in [(LOW_PASS, 0.5), (HIGH_PASS, 0.0), (BAND_PASS, 0.0)] {
+        let mut setup = Setup::new();
+        let slot = &mut setup.project.tracks[0].slots[0];
+        (slot.filter, slot.cutoff, slot.resonance) = (filter, 50, 50);
+        setup.on(FIRST_PAD);
+        let out = setup.hear(9000);
+        assert!((out[8999] - want).abs() < 0.01, "{filter}: {}", out[8999]);
+    }
+}
+
+#[test]
+fn steps_are_on_time() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.note(0, 4, FIRST_PAD + 1);
+    setup.engine.play(&setup.project, false);
+    // At 120 a step is 6000 moments, and the pattern of 16 steps 96000.
+    assert_eq!(setup.starts(150_000), [0, 24_000, 96_000, 120_000]);
+}
+
+#[test]
+fn odd_tempo_does_not_drift() {
+    let mut setup = Setup::new();
+    setup.project.tempo = 1337;
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.engine.play(&setup.project, false);
+    let starts = setup.starts(1_000_000);
+    let bar = 48_000.0 * 60.0 * 4.0 / 133.7;
+    for (n, at) in starts.iter().enumerate() {
+        assert!((*at as f64 - n as f64 * bar).abs() <= 1.0, "{n}: {at}");
+    }
+    assert_eq!(starts.len(), 12);
+}
+
+#[test]
+fn notes_past_a_shortened_patterns_end_are_silent() {
+    let mut setup = Setup::new();
+    let pattern = &mut setup.project.tracks[0].patterns[0];
+    pattern.add(Note {
+        start: (18 * STEP) as u16,
+        length: STEP as u16,
+        key: FIRST_PAD,
+        velocity: 127,
+        chance: 100,
+    });
+    setup.engine.play(&setup.project, false);
+    // Two bars at 120: the note would come round in both.
+    assert!(setup.hear(192_000).iter().all(|value| *value == 0.0));
+}
+
+#[test]
+fn swing_delays_every_second_step() {
+    let mut setup = Setup::new();
+    setup.project.swing = 75;
+    for step in 0..4 {
+        setup.note(0, step, FIRST_PAD + 1);
+    }
+    setup.engine.play(&setup.project, false);
+    assert_eq!(setup.starts(24_000), [0, 9000, 12_000, 21_000]);
+}
+
+#[test]
+fn a_new_pattern_waits_for_the_end() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.note(1, 8, FIRST_PAD + 1);
+    setup.engine.play(&setup.project, false);
+    let mut starts = setup.starts(30_000);
+    setup.engine.queue(0, 1);
+    starts.extend(setup.starts(120_000).iter().map(|n| n + 30_000));
+    assert_eq!(starts, [0, 96_000 + 48_000]);
+}
+
+#[test]
+fn a_song_goes_through_its_scenes() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.note(1, 4, FIRST_PAD + 1);
+    setup.project.scenes[1][0] = 1;
+    setup.project.song[0] = Part {
+        scene: 0,
+        repeats: 2,
+    };
+    setup.project.song[1] = Part {
+        scene: 1,
+        repeats: 1,
+    };
+    setup.project.song_len = 2;
+    setup.engine.play(&setup.project, true);
+    assert_eq!(
+        setup.starts(390_000),
+        [0, 96_000, 192_000 + 24_000, 288_000, 384_000]
+    );
+}
+
+#[test]
+fn stopping_stops() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.engine.play(&setup.project, false);
+    setup.hear(100);
+    setup.engine.stop();
+    assert!(setup.starts(200_000).is_empty());
+}
+
+#[test]
+fn recording() {
+    for (when, step) in [(100, 0), (6100, 1), (8000, 1), (95_000, 0)] {
+        let mut setup = Setup::new();
+        setup.engine.play(&setup.project, false);
+        let mut heard = setup.starts(when);
+        setup.on(FIRST_PAD + 1);
+        let start = (step * STEP) as u16;
+        let got = setup
+            .engine
+            .record(&mut setup.project, 0, FIRST_PAD + 1, 127);
+        assert_eq!(got, Some((0, start)));
+        heard.extend(setup.starts(200_000 - when).iter().map(|n| n + when));
+        // Once as played, then on the step in each later round, and not twice in the first.
+        let at = step as usize * 6000;
+        // Sound is made 32 moments at a time.
+        let mut want = vec![when.next_multiple_of(BLOCK)];
+        // A hit just before the start of a round stands for that round.
+        want.extend(
+            [96_000 + at, 192_000 + at]
+                .into_iter()
+                .filter(|n| *n > when + 3000),
+        );
+        assert_eq!(heard, want, "{when}");
+    }
+}
+
+#[test]
+fn nothing_is_recorded_when_stopped() {
+    let mut setup = Setup::new();
+    assert_eq!(
+        setup.engine.record(&mut setup.project, 0, FIRST_PAD, 100),
+        None
+    );
+}
+
+/// A project file can be edited by hand. Any number that is accepted must be safe to play.
+#[test]
+fn any_numbers_from_a_project_file_can_be_played() {
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    let mut random = move |below: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % below
+    };
+    for round in 0..300 {
+        let mut setup = Setup::new();
+        // The smallest and largest numbers that fit, and some in between.
+        let mut any =
+            |most: u64| [0, 1, 2, most / 2, most - 1, most, random(most + 1)][random(7) as usize];
+        let mut text = String::from("shokado 1\n");
+        text += &format!("tempo {}\nswing {}\n", any(65535), any(255));
+        for n in 0..3 {
+            text += &format!("sample {n} /{n}.wav\n");
+        }
+        text += &format!(
+            "track 0 kind={} volume={} pan={} mute=0\n",
+            any(255),
+            any(255),
+            any(127)
+        );
+        for n in 0..3 {
+            text += &format!(
+                "slot 0 {n} sample={} tune={} attack={} decay={} release={} root={} low={} high={} \
+                 mode={} choke={} volume={} pan=-{} sustain={} filter={} cutoff={} resonance={}\n",
+                any(128), any(32767), any(65535), any(65535), any(65535), any(255), any(255),
+                any(255), any(255), any(255), any(255), any(128), any(255), any(255), any(255),
+                any(255),
+            );
+        }
+        text += &format!("pattern 0 0 steps={}\n", any(65535));
+        for _ in 0..6 {
+            text += &format!(
+                "note 0 0 start={} length={} key={} velocity={} chance={}\n",
+                any(65535),
+                any(65535),
+                any(255),
+                any(255),
+                any(255),
+            );
+        }
+        text += &format!(
+            "scene 0 0 0 0 0 0 0 0 0\npart 0 scene={} repeats={}\n",
+            any(255),
+            any(255)
+        );
+        crate::project_file::read(&mut setup.project, &text).expect(&text);
+
+        let song = round % 2 == 0;
+        setup.engine.play(&setup.project, song);
+        for key in [0, FIRST_PAD, FIRST_PAD + 1, 255] {
+            setup.on(key);
+        }
+        setup.hear(3000);
+        setup.engine.queue_scene(&setup.project, 0);
+        setup.off(FIRST_PAD);
+        setup.hear(3000);
+    }
+}
+
+#[test]
+fn a_sample_plays_at_its_own_rate() {
+    let mut setup = Setup::new();
+    setup.bank[1].rate = 24_000;
+    setup.on(FIRST_PAD + 1);
+    // 100 moments at half the speed last 200.
+    let out = setup.hear(300);
+    let last = out.iter().rposition(|value| *value != 0.0).unwrap();
+    assert!((190..=200).contains(&last), "{last}");
+}
+
+#[test]
+fn a_hurried_pattern_starts_at_the_next_bar() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].patterns[0].steps = 64;
+    setup.engine.play(&setup.project, false);
+    setup.hear(1_000);
+    setup.engine.queue(0, 1);
+    setup.engine.at_next_bar();
+    // Two seconds are a bar at 120 beats a minute, and the pattern is four.
+    setup.hear(94_000);
+    assert_eq!(setup.engine.pattern(0), 0);
+    setup.hear(2_000);
+    assert_eq!(setup.engine.pattern(0), 1);
+}
+
+fn keys_of(notes: &[(u8, u32)]) -> Vec<u8> {
+    notes.iter().map(|note| note.0).collect()
+}
+
+#[test]
+fn poly_plays_every_note() {
+    let mut setup = Setup::keys(POLY, 500);
+    setup.on(60);
+    setup.on(64);
+    assert_eq!(keys_of(&setup.playing_now()), [60, 64]);
+    assert!((setup.octaves() - 4.0 / 12.0).abs() < 0.001, "no glide");
+}
+
+#[test]
+fn mono_plays_one_note_and_drops_back() {
+    let mut setup = Setup::keys(MONO, 0);
+    setup.on(60);
+    setup.hear(100);
+    setup.on(64);
+    setup.on(67);
+    assert_eq!(keys_of(&setup.playing_now()), [67]);
+    setup.hear(500);
+    assert_eq!(setup.sounding(), 1, "the others have faded out");
+    // The latest of those still held takes over, and starts again.
+    let age = setup.playing_now()[0].1;
+    setup.off(67);
+    let [(key, newer)] = setup.playing_now()[..] else {
+        panic!("one note");
+    };
+    assert!(key == 64 && newer > age);
+    // Letting go of one that doesn't sound changes nothing.
+    setup.off(60);
+    assert_eq!(keys_of(&setup.playing_now()), [64]);
+    setup.off(64);
+    assert_eq!(setup.playing_now(), []);
+}
+
+#[test]
+fn legato_goes_on_at_the_new_pitch() {
+    let mut setup = Setup::keys(LEGATO, 0);
+    setup.on(60);
+    setup.hear(1000);
+    let first = setup.playing_now()[0].1;
+    setup.on(72);
+    assert_eq!(setup.playing_now(), [(72, first)]);
+    assert!((setup.octaves() - 1.0).abs() < 0.001);
+    assert!(setup
+        .engine
+        .voices
+        .iter()
+        .any(|voice| voice.position >> 32 >= 1000));
+    setup.off(72);
+    assert_eq!(setup.playing_now(), [(60, first)]);
+    assert!(setup.octaves().abs() < 0.001);
+    setup.off(60);
+    assert_eq!(setup.playing_now(), []);
+    // With nothing held, the next one starts afresh.
+    setup.on(72);
+    assert!(setup.playing_now()[0].1 > first);
+}
+
+#[test]
+fn glide_slides_between_held_notes() {
+    for voicing in [MONO, LEGATO] {
+        let mut setup = Setup::keys(voicing, 10);
+        setup.on(60);
+        setup.hear(1024);
+        assert!(
+            setup.octaves().abs() < 0.001,
+            "the first has nowhere to come from"
+        );
+        setup.on(72);
+        // 10 ms are 480 moments.
+        setup.hear(256);
+        let half_way = setup.octaves();
+        assert!((0.3..0.8).contains(&half_way), "{voicing} {half_way}");
+        setup.hear(512);
+        assert!((setup.octaves() - 1.0).abs() < 0.001);
+        // And back down.
+        setup.off(72);
+        setup.hear(1024);
+        assert!(setup.octaves().abs() < 0.001);
+        // Not from a note that was let go.
+        setup.off(60);
+        setup.on(48);
+        assert!((setup.octaves() + 1.0).abs() < 0.001);
+    }
+}
+
+/// In the sequencer it takes a note that runs into the next one.
+#[test]
+fn legato_in_the_sequencer() {
+    for (length, one_voice) in [(STEP, false), (STEP + 1, true)] {
+        let mut setup = Setup::keys(LEGATO, 0);
+        for (start, key) in [(0, 60), (STEP, 72)] {
+            setup.project.tracks[0].patterns[0].add(Note {
+                start: start as u16,
+                length: length as u16,
+                key,
+                velocity: 127,
+                chance: 100,
+            });
+        }
+        setup.engine.play(&setup.project, false);
+        setup.hear(100);
+        let first = setup.playing_now()[0].1;
+        setup.hear(6000);
+        let [(key, age)] = setup.playing_now()[..] else {
+            panic!("one note");
+        };
+        assert_eq!((key, age == first), (72, one_voice), "length {length}");
+    }
+}
+
+#[test]
+fn a_tracks_insert_changes_only_that_track() {
+    let dry = |insert: Insert, place: usize| {
+        let mut setup = Setup::new();
+        setup.project.inserts[place][0] = insert;
+        setup.on(FIRST_PAD + 1);
+        setup.hear(100)
+    };
+    let low = Insert {
+        settings: [0, 0, 0, 100],
+        ..crate::effects::chosen(crate::effects::FILTER)
+    };
+    let plain = dry(Insert::EMPTY, 0);
+    let loudest = |sound: &[f32]| sound.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+    // The filter on the track that plays, then on one that doesn't, then on the master.
+    assert!(loudest(&dry(low, 0)) < 0.1 * loudest(&plain));
+    assert_eq!(dry(low, 1), plain);
+    assert!(loudest(&dry(low, TRACKS)) < 0.1 * loudest(&plain));
+}
+
+#[test]
+fn a_send_comes_back_after_the_sound_has_gone() {
+    let later = |reverb: u8, delay: u8| {
+        let mut setup = Setup::new();
+        (setup.project.sends.reverb[0], setup.project.sends.delay[0]) = (reverb, delay);
+        setup.engine.set_reverb_memory(Box::leak(
+            vec![0.0; crate::reverb::MEMORY].into_boxed_slice(),
+        ));
+        setup.engine.set_delay_memory(Box::leak(
+            vec![0; crate::effects::MEMORY].into_boxed_slice(),
+        ));
+        setup.on(FIRST_PAD + 1);
+        let out = setup.hear(30_000);
+        out[10_000..]
+            .iter()
+            .fold(0.0f32, |most, x| most.max(x.abs()))
+    };
+    assert_eq!(later(0, 0), 0.0);
+    assert!(later(100, 0) > 0.001);
+    assert!(later(0, 100) > 0.001);
+}
+
+#[test]
+fn low_priority_goes_first_and_high_stays() {
+    let mut setup = Setup::new();
+    for (track, priority) in [HIGH_PRIORITY, NORMAL, LOW_PRIORITY]
+        .into_iter()
+        .enumerate()
+    {
+        setup.project.tracks[track].priority = priority;
+        for key in 0..4_u8 {
+            setup.project.tracks[track].slots[usize::from(key)].sample = 1;
+            setup.on_track(track, FIRST_PAD + key);
+        }
+    }
+    setup.hear(32);
+    // 12 sounds, taking half over the time there is: 6 stay.
+    setup.engine.keep_up(150);
+    setup.hear(200);
+    let left = |track| {
+        let voices = setup.engine.voices.iter();
+        voices
+            .filter(|voice| voice.stage != Stage::Off && voice.track == track)
+            .count()
+    };
+    assert_eq!([left(0), left(1), left(2)], [4, 2, 0]);
+}
+
+/// A beat at 120 BPM, in moments.
+const BEAT_MOMENTS: usize = 24_000;
+
+fn clicks(level: u8, count_in: u8, output: u8) -> click::Settings {
+    click::Settings::new(level, count_in, output)
+}
+
+/// In which beats of what was heard there is any sound.
+fn loud_beats(heard: &[f32]) -> Vec<bool> {
+    heard
+        .chunks(BEAT_MOMENTS)
+        .map(|beat| beat.iter().any(|value| value.abs() > 0.01))
+        .collect()
+}
+
+#[test]
+fn the_metronome_clicks_on_every_beat_while_playing() {
+    let mut setup = Setup::new();
+    assert!(setup.hear(100).iter().all(|value| *value == 0.0));
+    setup.engine.set_click(clicks(100, 0, 0));
+    setup.engine.play(&setup.project, false);
+    let heard = setup.hear(3 * BEAT_MOMENTS);
+    assert_eq!(loud_beats(&heard), [true; 3]);
+    // Short, so most of the beat is quiet.
+    assert!(heard[2000..BEAT_MOMENTS].iter().all(|value| *value == 0.0));
+    setup.engine.stop();
+    setup.hear(2000);
+    assert!(setup.hear(BEAT_MOMENTS).iter().all(|value| *value == 0.0));
+}
+
+#[test]
+fn a_count_in_comes_before_the_first_tick() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[0].sample = 1;
+    setup.note(0, 0, FIRST_PAD);
+    // The metronome off: only the count-in clicks.
+    setup.engine.set_click(clicks(0, 1, 0));
+    setup.engine.play(&setup.project, false);
+    setup.engine.count_in();
+    let heard = setup.hear(4 * BEAT_MOMENTS - 100);
+    assert_eq!(loud_beats(&heard), [true; 4]);
+    assert!(heard[2000..BEAT_MOMENTS].iter().all(|value| *value == 0.0));
+    assert_eq!((setup.engine.ticks(), setup.sounding()), (0, 0));
+    setup.hear(1000);
+    assert_eq!((setup.engine.counting(), setup.sounding()), (0, 1));
+}
+
+#[test]
+fn a_note_just_before_the_end_of_a_count_in_is_recorded_as_the_first() {
+    let mut setup = Setup::new();
+    setup.engine.set_click(clicks(0, 1, 0));
+    setup.engine.play(&setup.project, false);
+    setup.engine.count_in();
+    setup.hear(3 * BEAT_MOMENTS);
+    let early = setup.engine.record(&mut setup.project, 0, FIRST_PAD, 100);
+    assert_eq!(early, None, "a whole beat early");
+    setup.hear(BEAT_MOMENTS - 1000);
+    let close = setup.engine.record(&mut setup.project, 0, FIRST_PAD, 100);
+    assert_eq!(close, Some((0, 0)));
+}
+
+#[test]
+fn the_click_can_go_to_another_output() {
+    let mut setup = Setup::new();
+    setup.engine.set_click(clicks(100, 0, 2));
+    setup.engine.play(&setup.project, false);
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    let mut apart = 0;
+    for _ in 0..1000 {
+        assert_eq!(setup.engine.next(&source), [0, 0]);
+        let [first, second, third] = setup.engine.outputs();
+        assert_eq!((first, third), ([0, 0], [0, 0]));
+        apart += u32::from(second != [0, 0]);
+    }
+    assert!(apart > 500);
+}
+
+#[test]
+fn a_track_sent_to_out_2_leaves_the_master_mix() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].output = OUT_2;
+    setup.engine.set_loudness(50);
+    setup.engine.set_volumes(100, [100, 100, 100]);
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    setup.engine.note_on(&source, 0, FIRST_PAD, 100);
+    let mut heard = 0;
+    for _ in 0..200 {
+        let phones = setup.engine.next(&source);
+        let [first, second, third] = setup.engine.outputs();
+        assert_eq!((first, third), ([0, 0], [0, 0]));
+        assert_eq!(second, phones, "the headphones hear it too");
+        heard += u32::from(second != [0, 0]);
+    }
+    assert!(heard > 0);
+}
+
+#[test]
+fn each_output_has_its_volume_and_the_master_turns_all_of_them() {
+    let mut setup = Setup::new();
+    setup.engine.set_loudness(50);
+    setup.engine.set_volumes(50, [50, 100, 100]);
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    setup.engine.note_on(&source, 0, FIRST_PAD, 100);
+    for _ in 0..100 {
+        setup.engine.next(&source);
+    }
+    let phones = setup.engine.next(&source);
+    let [first, ..] = setup.engine.outputs();
+    assert!(phones[0] > 1000);
+    assert!(
+        (first[0] - phones[0] / 2).abs() <= 1,
+        "{first:?} {phones:?}"
+    );
+}
+
+#[test]
+fn a_sound_starts_and_ends_where_it_is_told_to() {
+    let mut setup = Setup::new();
+    let slot = &mut setup.project.tracks[0].slots[2];
+    (slot.start, slot.end) = (400, 800);
+    setup.on(FIRST_PAD + 2);
+    let heard = setup.hear(600);
+    // The ramp's value there, once the click at the start is faded away.
+    let ramp = |n: usize| (400 + n) as f32 * 16.0 / 32_768.0;
+    let part = heard[100] / ramp(100);
+    assert!((heard[200] / ramp(200) - part).abs() < 0.01 * part);
+    assert!(
+        heard[0].abs() < heard[60].abs() / 10.0,
+        "no click at the start"
+    );
+    let jump = heard.windows(2).map(|pair| (pair[1] - pair[0]).abs());
+    assert!(
+        jump.fold(0.0, f32::max) < heard[200] / 20.0,
+        "nor at the end"
+    );
+    assert_eq!(setup.sounding(), 0);
+    assert!(heard[410..].iter().all(|value| value.abs() < 0.001));
+}
+
+#[test]
+fn slices_are_played_by_the_pads() {
+    let mut setup = Setup::new();
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.own) = (SAMPLER, instrument::usual(SAMPLER));
+    track.slots.fill(Slot::EMPTY);
+    track.slots[0].sample = 3;
+    track.own[..2].copy_from_slice(&[0, 20]);
+    slices::cut(track, &setup.bank[2], &setup.data);
+    assert_eq!(slices::count(track), 20);
+    setup.on(FIRST_PAD + 19);
+    assert_eq!(setup.sounding(), 1, "more slices than pads are fine");
+    setup.on(FIRST_PAD + 20);
+    assert_eq!(setup.sounding(), 1, "there is no such slice");
+    // Its own speed, and one slice stops the other.
+    assert!(setup.octaves().abs() < 0.001);
+    setup.on(FIRST_PAD);
+    let first = setup.playing_now();
+    assert_eq!(first.iter().filter(|note| note.0 == FIRST_PAD).count(), 1);
+    setup.hear(200);
+    assert_eq!(setup.sounding(), 0, "a slice is 50 moments long");
+}
+
+/// The loudest of the next moments.
+fn loudest(heard: &[f32]) -> f32 {
+    heard.iter().fold(0.0, |most, value| most.max(value.abs()))
+}
+
+#[test]
+fn grains_sound_until_the_key_is_let_go() {
+    let mut setup = Setup::keys(POLY, 0);
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.own) = (GRANULAR, instrument::usual(GRANULAR));
+    track.slots[0].release = 10;
+    setup.on(60);
+    setup.on(67);
+    // Longer than the sample itself: it never ends.
+    let heard = setup.hear(150_000);
+    assert!(loudest(&heard[140_000..]) > 0.05);
+    assert!(loudest(&heard) < 4.0);
+    assert_eq!(setup.sounding(), 2);
+    let voices = 0..VOICES;
+    let need = |voice| {
+        setup
+            .engine
+            .need(voice, &setup.project, &setup.bank)
+            .is_some()
+    };
+    assert!(!voices.into_iter().any(need), "the card isn't needed");
+    setup.off(60);
+    setup.off(67);
+    setup.hear(2000);
+    assert_eq!(setup.sounding(), 0);
+    assert_eq!(loudest(&setup.hear(100)), 0.0);
+    // Nothing of them is left to take the grains of the next notes.
+    assert_eq!(setup.engine.made.clouds.count(), 0);
+    setup.on(60);
+    setup.hear(5000);
+    setup.engine.cut();
+    assert_eq!(setup.engine.made.clouds.count(), 0);
+}
+
+#[test]
+fn a_wavetable_track_plays_in_tune_and_glides() {
+    let mut setup = Setup::keys(MONO, 0);
+    // One wave, a sine, as the only table.
+    let sine = |n: usize| (n as f32 / 2048.0 * core::f32::consts::TAU).sin();
+    let file: Vec<u8> = (0..2048).flat_map(|n| sine(n).to_le_bytes()).collect();
+    let wav = crate::wav::Wav {
+        rate: 48_000,
+        channels: 1,
+        sample: crate::wav::Sample::Float32,
+        data: 0,
+        frames: 2048,
+    };
+    let mut table = vec![0i16; crate::wavetable::FULL];
+    let loaded = crate::wavetable::load(&wav, None, &mut table, |from, len| {
+        Ok(&file[from..from + len])
+    });
+    assert_eq!(loaded, Ok(1));
+    setup.bank[0] = SampleInfo {
+        start: setup.data.len() as u32,
+        frames: 2048,
+        channels: 1,
+        waves: 1,
+        ..setup.bank[0]
+    };
+    setup.data.extend(table);
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.own) = (WAVETABLE, instrument::usual(WAVETABLE));
+    track.own[instrument::MIX] = 0;
+    let ups = |heard: &[f32]| {
+        let up = heard
+            .windows(2)
+            .filter(|pair| pair[0] < 0.0 && pair[1] >= 0.0);
+        up.count()
+    };
+    setup.on(45);
+    let heard = setup.hear(48_000);
+    let count = ups(&heard);
+    assert!(
+        (109..=111).contains(&count),
+        "{count} for 110 Hz, {}",
+        loudest(&heard)
+    );
+    setup.project.tracks[0].slots[0].tune = -1200;
+    setup.on(45);
+    assert!((54..=56).contains(&ups(&setup.hear(48_000))));
+    setup.project.tracks[0].slots[0].tune = 0;
+    setup.project.tracks[0].glide = 500;
+    setup.on(57);
+    let sliding = ups(&setup.hear(48_000));
+    assert!(
+        (150..218).contains(&sliding),
+        "{sliding}: from 110 to 220 Hz"
+    );
+    assert!(ups(&setup.hear(48_000)) >= 219);
+    // Without a table it is silent, not broken.
+    setup.project.tracks[0].slots[0].sample = 0;
+    setup.on(57);
+    assert_eq!(loudest(&setup.hear(500)[100..]), 0.0);
+}
+
+/// A track of keys, played in these ways.
+fn played(change: impl FnOnce(&mut Play)) -> Setup {
+    let mut setup = Setup::keys(POLY, 0);
+    change(&mut setup.project.tracks[0].play);
+    setup
+}
+
+/// The speeds of what sounds and wasn't let go, as semitones from middle C.
+fn semitones(setup: &Setup) -> Vec<i32> {
+    let playing = |voice: &&Voice| matches!(voice.stage, Stage::Attack | Stage::Decay);
+    let voices = setup.engine.voices.iter().filter(playing);
+    let away = |voice: &Voice| (voice.target as f64 / (1_u64 << 32) as f64).log2() * 12.0;
+    let mut found: Vec<i32> = voices.map(|voice| away(voice).round() as i32).collect();
+    found.sort_unstable();
+    found
+}
+
+#[test]
+fn a_pad_plays_a_chord_and_lets_go_of_all_of_it() {
+    let mut setup = played(|play| play.chords = true);
+    setup.on(60);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), [0, 3, 7]);
+    setup.off(60);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), []);
+}
+
+#[test]
+fn a_strum_starts_one_after_the_other() {
+    let mut setup = played(|play| (play.chords, play.strum) = (true, 4));
+    setup.on(60);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), [0]);
+    setup.hear(960);
+    assert_eq!(semitones(&setup), [0, 3]);
+    // Let go before the last one.
+    setup.off(60);
+    setup.hear(4800);
+    assert_eq!(semitones(&setup), []);
+}
+
+#[test]
+fn mono_plays_one_chord_at_a_time_and_goes_back() {
+    let mut setup = played(|play| play.chords = true);
+    setup.project.tracks[0].voicing = MONO;
+    setup.on(60);
+    setup.hear(480);
+    setup.on(62);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), [2, 5, 8]);
+    setup.off(62);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), [0, 3, 7]);
+}
+
+#[test]
+fn a_pattern_keeps_the_pad_and_plays_its_chord() {
+    let mut setup = played(|play| play.chords = true);
+    setup.note(0, 0, 60);
+    setup.engine.play(&setup.project, false);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), [0, 3, 7]);
+    // The chord can be changed afterwards.
+    setup.engine.stop();
+    setup.project.tracks[0].play.chord = 4;
+    setup.engine.play(&setup.project, false);
+    setup.hear(480);
+    assert_eq!(semitones(&setup), [0, 7]);
+}
+
+#[test]
+fn the_arpeggiator_runs_while_the_sequencer_is_stopped() {
+    let mut setup = played(|play| (play.arp, play.octaves, play.gate) = (true, 1, 50));
+    setup.on(60);
+    setup.on(64);
+    // 120 beats a minute: a sixteenth is 6000 moments.
+    let mut heard = Vec::new();
+    for _ in 0..4 {
+        setup.hear(1000);
+        heard.push(semitones(&setup));
+        setup.hear(3000);
+        assert_eq!(semitones(&setup), [], "half of it is silent");
+        setup.hear(2000);
+    }
+    assert_eq!(heard, [[0], [4], [0], [4]]);
+    setup.off(60);
+    setup.off(64);
+    setup.hear(12_000);
+    assert_eq!(semitones(&setup), []);
+    assert!(!setup.engine.arps_run());
+}
+
+#[test]
+fn hold_goes_on_until_stop() {
+    let mut setup = played(|play| (play.arp, play.hold, play.gate) = (true, true, 100));
+    setup.on(60);
+    setup.hear(100);
+    setup.off(60);
+    setup.hear(49_000);
+    assert_eq!(semitones(&setup).len(), 1);
+    setup.engine.silence();
+    setup.hear(48_000);
+    assert_eq!(semitones(&setup), []);
+}
+
+#[test]
+fn a_pattern_runs_the_arpeggiator() {
+    let mut setup = played(|play| (play.arp, play.octaves, play.gate) = (true, 1, 90));
+    setup.note(0, 0, 60);
+    setup.note(0, 0, 67);
+    for note in &mut setup.project.tracks[0].patterns[0].notes[..2] {
+        note.length = 96;
+    }
+    setup.engine.play(&setup.project, false);
+    let mut heard = Vec::new();
+    for _ in 0..6 {
+        setup.hear(1000);
+        heard.push(semitones(&setup));
+        setup.hear(5000);
+    }
+    assert_eq!(heard, [vec![0], vec![7], vec![0], vec![7], vec![], vec![]]);
+}
+
+#[test]
+fn legato_glides_through_an_arpeggio() {
+    let mut setup = played(|play| (play.arp, play.octaves, play.gate) = (true, 1, 100));
+    (
+        setup.project.tracks[0].voicing,
+        setup.project.tracks[0].glide,
+    ) = (LEGATO, 20);
+    setup.on(60);
+    setup.on(64);
+    setup.hear(1000);
+    let age = setup.engine.age;
+    setup.hear(24_000);
+    assert_eq!(setup.engine.age, age, "still the first sound");
+}
+
+#[test]
+fn a_wavetable_note_starts_without_a_click() {
+    let mut setup = played(|_| {});
+    // A wave that starts at its loudest.
+    let full: Vec<i16> = (0..crate::wavetable::FULL)
+        .map(|n| ((std::f32::consts::TAU * n as f32 / 2048.0).cos() * 12_000.0) as i16)
+        .collect();
+    (setup.bank[0].waves, setup.data) = (1, full);
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.own) = (WAVETABLE, crate::instrument::usual(WAVETABLE));
+    track.slots[1] = track.slots[0];
+    setup.on(36);
+    let heard = setup.hear(200);
+    assert!(heard[0].abs() < 0.02 && heard[150].abs() > 0.1);
+    let steps = heard.windows(2).map(|two| (two[1] - two[0]).abs());
+    assert!(steps.fold(0.0, f32::max) < 0.02);
+}
+
+#[test]
+fn a_chord_is_not_as_loud_as_all_its_notes() {
+    let mut setup = played(|play| play.chords = true);
+    setup.project.tracks[0].slots[0].volume = 50;
+    setup.on(60);
+    let level = setup.hear(480)[400];
+    let one = f32::from(HIGH) / 32_768.0 * 0.5;
+    assert!((level - one * 3.0 / 3.0_f32.sqrt()).abs() < 0.01, "{level}");
+}
+
+#[test]
+fn many_loud_notes_are_turned_down_and_not_bent() {
+    let mut setup = played(|play| play.chords = true);
+    for key in [48, 52, 55, 59] {
+        setup.on(key);
+    }
+    setup.hear(4800);
+    let mix = setup.engine.block[0][0];
+    assert!(mix > 1.5, "{mix}");
+    let turned = mix * setup.engine.limiters[0].at(1.0);
+    assert!((turned - crate::limiter::LOUDEST).abs() < 0.001);
+}

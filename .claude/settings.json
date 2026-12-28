@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/claude_stop_hook.py\"",
+            "timeout": 600,
+            "statusMessage": "Running tools/check.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

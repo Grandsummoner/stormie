@@ -1,0 +1,18 @@
+[package]
+name = "shokado-proto"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Shokado's USB serial protocol. No hardware access, so it also runs on the PC."
+
+[features]
+# Read the fonts of the flashed build instead of carrying them, see src/ui/faces.rs.
+parked-fonts = []
+
+[dependencies]
+# Maths functions without the standard library.
+libm = "0.2"
+
+[lints]
+workspace = true

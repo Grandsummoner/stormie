@@ -1,0 +1,26 @@
+[package]
+name = "shokado"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Replacement firmware for the 1010music bento"
+
+[[bin]]
+name = "shokado"
+test = false
+bench = false
+
+[features]
+# Built to be loaded into memory over USB, not for flash.
+ram = ["shokado-proto/parked-fonts"]
+
+[dependencies]
+shokado-proto = { path = "../proto" }
+cortex-m = "0.7"
+synopsys-usb-otg = { version = "0.4", features = ["cortex-m", "hs"] }
+usb-device = { version = "0.3", features = ["control-buffer-256"] }
+usbd-serial = "0.2"
+
+[lints]
+workspace = true

@@ -1,0 +1,212 @@
+use super::*;
+
+/// A tempo at which a quarter note is exactly 24000 moments.
+const TEMPO: u16 = 1200;
+
+fn insert(kind: u8, settings: [u8; 4]) -> Insert {
+    Insert {
+        settings,
+        ..chosen(kind)
+    }
+}
+
+/// What comes out for this much sound, in pieces as the engine makes it.
+fn run(insert: Insert, input: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    let mut state = State::NONE;
+    let mut line = vec![0x55; LINE_VALUES];
+    let mut out = input.to_vec();
+    for block in out.chunks_mut(32) {
+        state.run(insert, TEMPO, block, Some(&mut line));
+    }
+    out
+}
+
+fn click(length: usize) -> Vec<[f32; 2]> {
+    let mut input = vec![[0.0; 2]; length];
+    input[0] = [0.5, 0.0];
+    input
+}
+
+/// The loudest of a tone of this many cycles a second, once the effect has settled.
+fn loudness_at(insert: Insert, hz: f32) -> f32 {
+    let input: Vec<_> = (0..9600)
+        .map(|n| [libm::sinf(core::f32::consts::TAU * hz * n as f32 / RATE as f32) * 0.5; 2])
+        .collect();
+    run(insert, &input)[4800..]
+        .iter()
+        .fold(0.0, |loudest, moment| loudest.max(moment[0].abs()))
+}
+
+#[test]
+fn an_effect_that_is_off_or_not_built_changes_nothing() {
+    let input = click(100);
+    let off = Insert {
+        on: false,
+        ..chosen(DRIVE)
+    };
+    assert_eq!(run(off, &input), input);
+    assert_eq!(run(chosen(REVERB), &input), input);
+    assert_eq!(run(Insert::EMPTY, &input), input);
+}
+
+#[test]
+fn each_type_of_filter_lets_its_own_part_through() {
+    let [low, high, band] = [0, 1, 2].map(|kind| insert(FILTER, [kind, 50, 0, 100]));
+    // The cutoff is at about 630 cycles a second.
+    assert!(loudness_at(low, 50.0) > 0.45 && loudness_at(low, 8000.0) < 0.02);
+    assert!(loudness_at(high, 50.0) < 0.02 && loudness_at(high, 8000.0) > 0.45);
+    assert!(loudness_at(band, 50.0) < 0.1 && loudness_at(band, 8000.0) < 0.1);
+    // Without any mix, the sound stays as it is.
+    assert!(loudness_at(insert(FILTER, [0, 0, 0, 0]), 8000.0) > 0.4);
+}
+
+#[test]
+fn drive_pushes_quiet_sounds_up() {
+    let quiet = loudness_at(insert(DRIVE, [0, 100, 70, 100]), 200.0);
+    let pushed = loudness_at(insert(DRIVE, [100, 100, 70, 100]), 200.0);
+    assert!(pushed > 2.0 * quiet && pushed < 1.0, "{quiet} {pushed}");
+}
+
+#[test]
+fn a_delay_repeats_after_its_note_value() {
+    // A quarter note, half of it fed back, as bright as it gets.
+    let out = run(insert(DELAY, [8, 50, 100, 100]), &click(60_000));
+    assert_eq!(out[0], [0.5, 0.0]);
+    assert!(out[1..24_000].iter().all(|moment| *moment == [0.0, 0.0]));
+    let first = out[24_000][0];
+    assert!(first > 0.4, "{first}");
+    assert!(out[47_990..48_010].iter().any(|moment| moment[0] > 0.1));
+    assert!(out.iter().all(|moment| moment[1] == 0.0));
+}
+
+#[test]
+fn ping_pong_goes_from_side_to_side() {
+    let mut settings = insert(DELAY, [8, 80, 100, 100]);
+    settings.ping_pong = true;
+    let out = run(settings, &click(60_000));
+    let near = |at: usize, side: usize| {
+        out[at - 10..at + 10]
+            .iter()
+            .any(|moment| moment[side].abs() > 0.05)
+    };
+    assert!(near(24_000, 0) && !near(24_000, 1));
+    assert!(near(48_000, 1) && !near(48_000, 0));
+}
+
+#[test]
+fn the_delay_times_grow_from_notes_to_two_seconds() {
+    assert_eq!(delay_time(0), Time::Note("1/32"));
+    assert_eq!(delay_time(10), Time::Note("1/2"));
+    assert_eq!(delay_time(11), Time::Ms(10));
+    assert_eq!(delay_time(100), Time::Ms(2000));
+    // A half note at 40 beats a minute is longer than the memory.
+    assert_eq!(delay_moments(10, 400), (LINE - 2) as f32);
+}
+
+#[test]
+fn switching_the_effect_starts_it_afresh() {
+    let mut state = State::NONE;
+    let mut line = vec![0; LINE_VALUES];
+    let mut block = [[0.5; 2]; 32];
+    state.run(
+        insert(DELAY, [11, 90, 100, 100]),
+        TEMPO,
+        &mut block,
+        Some(&mut line),
+    );
+    state.run(Insert::EMPTY, TEMPO, &mut block, Some(&mut line));
+    let mut silence = vec![[0.0; 2]; 960];
+    state.run(
+        insert(DELAY, [11, 90, 100, 100]),
+        TEMPO,
+        &mut silence,
+        Some(&mut line),
+    );
+    assert!(silence.iter().all(|moment| *moment == [0.0, 0.0]));
+}
+
+#[test]
+fn every_effect_but_the_reverb_is_offered() {
+    let mut kind = NONE;
+    let offered: Vec<u8> = (0..7)
+        .map(|_| {
+            kind = after(kind);
+            kind
+        })
+        .collect();
+    assert_eq!(
+        offered,
+        [DRIVE, DELAY, FILTER, CHORUS, COMPRESSOR, CRUSHER, NONE]
+    );
+}
+
+#[test]
+fn the_other_unit_is_about_as_long() {
+    // A quarter note is 500 ms here.
+    let ms = other_unit(8, TEMPO);
+    assert!(matches!(delay_time(ms), Time::Ms(470..=530)), "{ms}");
+    assert_eq!(other_unit(ms, TEMPO), 8);
+}
+
+#[test]
+fn a_compressor_turns_down_only_what_is_loud() {
+    // From -30 dB on, 20:1, no gain.
+    let squeezed = insert(COMPRESSOR, [50, 100, 20, 0]);
+    let loud = loudness_at(squeezed, 1000.0);
+    assert!(loud > 0.03 && loud < 0.06, "{loud}");
+    let quiet = vec![[0.01, -0.01]; 4800];
+    let out = run(squeezed, &quiet);
+    assert!((out[4799][0] - 0.01).abs() < 0.000_1, "{:?}", out[4799]);
+    // 24 dB of gain and nothing over the threshold.
+    let louder = run(insert(COMPRESSOR, [100, 0, 0, 100]), &quiet)[4799][0];
+    assert!((louder - 0.158).abs() < 0.002, "{louder}");
+}
+
+#[test]
+fn a_compressor_lets_go_again() {
+    let mut input = vec![[0.9; 2]; 9600];
+    input.resize(48_000, [0.01; 2]);
+    let out = run(insert(COMPRESSOR, [50, 100, 20, 0]), &input);
+    assert!(out[9700][0] < 0.002, "{:?}", out[9700]);
+    assert!(out[47_999][0] > 0.009_9, "{:?}", out[47_999]);
+}
+
+#[test]
+fn a_crusher_leaves_few_values_and_holds_them() {
+    let input: Vec<_> = (0..4800).map(|n| [n as f32 / 4800.0; 2]).collect();
+    let coarse = run(insert(CRUSHER, [0, 100, 100, 100]), &input);
+    // Two steps up to full scale, the tone's low pass aside.
+    assert!((coarse[2300][0] - 0.5).abs() < 0.001, "{:?}", coarse[2300]);
+    let slow = run(insert(CRUSHER, [100, 0, 100, 100]), &input);
+    let changes = |sound: &[[f32; 2]]| {
+        let steps = sound.windows(2).filter(|two| two[1][0] - two[0][0] > 0.01);
+        steps.count()
+    };
+    // 500 a second in a tenth of a second.
+    let jumps = changes(&slow);
+    assert!((45..=55).contains(&jumps), "{jumps}");
+    // With both all the way up, next to nothing changes.
+    let fine = run(insert(CRUSHER, [100, 100, 100, 100]), &input);
+    assert!((fine[4000][0] - input[4000][0]).abs() < 0.001);
+}
+
+#[test]
+fn a_chorus_adds_a_late_copy_to_each_side() {
+    // Without any sway: 12 ms later.
+    let out = run(insert(CHORUS, [50, 0, 100, 100]), &click(2000));
+    let loudest = (0..2000)
+        .max_by(|one, other| out[*one][0].total_cmp(&out[*other][0]))
+        .unwrap();
+    assert!((570..580).contains(&loudest), "{loudest}");
+    assert!(out.iter().all(|moment| moment[1] == 0.0));
+    // With all of it, it never gets louder than what went in, and never clicks.
+    let tone: Vec<_> = (0..96_000)
+        .map(|n| [libm::sinf(core::f32::consts::TAU * 200.0 * n as f32 / RATE as f32) * 0.5; 2])
+        .collect();
+    let out = run(insert(CHORUS, [100, 100, 100, 50]), &tone);
+    assert!(out.iter().all(|moment| moment[0].abs() < 0.51));
+    let step = out[1000..]
+        .windows(2)
+        .map(|two| (two[1][0] - two[0][0]).abs());
+    assert!(step.fold(0.0, f32::max) < 0.02);
+}

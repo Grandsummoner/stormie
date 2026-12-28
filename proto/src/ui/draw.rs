@@ -1,0 +1,385 @@
+//! The parts every page has: the bottom bar, the menu, the knob drawer and messages on top.
+
+use super::canvas::*;
+use super::*;
+
+/// Where the bottom bar starts. Pages have everything above it.
+pub(super) const BOTTOM: i32 = 440;
+pub(super) const COLUMN: i32 = 160;
+
+/// What a button on the screen looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Style {
+    Plain,
+    /// A lower one, on a panel.
+    Soft,
+    /// The one to tap, or the one that is on: white.
+    Main,
+    /// Takes something away.
+    Danger,
+    /// A choice among panels, and the chosen one in its track's colour.
+    Panel,
+    Chosen(u16),
+}
+
+impl Style {
+    /// The fill and the text.
+    fn colors(self) -> (u16, u16) {
+        match self {
+            Self::Plain => (BUTTON, TEXT),
+            Self::Soft => (SOFT, TEXT),
+            Self::Main => (WHITE, INK),
+            Self::Danger => (BUTTON, RED),
+            Self::Panel => (PANEL, TEXT),
+            Self::Chosen(color) => (color, INK),
+        }
+    }
+
+    pub(super) fn on(on: bool, off: Self) -> Self {
+        if on {
+            Self::Main
+        } else {
+            off
+        }
+    }
+}
+
+impl Ui {
+    /// Draw the whole screen.
+    pub fn draw(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        self.area_count = 0;
+        canvas.fill(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), BACKGROUND);
+        if self.now < self.splash_until {
+            draw_splash(canvas);
+            return;
+        }
+        match self.page {
+            Page::Tracks => self.draw_tracks(canvas, studio),
+            Page::Inst => self.draw_inst(canvas, studio),
+            Page::Seq => self.draw_seq(canvas, studio),
+            Page::Launch => self.draw_launch(canvas, studio),
+            Page::Scene => self.draw_scenes(canvas, studio),
+            Page::Song => self.draw_song(canvas, studio),
+            Page::Mixer => self.draw_mixer(canvas, studio),
+            Page::Fx => self.draw_fx(canvas, studio.project),
+            Page::Proj => self.draw_proj(canvas, studio),
+        }
+        self.draw_bar(canvas, studio);
+        if self.menu_open {
+            self.draw_menu(canvas, studio.project);
+        }
+        if self.drawer_open() {
+            self.draw_drawer(canvas, studio);
+        }
+        self.draw_overlays(canvas, studio.project);
+        self.draw_keyboard(canvas);
+    }
+
+    /// Say that a tap there does this.
+    pub(super) fn area(&mut self, area: Rect, tap: Tap) {
+        if let Some(free) = self.areas.get_mut(self.area_count) {
+            *free = (area, tap);
+            self.area_count += 1;
+        }
+    }
+
+    /// A button on the screen.
+    pub(super) fn push_button(
+        &mut self,
+        canvas: &mut Canvas,
+        rect: Rect,
+        (label, face): (&str, Face),
+        style: Style,
+        tap: Tap,
+    ) {
+        let (fill, ink) = style.colors();
+        let radius = if rect.high >= 56 { 8 } else { 6 };
+        canvas.round(rect, radius, fill);
+        canvas.text(rect.inside(2), label, face, ink, Align::Center);
+        self.area(rect, tap);
+    }
+
+    /// What the menu offers here: actions, never places.
+    pub(super) fn menu(&self, project: &Project) -> &'static [(&'static str, Tap)] {
+        match self.page {
+            Page::Tracks => &[
+                ("Voice priority", Tap::Question(Question::Priority)),
+                ("Output", Tap::Question(Question::Output)),
+            ],
+            Page::Seq => &[
+                ("Quantize", Tap::Question(Question::Quantize)),
+                ("Humanize", Tap::Question(Question::Humanize)),
+            ],
+            Page::Launch => &[
+                ("Copy pattern", Tap::CopyPattern),
+                ("Paste pattern", Tap::PastePattern),
+            ],
+            Page::Scene => &[
+                ("Save playing here", Tap::OverwriteScene),
+                ("Save as new scene", Tap::SaveScene),
+                ("Rename scene", Tap::RenameScene),
+            ],
+            Page::Inst if self.shown_tab(project) == PRESETS_TAB => &[
+                ("Rename", Tap::Later),
+                ("Move to folder", Tap::Later),
+                ("New folder", Tap::Later),
+                ("Delete", Tap::Later),
+            ],
+            Page::Inst => &[
+                ("Cut into slices", Tap::Make(SAMPLER)),
+                ("Play as grains", Tap::Make(GRANULAR)),
+                ("Random wavetable", Tap::Make(WAVETABLE)),
+            ],
+            Page::Proj if self.view == View::Project && self.tab() == 0 => &[
+                ("New project", Tap::New),
+                ("Load project", Tap::ShowLoad),
+                ("Save", Tap::Save),
+                ("Save as a copy", Tap::SaveCopy),
+                ("Save as template", Tap::SaveTemplate),
+                ("Rename", Tap::Rename),
+            ],
+            Page::Proj if self.view == View::Project && self.tab() == SYSTEM_TAB => {
+                &[("Pad settings", Tap::ShowPads)]
+            }
+            Page::Proj if self.view == View::Pads => &[("Reset all pads", Tap::ResetPads)],
+            _ => &[],
+        }
+    }
+
+    fn draw_menu(&mut self, canvas: &mut Canvas, project: &Project) {
+        // Nothing behind the menu can be tapped, and a tap there closes it.
+        self.area_count = 0;
+        self.area(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), Tap::Menu);
+        let items = self.menu(project);
+        let high = items.len() as i32 * 56 + 12;
+        let popup = Rect::new(908, BOTTOM - 4 - high, 368, high);
+        draw_popup(canvas, popup, 10);
+        for (n, &(label, tap)) in items.iter().enumerate() {
+            let rect = Rect::new(916, popup.y + 8 + n as i32 * 56, 352, 52);
+            self.push_button(canvas, rect, (label, Face::S22), Style::Plain, tap);
+        }
+    }
+
+    /// What all eight knobs do, over the top of the page while one is turned.
+    fn draw_drawer(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        let drawer = Rect::new(0, 0, WIDTH as i32, 80);
+        canvas.fill(drawer, BACKGROUND);
+        canvas.fill(Rect::new(0, 80, WIDTH as i32, 3), WHITE);
+        self.area(drawer, Tap::Nothing);
+        for (n, setting) in self.settings(studio.project).into_iter().enumerate() {
+            let x = n as i32 * COLUMN;
+            let slot = Rect::new(x + 4, 4, COLUMN - 8, 68);
+            canvas.round(slot, 8, PANEL);
+            if setting == knobs::Setting::Nothing {
+                continue;
+            }
+            // The knob turned last, or all that change the note under a finger.
+            let held = self.press.is_some() && self.page == Page::Seq && (4..7).contains(&n);
+            let chosen = n == self.drawer_knob || held;
+            if chosen {
+                canvas.outline(slot, 8, WHITE, 2);
+            }
+            let shown = self.show(setting, studio);
+            let name = Rect::new(x + 16, 7, 132, 20);
+            let ink = if chosen { TEXT } else { DIM };
+            canvas.text(name, shown.name.as_str(), Face::M17, ink, Align::Left);
+            let value = Rect::new(x + 16, 27, 132, 34);
+            canvas.text(value, shown.value.as_str(), Face::B31, TEXT, Align::Left);
+            draw_amount(canvas, Rect::new(x + 16, 62, 128, 5), shown.amount, TEXT);
+        }
+    }
+
+    fn draw_overlays(&mut self, canvas: &mut Canvas, project: &Project) {
+        if let Some(name) = self.recovery {
+            let title = match name.as_str() {
+                "" => text(format_args!("Unsaved work was kept")),
+                name => text(format_args!("Unsaved work on {name}")),
+            };
+            let line = "Kept as the bento turned off. The saved project is as it was.";
+            let choices = [
+                ("Bring it back", Tap::Recover),
+                ("Throw it away", Tap::ForgetRecovery),
+            ];
+            self.draw_question(canvas, title.as_str(), line, &choices);
+        } else if self.asking == Some(Request::DevMode) {
+            self.draw_question(
+                canvas,
+                "Restart into the USB dev mode?",
+                "For loading builds from a computer. Unsaved work is kept.",
+                &[
+                    ("Stay", Tap::Answer(false)),
+                    ("Dev mode", Tap::Answer(true)),
+                ],
+            );
+        } else if self.asking.is_some() {
+            self.draw_question(
+                canvas,
+                "Restart into the stock firmware?",
+                "What isn't saved is lost.",
+                &[
+                    ("Stay", Tap::Answer(false)),
+                    ("Back to stock", Tap::Answer(true)),
+                ],
+            );
+        } else if let Some(question) = self.question {
+            self.draw_menu_question(canvas, question, project);
+        } else if let Some((title, line)) = self.missing {
+            self.draw_question(canvas, title.as_str(), line.as_str(), &[("OK", Tap::Read)]);
+        } else if !self.message.as_str().is_empty() {
+            let message = self.message.as_str();
+            let wide = width(message, Face::B31) + 64;
+            let rect = Rect::new(640 - wide / 2, 180, wide, 72);
+            draw_popup(canvas, rect, 12);
+            canvas.text(rect.inside(8), message, Face::B31, TEXT, Align::Center);
+        }
+    }
+
+    fn draw_menu_question(&mut self, canvas: &mut Canvas, question: Question, project: &Project) {
+        if question == Question::ReplacePattern {
+            let title = "That pattern has notes";
+            let line = "The copied pattern takes their place.";
+            let choices = [("Replace", Tap::Choose(0)), ("Cancel", Tap::Dismiss)];
+            self.draw_question(canvas, title, line, &choices);
+            return;
+        }
+        let grid = roll::GRIDS[usize::from(self.grid) % roll::GRIDS.len()].0;
+        let (title, line, names) = match question {
+            Question::ReplacePattern => return,
+            Question::Quantize => (
+                text(format_args!("Quantize to {grid}")),
+                "How far every note of the pattern moves towards the grid.",
+                ["100 %", "50 %", "25 %"],
+            ),
+            Question::Humanize => (
+                text(format_args!("Humanize")),
+                "Every note of the pattern, a bit off in time and velocity, at random.",
+                ["Little", "Some", "A lot"],
+            ),
+            Question::Priority => {
+                let now = match project.tracks[self.track].priority {
+                    HIGH_PRIORITY => "High",
+                    LOW_PRIORITY => "Low",
+                    _ => "Normal",
+                };
+                (
+                    text(format_args!(
+                        "Voice priority of track {}: {now}",
+                        self.track + 1
+                    )),
+                    "When there are too many voices, those of low priority go first.",
+                    ["High", "Normal", "Low"],
+                )
+            }
+            Question::Output => {
+                let now = match project.tracks[self.track].output {
+                    OUT_2 => "Out 2",
+                    OUT_3 => "Out 3",
+                    _ => "Main",
+                };
+                (
+                    text(format_args!("Output of track {}: {now}", self.track + 1)),
+                    "Main is the headphones and Out 1. Out 2 and 3 have no sends or master FX.",
+                    ["Main", "Out 2", "Out 3"],
+                )
+            }
+        };
+        let choices = [
+            (names[0], Tap::Choose(0)),
+            (names[1], Tap::Choose(1)),
+            (names[2], Tap::Choose(2)),
+            ("Cancel", Tap::Dismiss),
+        ];
+        self.draw_question(canvas, title.as_str(), line, &choices);
+    }
+
+    /// A question in the middle of the screen. The first choice is the one in white.
+    pub(super) fn draw_question(
+        &mut self,
+        canvas: &mut Canvas,
+        title: &str,
+        line: &str,
+        choices: &[(&str, Tap)],
+    ) {
+        // Nothing behind the question can be tapped.
+        self.area_count = 0;
+        canvas.dim(Rect::new(0, 0, WIDTH as i32, BOTTOM));
+        draw_popup(canvas, Rect::new(240, 110, 800, 220), 12);
+        let at = Rect::new(268, 130, 744, 44);
+        canvas.text(at, title, Face::B31, TEXT, Align::Left);
+        let at = Rect::new(268, 182, 744, 30);
+        canvas.text(at, line, Face::S22, DIM, Align::Left);
+        for (n, &(label, tap)) in choices.iter().enumerate() {
+            // Three fit at their full width, four share it.
+            let count = choices.len() as i32;
+            let wide = ((744 - 12 * (count - 1)) / count).min(240);
+            let rect = Rect::new(268 + n as i32 * (wide + 12), 246, wide, 60);
+            let danger = matches!(tap, Tap::Discard | Tap::ForgetRecovery | Tap::Answer(true));
+            let style = match (n, danger) {
+                (0, _) => Style::Main,
+                (_, true) => Style::Danger,
+                _ => Style::Plain,
+            };
+            self.push_button(canvas, rect, (label, Face::S22), style, tap);
+        }
+    }
+}
+
+/// A box that lies over the page.
+fn draw_popup(canvas: &mut Canvas, rect: Rect, radius: i32) {
+    canvas.round(rect, radius, POPUP);
+    canvas.outline(rect, radius, POPUP_EDGE, 2);
+}
+
+/// The bar under a value, filled as far as the value is.
+pub(super) fn draw_amount(canvas: &mut Canvas, bed: Rect, amount: u8, color: u16) {
+    canvas.round(bed, 3, LINE);
+    let wide = bed.wide * i32::from(amount.min(100)) / 100;
+    canvas.round(Rect::new(bed.x, bed.y, wide, bed.high), 3, color);
+}
+
+/// Says that a track plays chords or an arpeggio.
+pub(super) fn draw_badge(canvas: &mut Canvas, x: i32, y: i32, word: &str) {
+    let rect = Rect::new(x, y, 48, 20);
+    canvas.round(rect, 4, WHITE);
+    canvas.text(rect, word, Face::B14, INK, Align::Center);
+}
+
+/// The name and the version, under a bar in each track's colour.
+fn draw_splash(canvas: &mut Canvas) {
+    for (n, color) in TRACK_COLORS.into_iter().enumerate() {
+        let bar = Rect::new(n as i32 * COLUMN + 4, 4, 152, 12);
+        canvas.round(bar, 6, color);
+    }
+    let name = Rect::new(0, 140, WIDTH as i32, 150);
+    canvas.text(name, "Shokado", Face::B148, TEXT, Align::Center);
+    let version = text(format_args!("Version {}", env!("CARGO_PKG_VERSION")));
+    let at = Rect::new(0, 300, WIDTH as i32, 34);
+    canvas.text(at, version.as_str(), Face::B26, DIM, Align::Center);
+}
+
+/// What a tile shows: a setting's name, its value, what it is in, and how far up it is.
+pub(super) struct Tile<'a> {
+    pub name: &'a str,
+    pub value: &'a str,
+    pub unit: &'a str,
+    pub amount: u8,
+    /// The colours of the value and of the bar.
+    pub colors: (u16, u16),
+}
+
+/// A setting in the column of its knob.
+pub(super) fn draw_tile(canvas: &mut Canvas, rect: Rect, tile: &Tile) {
+    canvas.round(rect, 8, PANEL);
+    let line = |y, high| Rect::new(rect.x + 12, rect.y + y, rect.wide - 18, high);
+    canvas.text(line(8, 26), tile.name, Face::S19, DIM, Align::Left);
+    let fits = |face| width(tile.value, face) <= rect.wide - 18;
+    let face = [Face::B41, Face::B31]
+        .into_iter()
+        .find(|face| fits(*face))
+        .unwrap_or(Face::B26);
+    let (ink, bar) = tile.colors;
+    canvas.text(line(40, 56), tile.value, face, ink, Align::Left);
+    canvas.text(line(98, 22), tile.unit, Face::M17, DIM, Align::Left);
+    let bed = Rect::new(rect.x + 12, rect.y + 130, rect.wide - 24, 7);
+    draw_amount(canvas, bed, tile.amount, bar);
+}

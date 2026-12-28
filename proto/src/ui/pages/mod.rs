@@ -1,0 +1,12 @@
+//! One file for each page or group of pages. Each draws the screen above the bottom bar
+//! and says where it can be tapped.
+
+pub(super) mod arrange;
+mod engines;
+mod inst;
+mod mix;
+mod play;
+mod project;
+mod seq;
+mod shape;
+mod tracks;

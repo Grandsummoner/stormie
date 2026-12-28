@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = ["controller", "firmware", "proto", "sim"]
+default-members = ["proto"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+publish = false
+license = "GPL-3.0-or-later"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = 2
+overflow-checks = true
+
+# The sound is mixed in here, and has little time (issue #29).
+[profile.release.package.shokado-proto]
+opt-level = 3
+
+# Breaking any of these is an error, see tools/check.sh.
+[workspace.lints.rust]
+warnings = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+min_ident_chars = "deny"
+too_many_lines = "deny"

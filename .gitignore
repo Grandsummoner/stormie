@@ -1,0 +1,9 @@
+# 1010music's files, what was read from the bento, and built images, which contain
+# 1010music's code. These stay private.
+/private/
+*.bin
+
+# Build output
+/target/
+__pycache__/
+.venv/

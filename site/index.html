@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shokado, a groovebox firmware for the bento</title>
+<meta name="description" content="A free firmware for the 1010music bento, written from scratch in Rust. Early and experimental.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="Shokado">
+<meta property="og:description" content="A free groovebox firmware for the 1010music bento, written from scratch in Rust.">
+<meta property="og:type" content="website">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="tracks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+<header>
+  <h1>Shokado</h1>
+  <p class="lead">A groovebox firmware for the 1010music bento, written from scratch in Rust.</p>
+  <p class="note"><strong>It is early, and there is nothing to download yet.</strong> It runs on one bento, its author's.</p>
+  <p><a class="button" href="https://github.com/blablack/shokado-firmware">Source on GitHub</a></p>
+</header>
+
+<main>
+<figure class="wide">
+  <img src="screens/tracks.png" width="1280" height="480" alt="The Tracks page: eight coloured columns, one per track, each with its name, level, pattern and effects">
+  <figcaption>Every picture on this page was taken from the screen of a real bento.</figcaption>
+</figure>
+
+<section>
+  <h2>Eight tracks, eight columns</h2>
+  <p>The bento has eight knobs in a row above its screen and two rows of eight pads below. So most pages have
+  eight columns: knob, track and pads line up. A button opens a page, and pressing it again goes to
+  the page's next tab.</p>
+</section>
+
+<section class="screens">
+  <figure>
+    <img loading="lazy" src="screens/seq.png" width="1280" height="480" alt="The piano roll of a drum pattern, with a sound per row">
+    <figcaption><h3>Seq</h3>A piano roll for every track. Draw notes with a finger or record them from the pads,
+    then set each one's velocity, length and chance.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/sampler.png" width="1280" height="480" alt="The sampler, a drum loop cut into 16 slices">
+    <figcaption><h3>Sampled sounds</h3>Drum kits, multisamples, and a sampler that cuts a loop at its hits, one
+    slice per pad. Long kit and multisample sounds play straight from the SD card.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/wave.png" width="1280" height="480" alt="The wavetable synth, with one of two tables loaded">
+    <figcaption><h3>Synths</h3>A wavetable synth that mixes two tables, and a granular engine that turns any
+    sample into a cloud.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/play.png" width="1280" height="480" alt="The Play tab, with chords and the arpeggiator">
+    <figcaption><h3>Play</h3>Chords in the project's scale from a single pad, and an arpeggiator that can
+    hold.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/launch.png" width="1280" height="480" alt="The Launch page, a grid of patterns">
+    <figcaption><h3>Launch, Scene and Song</h3>Start patterns by hand, keep good combinations as scenes, and put
+    scenes in order as a song.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/mixer.png" width="1280" height="480" alt="The Mixer page, eight faders">
+    <figcaption><h3>Mixer</h3>Volume, pan, mute, solo, and a reverb and a delay to send to. Tracks can have an
+    output of their own, for recording into a computer.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/fx.png" width="1280" height="480" alt="The FX page, two effects of a track">
+    <figcaption><h3>FX</h3>Two effects per track: filter, drive, delay, compressor, crusher or chorus.</figcaption>
+  </figure>
+  <figure>
+    <img loading="lazy" src="screens/monitor.png" width="1280" height="480" alt="The Monitor tab, with the load of the sound and the screens">
+    <figcaption><h3>Monitor</h3>How busy the bento is, and whether any sound was late.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Where it stands</h2>
+  <ul>
+    <li>The parts above run on a real bento. Some have only had a short try.</li>
+    <li>The groovebox is still loaded over USB from a computer each time it is started.</li>
+    <li>The version is 0.0.1, and project files may still change.</li>
+    <li>Changed firmware can break a bento. The way back to the original firmware has worked on this
+    one, and nobody has tried it on another.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>For people who write firmware</h2>
+  <p>The repository also has <a href="https://github.com/blablack/shokado-firmware/tree/main/docs/bento">notes
+  about the bento's hardware</a>: how it starts, its pins, screen, sound, controls and battery. Each fact says
+  whether it was seen on a bento or only read from the programs in it.</p>
+</section>
+</main>
+
+<footer>
+  <p>Shokado is free software under the GPL, version 3 or later. It has parts of Mutable Instruments Clouds
+  (MIT). The font is Barlow Semi Condensed (<a href="fonts/OFL.txt">OFL</a>).
+  <a href="https://github.com/blablack/shokado-firmware/blob/main/THIRD-PARTY-LICENSES.txt">All licences</a>.</p>
+  <p>Not made by, supported by or affiliated with 1010music. “bento” and “1010music” are theirs.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,3 @@
+# The classic set: likely mistakes and unclear code. Listed, so a new ruff can't change it.
+[lint]
+select = ["E4", "E7", "E9", "F", "E741"]

@@ -1,0 +1,481 @@
+//! The insert effects: what their four knobs are, and what they do to a track's sound.
+//! Filter, Drive and Delay sound. The others can be chosen and set, and do nothing yet.
+
+use crate::beeps::RATE;
+use crate::project::{Insert, BEAT, TRACKS};
+
+pub const NONE: u8 = 0;
+pub const DRIVE: u8 = 1;
+pub const DELAY: u8 = 2;
+pub const FILTER: u8 = 3;
+pub const CHORUS: u8 = 4;
+/// Not offered as an insert: the reverb is a send (#49).
+pub const REVERB: u8 = 5;
+pub const COMPRESSOR: u8 = 6;
+pub const CRUSHER: u8 = 7;
+
+pub const NAMES: [&str; 8] = [
+    "None",
+    "Drive",
+    "Delay",
+    "Filter",
+    "Chorus",
+    "Reverb",
+    "Compressor",
+    "Crusher",
+];
+
+/// Two for each track, and two for the master, which come last.
+pub const CHAINS: usize = TRACKS + 1;
+
+/// The longest delay: 2 seconds.
+const LINE: usize = 2 * RATE as usize;
+/// Values that one delay keeps: both sides.
+const LINE_VALUES: usize = 2 * LINE;
+/// Values that all the delays keep, which [`crate::engine::Engine`] is given.
+pub const MEMORY: usize = DELAY_LINES * LINE_VALUES;
+/// Two for each chain of inserts, and one for the send.
+pub const DELAY_LINES: usize = CHAINS * 2 + 1;
+/// The highest value of a delay's time that is a note value.
+pub const LAST_NOTE: u8 = NOTES.len() as u8 - 1;
+/// A delayed value of 1 in the memory. It leaves room for four times full scale.
+const KEPT: f32 = 8192.0;
+
+pub const fn sounds(kind: u8) -> bool {
+    matches!(kind, DRIVE | DELAY | FILTER | CHORUS | COMPRESSOR | CRUSHER)
+}
+
+/// One knob of an effect: its name, its highest value and where it starts.
+#[derive(Debug, Clone, Copy)]
+pub struct Knob {
+    pub name: &'static str,
+    pub most: u8,
+    pub start: u8,
+}
+
+const fn knob(name: &'static str, most: u8, start: u8) -> Knob {
+    Knob { name, most, start }
+}
+
+const fn percent(name: &'static str, start: u8) -> Knob {
+    knob(name, 100, start)
+}
+
+const UNUSED: Knob = knob("", 0, 0);
+
+pub const FILTER_TYPES: [&str; 3] = ["Low pass", "High pass", "Band pass"];
+
+/// Note values that a delay's time goes through first, in ticks.
+const NOTES: [(&str, u32); 11] = [
+    ("1/32", 12),
+    ("1/16T", 16),
+    ("1/16", 24),
+    ("1/8T", 32),
+    ("1/16.", 36),
+    ("1/8", 48),
+    ("1/4T", 64),
+    ("1/8.", 72),
+    ("1/4", 96),
+    ("1/4.", 144),
+    ("1/2", 192),
+];
+
+pub fn knobs(kind: u8) -> [Knob; 4] {
+    let mix = percent("Mix", 100);
+    match kind {
+        DRIVE => [
+            percent("Amount", 40),
+            percent("Tone", 70),
+            percent("Level", 70),
+            mix,
+        ],
+        DELAY => [
+            percent("Time", 7),
+            percent("Feedback", 35),
+            percent("Tone", 60),
+            percent("Mix", 30),
+        ],
+        FILTER => [
+            knob("Type", 2, 0),
+            percent("Cutoff", 70),
+            percent("Resonance", 20),
+            mix,
+        ],
+        CHORUS => [
+            percent("Rate", 30),
+            percent("Depth", 40),
+            percent("Tone", 70),
+            percent("Mix", 50),
+        ],
+        COMPRESSOR => [
+            percent("Threshold", 60),
+            percent("Ratio", 30),
+            percent("Release", 40),
+            percent("Gain", 30),
+        ],
+        CRUSHER => [
+            percent("Bits", 60),
+            percent("Sample rate", 60),
+            percent("Tone", 80),
+            mix,
+        ],
+        _ => [UNUSED; 4],
+    }
+}
+
+/// The effect that "Change effect" goes to after this one.
+pub fn after(kind: u8) -> u8 {
+    let next = (kind + 1) % NAMES.len() as u8;
+    if next == REVERB {
+        next + 1
+    } else {
+        next
+    }
+}
+
+/// An effect of this kind, on, with its knobs where they start.
+pub fn chosen(kind: u8) -> Insert {
+    let knobs = knobs(kind);
+    Insert {
+        kind,
+        on: kind != NONE,
+        settings: knobs.map(|knob| knob.start),
+        ping_pong: false,
+    }
+}
+
+/// How long a delay is, in words or in milliseconds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Time {
+    Note(&'static str),
+    Ms(u32),
+}
+
+/// The time that the knob's value stands for.
+pub fn delay_time(value: u8) -> Time {
+    match NOTES.get(usize::from(value)) {
+        Some(&(name, _)) => Time::Note(name),
+        None => Time::Ms(milliseconds(value)),
+    }
+}
+
+/// From 10 ms to 2 s, each step longer than the last by the same share.
+fn milliseconds(value: u8) -> u32 {
+    let after = f32::from(value.min(100)) - NOTES.len() as f32;
+    let part = after / (100.0 - NOTES.len() as f32);
+    libm::roundf(10.0 * libm::powf(200.0, part)) as u32
+}
+
+/// Moments that the delay is long at this tempo, in tenths of a beat a minute.
+fn delay_moments(value: u8, tempo: u16) -> f32 {
+    let moments = match NOTES.get(usize::from(value)) {
+        Some(&(_, ticks)) => {
+            let minute = 600.0 * RATE as f32 / f32::from(tempo.max(1));
+            ticks as f32 / BEAT as f32 * minute
+        }
+        None => (milliseconds(value) * (RATE / 1000)) as f32,
+    };
+    moments.clamp(1.0, (LINE - 2) as f32)
+}
+
+/// The same delay as near as can be in the other unit: a note value for milliseconds, or
+/// milliseconds for a note value.
+pub fn other_unit(value: u8, tempo: u16) -> u8 {
+    let values = if value > LAST_NOTE {
+        0..=LAST_NOTE
+    } else {
+        LAST_NOTE + 1..=100
+    };
+    let length = delay_moments(value, tempo);
+    let off = |other: &u8| libm::fabsf(delay_moments(*other, tempo) - length) as u32;
+    values.min_by_key(off).unwrap_or(value)
+}
+
+/// What an effect remembers from one moment to the next.
+#[derive(Debug, Clone, Copy)]
+pub struct State {
+    /// The effect that the memory below belongs to.
+    kind: u8,
+    filter: [[f32; 2]; 2],
+    tone: [f32; 2],
+    /// Where in the delay the next moment goes, and how many have gone in. Nothing older
+    /// is read, so the memory never has to be wiped.
+    at: usize,
+    filled: usize,
+    /// How long the delay is now, on its way to what the knob says.
+    length: f32,
+    /// Where the chorus is in its sway, or the crusher in the value it holds: 0 to 1.
+    phase: f32,
+    held: [f32; 2],
+    /// How many decibels the compressor takes off now.
+    less: f32,
+}
+
+/// The compressor looks at this many moments at a time.
+const LOOK: usize = 8;
+/// How fast the compressor goes down, in seconds.
+const ATTACK: f32 = 0.005;
+/// How long the chorus's delay is in the middle, and how far it sways at most.
+const CHORUS_MIDDLE: f32 = 0.012 * RATE as f32;
+const CHORUS_SWAY: f32 = 0.006 * RATE as f32;
+
+impl State {
+    pub const NONE: Self = Self {
+        kind: NONE,
+        filter: [[0.0; 2]; 2],
+        tone: [0.0; 2],
+        at: 0,
+        filled: 0,
+        length: 0.0,
+        phase: 0.0,
+        held: [0.0; 2],
+        less: 0.0,
+    };
+
+    /// Change `block` as `insert` says. `line` is this effect's delay memory.
+    pub fn run(
+        &mut self,
+        insert: Insert,
+        tempo: u16,
+        block: &mut [[f32; 2]],
+        line: Option<&mut [i16]>,
+    ) {
+        let kind = if insert.on && sounds(insert.kind) {
+            insert.kind
+        } else {
+            NONE
+        };
+        if kind != self.kind {
+            // Starting afresh: nothing left over from what was there before.
+            *self = Self { kind, ..Self::NONE };
+        }
+        let settings = insert.settings;
+        match kind {
+            FILTER => self.filter(settings, block),
+            DRIVE => self.drive(settings, block),
+            COMPRESSOR => self.compress(settings, block),
+            CRUSHER => self.crush(settings, block),
+            CHORUS => {
+                if let Some(line) = line.filter(|line| line.len() >= LINE_VALUES) {
+                    self.chorus(settings, block, line);
+                }
+            }
+            DELAY => {
+                if let Some(line) = line.filter(|line| line.len() >= LINE_VALUES) {
+                    self.delay(insert, 1.0, tempo, block, line);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The delay of the send: `block` is what is sent to it, and what comes back takes
+    /// its place. `insert`'s mix is how loud it comes back.
+    pub fn send_delay(
+        &mut self,
+        insert: Insert,
+        tempo: u16,
+        block: &mut [[f32; 2]],
+        line: &mut [i16],
+    ) {
+        self.kind = DELAY;
+        if line.len() >= LINE_VALUES {
+            self.delay(insert, 0.0, tempo, block, line);
+        }
+    }
+
+    /// A state variable filter that stays stable while it is changed.
+    fn filter(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
+        let [kind, cutoff, resonance, mix] = settings;
+        let hz = (20.0 * libm::powf(1000.0, part(cutoff))).min(20_000.0);
+        let warped = libm::tanf(core::f32::consts::PI * hz / RATE as f32);
+        let damping = 2.0 - 1.9 * part(resonance);
+        let first = 1.0 / (1.0 + warped * (warped + damping));
+        let [a1, a2, a3] = [first, warped * first, warped * warped * first];
+        let mix = part(mix);
+        for moment in block {
+            for (value, memory) in moment.iter_mut().zip(&mut self.filter) {
+                let x = *value;
+                let v3 = x - memory[1];
+                let v1 = a1 * memory[0] + a2 * v3;
+                let v2 = memory[1] + a2 * memory[0] + a3 * v3;
+                *memory = [2.0 * v1 - memory[0], 2.0 * v2 - memory[1]];
+                let filtered = match kind {
+                    0 => v2,
+                    1 => x - damping * v1 - v2,
+                    _ => v1,
+                };
+                *value = x + (filtered - x) * mix;
+            }
+        }
+    }
+
+    /// Pushed into a soft ceiling, then dulled by as much as the tone says.
+    fn drive(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
+        let [amount, tone, level, mix] = settings;
+        let gain = 1.0 + 30.0 * part(amount) * part(amount);
+        let open = one_pole(tone);
+        let (level, mix) = (1.4 * part(level), part(mix));
+        for moment in block {
+            for (value, tone) in moment.iter_mut().zip(&mut self.tone) {
+                let pushed = *value * gain;
+                let bent = pushed / (1.0 + libm::fabsf(pushed));
+                *tone += (bent - *tone) * open;
+                *value += (*tone * level - *value) * mix;
+            }
+        }
+    }
+
+    /// What is louder than the threshold is turned down, both sides alike.
+    fn compress(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
+        let [threshold, ratio, release, gain] = settings.map(part);
+        // -60 to 0 dB, 1:1 to 20:1, 20 ms to 1 s, 0 to 24 dB.
+        let threshold = 60.0 * threshold - 60.0;
+        let share = 1.0 - 1.0 / (1.0 + 19.0 * ratio * ratio);
+        let step = |seconds: f32| 1.0 - libm::expf(-(LOOK as f32) / (seconds * RATE as f32));
+        let (down, up) = (step(ATTACK), step(0.02 * libm::powf(50.0, release)));
+        let factor = |less: f32| libm::powf(10.0, (24.0 * gain - less) / 20.0);
+        let mut now = factor(self.less);
+        for piece in block.chunks_mut(LOOK) {
+            let peak = piece
+                .iter()
+                .flatten()
+                .fold(0.000_001f32, |peak, value| peak.max(libm::fabsf(*value)));
+            let over = (20.0 * libm::log10f(peak) - threshold).max(0.0);
+            let target = over * share;
+            let speed = if target > self.less { down } else { up };
+            self.less += (target - self.less) * speed;
+            let then = factor(self.less);
+            let change = (then - now) / piece.len() as f32;
+            for moment in piece {
+                now += change;
+                moment.iter_mut().for_each(|value| *value *= now);
+            }
+        }
+    }
+
+    /// Fewer steps from quiet to loud, and each value held for longer.
+    fn crush(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
+        let [bits, rate, tone, mix] = settings;
+        // 2 to 16 bits, 500 to 48000 values a second.
+        let steps = libm::powf(2.0, 1.0 + 14.0 * part(bits));
+        let speed = libm::powf(96.0, part(rate) - 1.0);
+        let open = one_pole(tone);
+        let mix = part(mix);
+        for moment in block {
+            self.phase += speed;
+            if self.phase >= 0.999 {
+                self.phase = (self.phase - 1.0).max(0.0);
+                self.held = moment.map(|value| {
+                    let half = if value < 0.0 { -0.5 } else { 0.5 };
+                    (value * steps + half) as i32 as f32 / steps
+                });
+            }
+            for ((value, tone), held) in moment.iter_mut().zip(&mut self.tone).zip(self.held) {
+                *tone += (held - *tone) * open;
+                *value += (*tone - *value) * mix;
+            }
+        }
+    }
+
+    /// A copy a little later, whose lateness sways, a quarter of a turn apart on each side.
+    fn chorus(&mut self, settings: [u8; 4], block: &mut [[f32; 2]], line: &mut [i16]) {
+        let [rate, depth, tone, mix] = settings;
+        let hz = 0.05 * libm::powf(100.0, part(rate));
+        let sway = CHORUS_SWAY * part(depth);
+        let open = one_pole(tone);
+        let mix = part(mix);
+        let late = |phase: f32| {
+            [0.0, 0.25].map(|apart| {
+                CHORUS_MIDDLE + sway * libm::sinf(core::f32::consts::TAU * (phase + apart))
+            })
+        };
+        let mut now = late(self.phase);
+        self.phase = (self.phase + hz * block.len() as f32 / RATE as f32) % 1.0;
+        let then = late(self.phase);
+        let change = [0, 1].map(|side| (then[side] - now[side]) / block.len() as f32);
+        for moment in block {
+            for (side, value) in moment.iter().enumerate() {
+                line[2 * self.at + side] = (value * KEPT) as i16;
+            }
+            self.at = (self.at + 1) % LINE;
+            self.filled = (self.filled + 1).min(LINE);
+            for (side, value) in moment.iter_mut().enumerate() {
+                now[side] += change[side];
+                let copy = self.echo(line, now[side], side);
+                self.tone[side] += (copy - self.tone[side]) * open;
+                *value += (self.tone[side] - *value) * mix;
+            }
+        }
+    }
+
+    /// The echoes are added to the sound, of which `dry` stays. With ping-pong they go from
+    /// side to side.
+    fn delay(
+        &mut self,
+        insert: Insert,
+        dry: f32,
+        tempo: u16,
+        block: &mut [[f32; 2]],
+        line: &mut [i16],
+    ) {
+        let [time, feedback, tone, mix] = insert.settings;
+        let target = delay_moments(time, tempo);
+        if self.filled == 0 {
+            self.length = target;
+        }
+        let back = 0.95 * part(feedback);
+        let open = one_pole(tone);
+        let mix = part(mix);
+        for moment in block {
+            // A changed time glides there, so that it bends and doesn't click.
+            self.length += ((target - self.length) * 0.0005).clamp(-0.5, 0.5);
+            let echo = [0, 1].map(|side| self.echo(line, self.length, side));
+            for (value, tone) in echo.iter().zip(&mut self.tone) {
+                *tone += (value - *tone) * open;
+            }
+            let [left, right] = *moment;
+            let [first, second] = self.tone;
+            let into = if insert.ping_pong {
+                [(left + right) * 0.5 + second * back, first * back]
+            } else {
+                [left + first * back, right + second * back]
+            };
+            for (side, value) in into.iter().enumerate() {
+                line[2 * self.at + side] = (value * KEPT) as i16;
+            }
+            self.at = (self.at + 1) % LINE;
+            self.filled = (self.filled + 1).min(LINE);
+            *moment = [left * dry + first * mix, right * dry + second * mix];
+        }
+    }
+
+    /// What went into one side `length` moments ago. Silence from before anything did.
+    fn echo(&self, line: &[i16], length: f32, side: usize) -> f32 {
+        let whole = length as usize;
+        let between = length - whole as f32;
+        let read = |ago: usize| {
+            if ago == 0 || ago > self.filled {
+                return 0.0;
+            }
+            let at = (self.at + LINE - ago) % LINE;
+            f32::from(line[2 * at + side]) / KEPT
+        };
+        let near = read(whole);
+        near + (read(whole + 1) - near) * between
+    }
+}
+
+pub(crate) fn part(percent: u8) -> f32 {
+    f32::from(percent.min(100)) / 100.0
+}
+
+/// How much of the way to the input a simple low pass goes each moment, for a tone knob.
+pub(crate) fn one_pole(tone: u8) -> f32 {
+    let hz = 500.0 * libm::powf(36.0, part(tone));
+    1.0 - libm::expf(-core::f32::consts::TAU * hz / RATE as f32)
+}
+
+#[cfg(test)]
+#[path = "effects_tests.rs"]
+mod tests;

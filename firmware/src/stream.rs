@@ -1,0 +1,296 @@
+//! Keeps the rings of the streamed samples full, and loads their heads. What to read is
+//! worked out in `proto/src/stream.rs`. A read is started and then looked at each turn of
+//! the main loop, so that sound goes on being filled meanwhile. Only reads.
+
+use shokado_proto::card::BLOCK;
+use shokado_proto::engine::{Bank, Engine};
+use shokado_proto::exfat::{Entry, Run, Volume};
+use shokado_proto::project::{Project, SAMPLES};
+use shokado_proto::sample::{self, Markers};
+use shokado_proto::stream::{head_of, Feeder, Request, Stored, Streamed, HEAD, PIECE_MAX, RING};
+use shokado_proto::wav::{self, Wav};
+
+use crate::card::{Card, Reading};
+use crate::clock::Millis;
+use crate::files::{self, CardDisk, FILE};
+use crate::timing::{self, Part};
+
+/// Where a piece arrives from the card. The card writes here by itself, so this block isn't
+/// cached, see memory_protection.rs.
+/// The first of the memory used here.
+pub const START: u32 = ARRIVING;
+const ARRIVING: u32 = 0xC4A0_0000;
+/// Where the streamed files are on the card.
+const FILES: u32 = 0xC4A1_0000;
+/// The rings of the voices.
+const RINGS: u32 = 0xC4B0_0000;
+const RINGS_LEN: usize = shokado_proto::engine::VOICES * RING;
+pub const END: u32 = 0xC4E0_0000;
+const _: () = assert!(ARRIVING as usize + PIECE_MAX <= FILES as usize);
+const _: () = assert!(FILES as usize + size_of::<[Stored; SAMPLES]>() <= RINGS as usize);
+const _: () = assert!(RINGS as usize + RINGS_LEN * 2 <= END as usize);
+
+/// Enough of a file to hold everything before its samples.
+const START_BLOCKS: u32 = 128;
+/// After trouble, leave the card alone for this long.
+const RETRY_MS: u32 = 1_000;
+
+struct Job {
+    request: Request,
+    /// The part being read, and the blocks read before it.
+    part: usize,
+    done: u32,
+    reading: Reading,
+    /// Moments that are in the ring, once all parts are read.
+    copied: usize,
+}
+
+pub struct Stream {
+    feeder: Feeder,
+    files: &'static mut [Stored; SAMPLES],
+    rings: &'static mut [i16],
+    card: Option<Card>,
+    job: Option<Job>,
+    trouble_at: Option<u32>,
+}
+
+impl Stream {
+    /// The big memory must run, and there must be only one of these.
+    pub fn new() -> Self {
+        // Safe: the memory runs, only this uses these parts of it, and the caller has
+        // dropped the one before. Zeros are a good number and a good byte, and each
+        // Stored is written before anything reads it.
+        let (files, rings) = unsafe {
+            core::ptr::write_bytes(RINGS as *mut i16, 0, RINGS_LEN);
+            let files = FILES as *mut Stored;
+            for n in 0..SAMPLES {
+                files.add(n).write(Stored::EMPTY);
+            }
+            (
+                &mut *(FILES as *mut [Stored; SAMPLES]),
+                core::slice::from_raw_parts_mut(RINGS as *mut i16, RINGS_LEN),
+            )
+        };
+        Self {
+            feeder: Feeder::new(),
+            files,
+            rings,
+            card: None,
+            job: None,
+            trouble_at: None,
+        }
+    }
+
+    pub fn streamed(&self) -> Streamed<'_> {
+        self.feeder.streamed(self.rings)
+    }
+
+    /// A place for a file that no sample of the bank uses.
+    pub fn free(&mut self, bank: &Bank) -> Option<(u16, &mut Stored)> {
+        // One look through the bank: it is long, and in slow memory.
+        let mut used = [0u32; SAMPLES / 32];
+        for info in bank.iter().filter(|info| info.head > 0) {
+            let n = usize::from(info.stored);
+            used[n / 32] |= 1 << (n % 32);
+        }
+        let n = (0..SAMPLES).find(|n| used[n / 32] >> (n % 32) & 1 == 0)?;
+        Some((n as u16, &mut self.files[n]))
+    }
+
+    /// Go on reading. Call often.
+    pub fn feed(
+        &mut self,
+        time: &mut Millis,
+        engine: &Engine,
+        project: &Project,
+        bank: &Bank,
+    ) -> Result<(), &'static str> {
+        if let Err(why) = self.step(time, engine, project, bank) {
+            (self.card, self.job) = (None, None);
+            self.trouble_at = Some(time.now());
+            return Err(why);
+        }
+        Ok(())
+    }
+
+    fn step(
+        &mut self,
+        time: &mut Millis,
+        engine: &Engine,
+        project: &Project,
+        bank: &Bank,
+    ) -> Result<(), &'static str> {
+        if let Some(job) = self.job.take() {
+            return self.go_on(time, job);
+        }
+        if let Some(at) = self.trouble_at {
+            if time.now().wrapping_sub(at) < RETRY_MS {
+                return Ok(());
+            }
+        }
+        let Some(request) = self.feeder.want(engine, project, bank, self.files) else {
+            return Ok(());
+        };
+        // Takes a while, so the sound may stutter once. Normally it was started already.
+        self.start_card(time)?;
+        self.trouble_at = None;
+        let reading = self.begin(time, request.parts[0], 0)?;
+        self.job = Some(Job {
+            request,
+            part: 0,
+            done: 0,
+            reading,
+            copied: 0,
+        });
+        Ok(())
+    }
+
+    /// Look at the read that runs, and do what comes after it.
+    fn go_on(&mut self, time: &mut Millis, mut job: Job) -> Result<(), &'static str> {
+        if job.part == job.request.count {
+            self.copy(job);
+            return Ok(());
+        }
+        let card = self.card.as_ref().ok_or("the card was let go")?;
+        let before = timing::now();
+        let Some(result) = card.poll_read(time, &job.reading) else {
+            self.job = Some(job);
+            return Ok(());
+        };
+        timing::took(Part::CardEnd, before);
+        result?;
+        job.done += job.request.parts[job.part].count;
+        job.part += 1;
+        if job.part < job.request.count {
+            job.reading = self.begin(time, job.request.parts[job.part], job.done)?;
+        }
+        self.job = Some(job);
+        Ok(())
+    }
+
+    /// Put the next slice of what was read into its ring. One at a time, so that sound is
+    /// filled in between.
+    fn copy(&mut self, mut job: Job) {
+        cortex_m::asm::dsb();
+        // The compiler doesn't know that the card port wrote this.
+        let from = core::hint::black_box(ARRIVING as *const u8);
+        // Safe: nothing is being read into it now.
+        let bytes = unsafe { core::slice::from_raw_parts(from, job.done as usize * BLOCK) };
+        let before = timing::now();
+        let more = self
+            .feeder
+            .arrived_slice(&job.request, bytes, self.rings, job.copied);
+        timing::took(Part::Copy, before);
+        if let Some(copied) = more {
+            job.copied = copied;
+            self.job = Some(job);
+        }
+    }
+
+    fn begin(&self, time: &mut Millis, run: Run, done: u32) -> Result<Reading, &'static str> {
+        let card = self.card.as_ref().ok_or("the card was let go")?;
+        let before = timing::now();
+        // Safe: only this uses that memory, one read at a time, and a request's parts fit.
+        let reading =
+            unsafe { card.begin_read(time, run.block, run.count, ARRIVING + done * BLOCK as u32) };
+        timing::took(Part::CardStart, before);
+        reading
+    }
+
+    /// Have the card ready, so that the first read doesn't have to wait for it.
+    pub fn start_card(&mut self, time: &mut Millis) -> Result<(), &'static str> {
+        if self.card.is_none() {
+            self.card = Some(Card::start(time)?);
+        }
+        Ok(())
+    }
+
+    /// Finish the read that runs and let go of the card, for someone else to use it.
+    pub fn pause(&mut self, time: &mut Millis) {
+        if let (Some(job), Some(card)) = (self.job.take(), &self.card) {
+            // What isn't in its ring yet is read again later.
+            let reading = job.part < job.request.count;
+            while reading && card.poll_read(time, &job.reading).is_none() {
+                crate::watchdog::feed();
+            }
+        }
+        self.card = None;
+    }
+}
+
+/// The start of a streamed file, in the memory where whole files go.
+pub struct Head {
+    pub file: &'static [u8],
+    pub wav: Wav,
+    pub markers: Markers,
+    /// Moments of it that are to be kept.
+    pub moments: u32,
+}
+
+/// Read only the start of a file and find out where the rest is, into `stored`. None if
+/// this file is better loaded whole.
+pub fn load_head(
+    time: &mut Millis,
+    card: &Card,
+    volume: &Volume,
+    entry: &Entry,
+    stored: &mut Stored,
+) -> Result<Option<Head>, &'static str> {
+    let Ok(size) = usize::try_from(entry.size) else {
+        return Ok(None);
+    };
+    // Too short to be streamed, whatever is in it: a moment is 2 bytes or more.
+    if size <= HEAD as usize * 3 {
+        return Ok(None);
+    }
+    let mut disk = CardDisk::new(card, time);
+    let Some(pieces) = volume.runs(&mut disk, entry, &mut stored.runs)? else {
+        return Ok(None);
+    };
+    let runs = &stored.runs[..pieces];
+    let total = size.div_ceil(BLOCK) as u32;
+    // Safe: only one file is loaded at a time, and it is far smaller than that memory.
+    unsafe { files::read_blocks(card, time, runs, 0, total.min(START_BLOCKS), FILE)? };
+    let start = memory(FILE, size.min(START_BLOCKS as usize * BLOCK));
+    let Ok((wav, after)) = wav::parse_start(start, size) else {
+        return Ok(None);
+    };
+    let Some(moments) = head_of(&wav) else {
+        return Ok(None);
+    };
+    let bytes = wav.data + moments as usize * wav.sample.bytes() * usize::from(wav.channels);
+    let blocks = (bytes.div_ceil(BLOCK) as u32).min(total);
+    // Safe: as above.
+    unsafe { files::read_blocks(card, time, runs, 0, blocks, FILE)? };
+    let file = memory(FILE, bytes.min(size));
+    // A sampler's markers are usually behind the samples.
+    let mut markers = sample::find_markers(file, 12);
+    if markers.is_none() && after < size {
+        let first = (after / BLOCK) as u32;
+        let count = (total - first).min(START_BLOCKS);
+        let to = FILE + blocks * BLOCK as u32;
+        // Safe: as above.
+        unsafe { files::read_blocks(card, time, runs, first, count, to)? };
+        let tail = memory(
+            to,
+            (count as usize * BLOCK).min(size - first as usize * BLOCK),
+        );
+        markers = sample::find_markers(tail, after % BLOCK);
+    }
+    (stored.data, stored.format, stored.pieces) = (wav.data as u32, wav.sample, pieces as u32);
+    Ok(Some(Head {
+        file,
+        wav,
+        markers: markers.unwrap_or_default(),
+        moments,
+    }))
+}
+
+/// What was just read from the card.
+pub fn memory(at: u32, len: usize) -> &'static [u8] {
+    cortex_m::asm::dsb();
+    // The compiler doesn't know that the card port wrote this.
+    let from = core::hint::black_box(at as *const u8);
+    // Safe: the callers are done with it before the next file is read.
+    unsafe { core::slice::from_raw_parts(from, len) }
+}

@@ -1,0 +1,172 @@
+//! The bento's own settings, which belong to no project, and the JSON file they are kept in:
+//! `{"pads": [[down, let go], ...], "click": [level, count-in bars, output], "key": n,
+//! "start": n, "last": "name"}`, one pair of pads for each of the 16 pads.
+
+use core::fmt::{self, Write as _};
+
+use crate::click;
+use crate::ui::scale::KEYS_RANDOM;
+use crate::ui::Text;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Settings {
+    pub pads: [PadLevels; 16],
+    pub click: click::Settings,
+    /// The key of new projects, a choice of [`crate::ui::scale::new_key`].
+    pub key: u8,
+    /// What the groovebox opens with: [`START_EMPTY`], [`START_LAST`] or
+    /// [`START_TEMPLATE`].
+    pub start: u8,
+    /// The name of the project that was last opened or saved, which may be none.
+    pub last: Text,
+}
+
+pub const START_EMPTY: u8 = 0;
+pub const START_LAST: u8 = 1;
+pub const START_TEMPLATE: u8 = 2;
+
+/// The card's folder has this file next to the projects.
+pub const FILE: &str = "system.json";
+
+/// The range and step of what a pad's levels can be set to.
+pub const LOWEST: u16 = 100;
+pub const HIGHEST: u16 = 20_000;
+pub const STEP: u16 = 100;
+
+/// A pad goes down when it reads at least `press`, and is let go when it reads less than
+/// `release`. Anything weaker is the hardware's noise, which differs from pad to pad.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PadLevels {
+    pub press: u16,
+    pub release: u16,
+}
+
+impl PadLevels {
+    pub const DEFAULT: Self = Self {
+        press: 1_000,
+        release: 800,
+    };
+
+    /// Within the range, and never let go above where it goes down.
+    pub fn new(press: u16, release: u16) -> Self {
+        let press = press.clamp(LOWEST, HIGHEST);
+        Self {
+            press,
+            release: release.clamp(LOWEST, press),
+        }
+    }
+}
+
+pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
+    let (pads, click) = (&settings.pads, settings.click);
+    to.write_str("{\n  \"pads\": [\n")?;
+    for (n, pad) in pads.iter().enumerate() {
+        let comma = if n + 1 < pads.len() { "," } else { "" };
+        writeln!(to, "    [{}, {}]{comma}", pad.press, pad.release)?;
+    }
+    let (level, count_in, output) = (click.level, click.count_in, click.output);
+    writeln!(to, "  ],\n  \"click\": [{level}, {count_in}, {output}],")?;
+    writeln!(to, "  \"key\": {},", settings.key)?;
+    // A project's name can't have a quote or a backslash, which are no file name's.
+    let (start, last) = (settings.start, settings.last.as_str());
+    writeln!(to, "  \"start\": {start},\n  \"last\": \"{last}\"\n}}")
+}
+
+const BAD: &str = "system.json looks damaged";
+
+/// The numbers from here on, whatever stands between them.
+fn numbers(text: &str) -> impl Iterator<Item = Result<u16, &'static str>> + '_ {
+    text.split(|letter: char| !letter.is_ascii_digit())
+        .filter(|digits| !digits.is_empty())
+        .map(|digits| digits.parse::<u16>().map_err(|_| BAD))
+}
+
+/// The 16 pairs after `"pads"`, and the three numbers after `"click"`, which a file from
+/// before the metronome doesn't have. Spaces and line ends don't matter.
+pub fn read(text: &str) -> Result<Settings, &'static str> {
+    let (_, list) = text.split_once("\"pads\"").ok_or(BAD)?;
+    let mut numbers_of_pads = numbers(list);
+    let mut pads = [PadLevels::DEFAULT; 16];
+    for pad in &mut pads {
+        let press = numbers_of_pads.next().ok_or(BAD)??;
+        let release = numbers_of_pads.next().ok_or(BAD)??;
+        *pad = PadLevels::new(press, release);
+    }
+    let mut click = click::Settings::DEFAULT;
+    if let Some((_, list)) = text.split_once("\"click\"") {
+        let mut of_click = numbers(list);
+        let mut next = || {
+            let number = of_click.next().ok_or(BAD)??;
+            Ok::<_, &'static str>(u8::try_from(number).unwrap_or(u8::MAX))
+        };
+        click = click::Settings::new(next()?, next()?, next()?);
+    }
+    // A file from before doesn't have it, which is the first choice.
+    let key = match text.split_once("\"key\"") {
+        Some((_, value)) => numbers(value).next().ok_or(BAD)??,
+        None => 0,
+    };
+    let key = u8::try_from(key).unwrap_or(0).min(KEYS_RANDOM);
+    // Files from before have neither.
+    let start = match text.split_once("\"start\"") {
+        Some((_, value)) => numbers(value).next().ok_or(BAD)??,
+        None => u16::from(START_LAST),
+    };
+    let mut last = Text::EMPTY;
+    let value = text.split_once("\"last\"").map(|(_, value)| value);
+    if let Some(name) = value.and_then(|value| value.split('"').nth(1)) {
+        last.write_str(name).map_err(|_| BAD)?;
+    }
+    Ok(Settings {
+        pads,
+        click,
+        key,
+        start: u8::try_from(start).map_or(START_LAST, |start| start.min(START_TEMPLATE)),
+        last,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name(name: &str) -> Text {
+        let mut text = Text::EMPTY;
+        text.write_str(name).unwrap();
+        text
+    }
+
+    #[test]
+    fn what_is_written_is_read_back() {
+        let mut pads = [PadLevels::DEFAULT; 16];
+        pads[3] = PadLevels::new(3_500, 3_500);
+        let settings = Settings {
+            pads,
+            click: click::Settings::new(60, 2, 3),
+            key: 17,
+            start: START_TEMPLATE,
+            last: name("My click pads start 2"),
+        };
+        let mut text = String::new();
+        write(&settings, &mut text).unwrap();
+        assert_eq!(read(&text), Ok(settings));
+        assert_eq!(
+            read(&text.replace(",\n", ",")),
+            Ok(settings),
+            "line ends don't matter"
+        );
+        // A file from before the metronome.
+        let (old, _) = text.split_once("\"click\"").unwrap();
+        let old = read(old).unwrap();
+        assert_eq!((old.click, old.key), (click::Settings::DEFAULT, 0));
+        assert_eq!((old.start, old.last), (START_LAST, Text::EMPTY));
+    }
+
+    #[test]
+    fn a_damaged_file_is_refused_and_odd_numbers_are_kept_in_range() {
+        assert!(read("").is_err());
+        assert!(read("{\"pads\": [[1000, 800]]}").is_err());
+        let odd = format!("{{\"pads\": [{}]}}", "[5, 900],".repeat(16));
+        assert_eq!(read(&odd).unwrap().pads[0], PadLevels::new(100, 100));
+    }
+}
