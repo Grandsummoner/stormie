@@ -1,7 +1,10 @@
 # Shokado
 
 A from-scratch firmware in Rust for the 1010music bento. It is early: it takes the place of
-stock's firmware on both chips and starts as a groovebox. Not affiliated with 1010music. Changed firmware can break your bento.
+stock's firmware on both chips and starts as a groovebox. Not affiliated with 1010music.
+
+**No warranty, at your own risk.** Changed firmware can break your bento, and this one also controls
+how its battery is charged. It has been tried on one bento only.
 
 ## What is where
 
