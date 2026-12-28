@@ -33,6 +33,7 @@ use crate::engine::{Bank, Engine};
 use crate::project::*;
 use crate::project_file;
 use canvas::Rect;
+pub use draw::draw_splash;
 use knobs::Setting;
 pub use lights::Lit;
 use looks::Look;
@@ -536,6 +537,8 @@ pub struct Ui {
     /// The knob turned last.
     drawer_knob: usize,
     splash_until: u32,
+    /// What is being loaded at the start. The splash stays until it is.
+    loading: Option<Text>,
     press: Option<roll::Press>,
     /// What the Mixer's knobs turn: volume, pan, reverb or delay.
     mix_row: u8,
@@ -632,6 +635,7 @@ unsafe fn write_own(at: *mut Ui) {
         drawer_until: 0,
         drawer_knob: 0,
         splash_until: 0,
+        loading: None,
         press: None,
         mix_row: 0,
         pad_at: 0,
@@ -767,9 +771,19 @@ impl Ui {
         (self.page, self.track) = (page, track.min(TRACKS - 1));
     }
 
-    /// Show the name and version for a moment, or until something is touched.
-    pub fn splash(&mut self) {
-        self.splash_until = self.now + SPLASH_MS;
+    /// Show the name and version for a moment, or until something is touched. They may have
+    /// been on the screen `since` before the groovebox opened.
+    pub fn splash(&mut self, since: u32) {
+        self.splash_until = since + SPLASH_MS;
+    }
+
+    /// Show the splash with the name of what the groovebox opens with, until `loaded`.
+    pub fn loading(&mut self, what: &str) {
+        self.loading = Some(text(format_args!("Loading {what}")));
+    }
+
+    pub fn loaded(&mut self) {
+        (self.loading, self.splash_until) = (None, 0);
     }
 
     /// Is what the knobs do on the screen, over the page?

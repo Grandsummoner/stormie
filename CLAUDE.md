@@ -192,6 +192,8 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Playing from the flashed build (e250325) | **Works**, reported 2026-12-28: about 5 minutes making a 3 track song (LoFi Kit, a multisample with chords, one with the arpeggiator), "i really enjoy it a lot more than the original bento". From the Monitor page: up to 18 voices, slowest piece 75 %, nothing late or dropped, the card never behind. No effects in it |
 | The USB dev mode | Only in the emulator, 2026-12-28. The ready screen with "Press Play to start" was seen in a picture over USB |
 | The battery read while the groovebox runs, build loaded over USB (ed5e98c) | Ran for about 30 s after a project of 290 samples opened, 2026-12-28, without being late. Nothing was played |
+| Off and on again on battery, with our own firmware on both chips | **Works**, reported 2026-12-28: "seems all fine", after the user was asked to unplug USB, turn it off, wait 10 s and turn it on, and to look whether the last song, pads, knobs and buttons came back |
+| The splash while the last project loads, build loaded over USB (081b6bd5, not committed when tested) | Ran 2026-12-28, from the log: `Project 4` opened (132 samples, none missing, 3.9 s), the screens work afterwards. The user hasn't said yet how it looks. The splash as the first picture at power on: only in the emulator, it needs flashing |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -587,8 +589,8 @@ every reset. Only the groovebox (or `m4 start`) wakes it.
 microSD Mode is gone, so putting files on the card needs a reader on the PC.
 
 The bootloader calls our reset vector with its clocks, caches and peripherals still on.
-`handover.rs` and `clock::init` undo that. Then: charger settings, the screen with "Shokado"
-and the battery, USB. It stays on while a PC is connected. Without one it turns off after
+`handover.rs` and `clock::init` undo that. Then: charger settings, the screen with the
+splash (or the ready screen, with the battery), USB. It stays on while a PC is connected. Without one it turns off after
 10 minutes with nothing pressed or playing.
 
 On and off works like a phone (the user, 2026-12-26). Turned off with USB power it stays dark

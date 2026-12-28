@@ -109,7 +109,7 @@ fn run(machine: Arc<Mutex<Machine>>, mut ui: Ui) -> Result<(), minifb::Error> {
     let start = Instant::now();
     let mut made = 0;
     let mut reported = 0;
-    ui.splash();
+    ui.splash(0);
     while window.is_open() {
         {
             let mut machine = machine.lock().expect("the sound thread crashed");
@@ -163,8 +163,11 @@ fn shots(folder: &Path, machine: &mut Machine, ui: &mut Ui) -> std::io::Result<(
         }
         std::fs::write(folder.join(format!("{name}.ppm")), file)
     };
-    ui.splash();
+    ui.splash(0);
     save(ui, machine, "splash")?;
+    ui.loading("Evening set");
+    save(ui, machine, "splash-loading")?;
+    ui.loaded();
     let mut now = 10_000;
     ui.frame(now);
     for (button, name) in [

@@ -7,7 +7,7 @@ use shokado_proto::beeps::{self, Beeps, OUTPUTS};
 use shokado_proto::controls::{Controls, PowerButton, WayOut};
 use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
-use shokado_proto::ui::Request;
+use shokado_proto::ui::{draw_splash, Request};
 use shokado_proto::Command;
 use shokado_proto::{crc32, put_target};
 
@@ -15,6 +15,7 @@ use crate::charger::{self, Battery};
 use crate::clock::Millis;
 use crate::controls::{self, Link};
 use crate::crash;
+use crate::display::Display;
 use crate::fast_stack;
 use crate::files::CardDisk;
 use crate::mmio::*;
@@ -81,6 +82,8 @@ pub struct App {
     /// or it already did.
     autostart: Option<u32>,
     loop_began: Option<u32>,
+    /// Since when the splash is on the screen, until the groovebox opens.
+    splash_since: Option<u32>,
     /// The groovebox is to open, with these buttons down.
     open: Option<u16>,
     /// Card gaps we last told of, and when.
@@ -153,6 +156,7 @@ impl App {
             groove: None,
             autostart: None,
             loop_began: None,
+            splash_since: None,
             open: None,
             told_gaps: (0, 0),
             battery: None,
@@ -188,13 +192,17 @@ impl App {
         if crate::sdram::start(time).is_ok() {
             if woken {
                 status::show_charging(self.battery);
+            } else if self.autostart.is_some() {
+                // The groovebox needs it anyway, and drawing is slow without.
+                crate::instruction_cache_on();
+                Display::new().still(|canvas| draw_splash(canvas, ""));
+                self.splash_since = Some(time.now());
             } else {
-                let hint = self.autostart.is_none();
-                status::show(self.battery, self.last_restart, hint);
+                status::show(self.battery, self.last_restart);
             }
             if screen::start(time).is_ok() {
                 screen::set_light(50);
-                self.showing_status = !woken;
+                self.showing_status = !woken && self.autostart.is_none();
             }
         }
         if woken {
@@ -223,8 +231,9 @@ impl App {
     /// The ready screen, which says how to go on.
     fn show_ready(&mut self) {
         if screen::started() {
-            status::show(self.battery, self.last_restart, true);
+            status::show(self.battery, self.last_restart);
             self.showing_status = true;
+            self.splash_since = None;
         }
     }
 
@@ -258,7 +267,12 @@ impl App {
         self.showing_status = false;
         self.start_groove(beeps::DEFAULT_LOUDNESS, time, output, now);
         match &mut self.groove {
-            Some(groove) => groove.already_down(down),
+            Some(groove) => {
+                groove.already_down(down);
+                if let Some(since) = self.splash_since.take() {
+                    groove.splash(since);
+                }
+            }
             None => self.show_ready(),
         }
     }

@@ -38,14 +38,12 @@ impl<const ROOM: usize> Write for Line<ROOM> {
     }
 }
 
-/// The whole screen, dark, then the box. With `hint` it says how to go on, for when the
-/// groovebox doesn't start by itself.
-pub fn show(battery: Option<Battery>, last_restart: Option<Why>, hint: bool) {
+/// The whole screen, dark, then the box, and how to go on: the groovebox doesn't start by
+/// itself.
+pub fn show(battery: Option<Battery>, last_restart: Option<Why>) {
     screen::rect(0, 0, screen::WIDTH, screen::HEIGHT, 0); // like the boxes
     update(battery, last_restart);
-    if hint {
-        show_hint();
-    }
+    show_hint();
 }
 
 /// Under the box: how to go on from here.

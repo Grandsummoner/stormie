@@ -269,7 +269,9 @@ impl Session {
         }
         // Safe: only this uses that memory, and the caller drops the old session first.
         let screens = Ui::new_in(unsafe { &mut *(UI as *mut MaybeUninit<Ui>) });
-        screens.splash();
+        let now = time.now();
+        screens.frame(now);
+        screens.splash(now);
         cache::data_on();
         // Without the screen or its touch, the pads and knobs still play.
         let touch = screen::started().then(|| Touch::start(time).ok()).flatten();
@@ -298,6 +300,11 @@ impl Session {
     /// These buttons were pressed for something else than the groovebox.
     pub fn already_down(&mut self, buttons: u16) {
         self.state.hands.already_down(buttons);
+    }
+
+    /// The splash is on the screen since then already.
+    pub fn splash(&mut self, since: u32) {
+        self.screens.splash(since);
     }
 
     /// What the charger said last.

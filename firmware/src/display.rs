@@ -50,6 +50,16 @@ impl Display {
         self.shown = [[0; STRIPS]; 2];
     }
 
+    /// Draw the picture that is on the screen, before the groovebox runs.
+    pub fn still(&mut self, draw: impl Fn(&mut Canvas)) {
+        for strip in 0..STRIPS {
+            let top = strip * ROWS;
+            draw(&mut Canvas::strip(self.pixels, WIDTH, top));
+            self.copy(screen::front(), top);
+            watchdog::feed();
+        }
+    }
+
     /// Draw the whole screen, and show it.
     pub fn whole(&mut self, ui: &mut Ui, studio: &Studio) {
         self.forget();

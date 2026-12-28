@@ -1487,3 +1487,36 @@ fn a_wavetable_has_its_knobs_and_buttons() {
     setup.tap(Tap::Switch(crate::instrument::WAY as u8));
     assert_eq!(setup.project.tracks[0].own[crate::instrument::WAY], 1);
 }
+
+#[test]
+fn the_splash_stays_while_the_first_project_loads() {
+    let mut setup = Setup::new();
+    setup.draw();
+    let page = setup.picture.clone();
+    // It was on the screen for a second before the groovebox opened.
+    setup.with(|ui, _| {
+        ui.frame(5_000);
+        ui.splash(4_000);
+    });
+    setup.draw();
+    let splash = setup.picture.clone();
+    assert!(splash != page);
+    setup.with(|ui, _| ui.loading("Project 4"));
+    setup.draw();
+    let named = setup.picture.clone();
+    assert!(named != splash && named != page);
+    setup.with(|ui, _| ui.frame(20_000));
+    setup.draw();
+    assert!(setup.picture == named, "it went away while loading");
+    setup.with(|ui, _| ui.loaded());
+    setup.draw();
+    assert!(setup.picture == page);
+    // Without anything to load it goes by itself.
+    setup.with(|ui, _| ui.splash(20_000));
+    setup.with(|ui, _| ui.frame(21_999));
+    setup.draw();
+    assert!(setup.picture == splash);
+    setup.with(|ui, _| ui.frame(22_000));
+    setup.draw();
+    assert!(setup.picture == page);
+}

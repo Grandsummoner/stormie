@@ -1371,20 +1371,26 @@ def test_crash_record():
 
 def test_autostart():
     """The groovebox opens at power on, but not with a button held, for a PC that wants something
-    else, after a crash or in the dev mode. Then Play opens it, and doesn't start the sequencer."""
+    else, after a crash or in the dev mode. Then Play opens it, and doesn't start the sequencer.
+    The splash is the first picture if it is going to open."""
+
+    def splash(b):
+        """Is the bar of the first track's colour at the top?"""
+        return render(b)[10][80] == 0xFAEB
 
     def run(usb_power=False, held=(), command=None, crashed=False, dev=False, starts=True):
         def session(b):
             b.sound = True
             b.second_chip.set(buttons=held)
             began = None
+            while b.setup < 1:
+                yield
+            assert splash(b) == (not crashed and not dev), "the wrong first picture"
             if command:
                 yield from greet(b)
                 yield from send(b, command + b"\n")
                 yield from wait_seconds(b, 4)
             else:
-                while b.setup < 1:
-                    yield
                 began = b.seconds
                 while starts and not b.audio_chip.messages:
                     assert b.seconds < began + 5, "it doesn't start"
@@ -1393,6 +1399,7 @@ def test_autostart():
                 yield from wait_seconds(b, 4)
             assert bool(b.audio_chip.messages) == starts, (usb_power, held, command, crashed, dev)
             if not starts:
+                assert not splash(b), "the ready screen isn't there"
                 b.second_chip.set()
                 yield from wait_seconds(b, 0.5)
                 b.second_chip.set(buttons=[15])

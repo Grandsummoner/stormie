@@ -49,8 +49,8 @@ impl Ui {
     pub fn draw(&mut self, canvas: &mut Canvas, studio: &Studio) {
         self.area_count = 0;
         canvas.fill(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), BACKGROUND);
-        if self.now < self.splash_until {
-            draw_splash(canvas);
+        if self.loading.is_some() || self.now < self.splash_until {
+            draw_splash(canvas, self.loading.as_ref().map_or("", Text::as_str));
             return;
         }
         match self.page {
@@ -344,8 +344,9 @@ pub(super) fn draw_badge(canvas: &mut Canvas, x: i32, y: i32, word: &str) {
     canvas.text(rect, word, Face::B14, INK, Align::Center);
 }
 
-/// The name and the version, under a bar in each track's colour.
-fn draw_splash(canvas: &mut Canvas) {
+/// The name and the version, under a bar in each track's colour, and what is going on.
+pub fn draw_splash(canvas: &mut Canvas, doing: &str) {
+    canvas.fill(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), BACKGROUND);
     for (n, color) in TRACK_COLORS.into_iter().enumerate() {
         let bar = Rect::new(n as i32 * COLUMN + 4, 4, 152, 12);
         canvas.round(bar, 6, color);
@@ -355,6 +356,8 @@ fn draw_splash(canvas: &mut Canvas) {
     let version = text(format_args!("Version {}", env!("CARGO_PKG_VERSION")));
     let at = Rect::new(0, 300, WIDTH as i32, 34);
     canvas.text(at, version.as_str(), Face::B26, DIM, Align::Center);
+    let at = Rect::new(0, 400, WIDTH as i32, 34);
+    canvas.text(at, doing, Face::B26, TEXT, Align::Center);
 }
 
 /// What a tile shows: a setting's name, its value, what it is in, and how far up it is.

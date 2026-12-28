@@ -87,7 +87,10 @@ On Seq, knobs 5 to 7 change the selected note (below).
 
 ## Start
 
-A splash screen: the name, the version and eight small bars in the track colours.
+A splash screen: the name, the version and eight small bars in the track colours. It is the first
+thing the bento shows at power on. While the last project or the template loads it stays, and says
+what it is loading. Without anything to load it goes after 2 s, or when anything is pressed. If
+the ready screen is what it starts with, there is no splash.
 
 Decided on 2026-12-28 (#56): the bento opens the groovebox at power on. It shows the ready screen
 instead (`Ready` in the canvas) when any button but Stop and Play is held while it turns on, after

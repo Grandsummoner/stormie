@@ -34,7 +34,8 @@ impl Session {
             Err("the bento restarted while opening it")
         } else {
             crash::opening(mark);
-            self.screens.say("Loading...");
+            self.screens
+                .loading(if template { "the template" } else { what });
             self.draw_all();
             if template {
                 self.open_template(time, say)
@@ -44,6 +45,7 @@ impl Session {
         };
         // Whatever came of it, the next start may try again.
         crash::opened();
+        self.screens.loaded();
         match result {
             Ok(()) => self.screens.say("Loaded"),
             Err(why) => {
