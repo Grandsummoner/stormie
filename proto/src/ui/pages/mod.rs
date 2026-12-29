@@ -3,7 +3,7 @@
 
 pub(super) mod arrange;
 mod engines;
-mod inst;
+pub(super) mod inst;
 mod mix;
 mod play;
 mod project;

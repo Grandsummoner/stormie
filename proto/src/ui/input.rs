@@ -353,7 +353,7 @@ impl Ui {
                     track.slots[chosen].mode = mode;
                 }
             }
-            Tap::LoadSample => self.say("Choosing a sample isn't designed yet"),
+            Tap::LoadSample => self.pick_sample(),
             Tap::Preset(track) => {
                 self.choose_track(usize::from(track));
                 (self.page, self.tabs[Page::Inst as usize]) = (Page::Inst, PRESETS_TAB as u8);

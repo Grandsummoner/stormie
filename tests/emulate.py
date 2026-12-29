@@ -8,6 +8,7 @@ code makes the jump into our slot. A simulated PC then talks to Shokado over a
 simulated USB core. The register behaviour is our reading of ST's manual: passing
 here does NOT prove it works on the device. It does prove what our code writes.
 """
+
 import concurrent.futures
 import contextlib
 import functools
@@ -25,8 +26,20 @@ import zlib
 from pathlib import Path
 
 from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
-from unicorn import UC_HOOK_MEM_INVALID, UC_MEM_READ, UC_MODE_MCLASS, UC_MODE_THUMB, Uc, UcError
-from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_SP, UC_ARM_REG_XPSR, UC_CPU_ARM_CORTEX_M7
+from unicorn import (
+    UC_HOOK_MEM_INVALID,
+    UC_MEM_READ,
+    UC_MODE_MCLASS,
+    UC_MODE_THUMB,
+    Uc,
+    UcError,
+)
+from unicorn.arm_const import (
+    UC_ARM_REG_PC,
+    UC_ARM_REG_SP,
+    UC_ARM_REG_XPSR,
+    UC_CPU_ARM_CORTEX_M7,
+)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import exfat_image
@@ -35,11 +48,17 @@ import shokado
 import stock_screen
 from second_core import SHARED, SHARED_LEN, SecondCore
 
-FLASH, APP, APP_LEN = 0x08000000, image.FLASH_BASE, image.APP_LEN  # we are stock's main app now
+FLASH, APP, APP_LEN = (
+    0x08000000,
+    image.FLASH_BASE,
+    image.APP_LEN,
+)  # we are stock's main app now
 # What the battery charger may be sent, register and bytes. Written out here again, so a
 # change in the firmware fails until someone changes this too.
 CHARGER_SET_UP = [bytes.fromhex(m) for m in "19c1 1680 151c 1407 174f 1abd".split()]
-CHARGER_SET_UP += [bytes.fromhex(m) for m in "02c000 04d00c 06b004 08e00b 0e000b 268000".split()]
+CHARGER_SET_UP += [
+    bytes.fromhex(m) for m in "02c000 04d00c 06b004 08e00b 0e000b 268000".split()
+]
 USB_LIMIT = bytes.fromhex("b004")  # 1.5 A
 CHARGER_ONCE_BATTERY = [bytes.fromhex("08200d"), bytes.fromhex("16a0")]
 RCC, USB, FLASH_REGS = 0x58024400, 0x40040000, 0x52002000
@@ -58,7 +77,14 @@ CR3_COLD, CR3_SET_UP = 0x00000046, 0x00000042
 POWER_PINS = [(GPIOJ, 4), (GPIOG, 3), (GPIOJ, 8)]
 LINK_PINS = [(GPIOG, 9), (GPIOG, 11), (GPIOD, 7), (0x58020000, 4)]
 # What stock's disk mode writes: divide by, multiply, bus dividers.
-STOCK_CLOCK = {0x28: 0x32, 0x2C: 0x70004, 0x30: 0x010403D3 | 0x200, 0x18: 0x48, 0x1C: 0x440, 0x20: 0x40}
+STOCK_CLOCK = {
+    0x28: 0x32,
+    0x2C: 0x70004,
+    0x30: 0x010403D3 | 0x200,
+    0x18: 0x48,
+    0x1C: 0x440,
+    0x20: 0x40,
+}
 MPU_RNR, MPU_RASR = 0xE000ED98, 0xE000EDA0
 MPU_CTRL = 0xE000ED94
 DSI, LTDC, TIM8 = 0x50000000, 0x50001000, 0x40010400
@@ -67,18 +93,30 @@ ADC3, SYSTEM_MEMORY = 0x58026000, 0x1FF00000
 IMAGE_START = 0x24010000  # where a loaded build runs
 FAST_NOTE = 0x2400FFF0  # says that its code for the fast memory is there
 # Flags, control, sampling time, inputs, what to read next, clock and sensor.
-TEMPERATURE = [ADC3 + register for register in (0x000, 0x008, 0x018, 0x01C, 0x030, 0x308)]
+TEMPERATURE = [
+    ADC3 + register for register in (0x000, 0x008, 0x018, 0x01C, 0x030, 0x308)
+]
 SECOND_PICTURE, PICTURE_BYTES = 0xC4800000, 1280 * 480 * 2
 I2C1, I2C4 = 0x40005400, 0x58001C00
 SPI1 = 0x40013000
 SDMMC1, GPIOC = 0x52007000, 0x58020800
 GPIOB, GPIOI = 0x58020400, 0x58022000
 SAI1, DMA2, DMAMUX = 0x40015800, 0x40020400, 0x40020800
-MEMORY_PINS = {"D": 0xC703, "E": 0xFF83, "F": 0xF83F, "G": 0x8137, "H": 0xFFEC, "I": 0x06FF}
+MEMORY_PINS = {
+    "D": 0xC703,
+    "E": 0xFF83,
+    "F": 0xF83F,
+    "G": 0x8137,
+    "H": 0xFFEC,
+    "I": 0x06FF,
+}
 MEMORY = image.MEMORY  # where a build loaded over USB runs
 CHIP_ID = bytes([0x24, 0x04, 0x07, 0x00])
 
-EXTI_C2EMR3, MAILBOX = 0x580000E4, 0x3003FF00  # events for the M4, and what the cores share
+EXTI_C2EMR3, MAILBOX = (
+    0x580000E4,
+    0x3003FF00,
+)  # events for the M4, and what the cores share
 M7_EVENT = 1 << 16
 
 GPIO_BASE = 0x58020000
@@ -108,7 +146,9 @@ def conditional_ends(code, base):
             if rest:
                 rest.append(base + at * 2)
             if op >> 11 >= 0x1D:
-                access = op >> 9 in (0x74, 0x76, 0x7C) and op & 15 != 13  # 13: the stack
+                access = (
+                    op >> 9 in (0x74, 0x76, 0x7C) and op & 15 != 13
+                )  # 13: the stack
                 leaves = op >> 11 == 0x1E and halves[at + 1] >> 15 or op == 0xE8BD
                 at += 2
             else:
@@ -119,7 +159,11 @@ def conditional_ends(code, base):
                 rest = [base + at * 2]
         if rest:
             after = halves[at : at + 2]
-            jump = len(after) == 2 and (after[0] >> 12 == 13 or after[0] >> 11 == 30 and after[1] & 0xD000 == 0x8000)
+            jump = len(after) == 2 and (
+                after[0] >> 12 == 13
+                or after[0] >> 11 == 30
+                and after[1] & 0xD000 == 0x8000
+            )
             ends |= set(rest if leaves or jump else [])
             ends.add(base + at * 2)
     return sorted(ends)
@@ -129,14 +173,22 @@ class TouchChip:
     """The I2C4 port with a GT911 on it. Complains about everything stock doesn't do."""
 
     def __init__(self, fail):
-        self.fail, self.flags, self.left, self.reading, self.refuses = fail, 0, 0, False, False
+        self.fail, self.flags, self.left, self.reading, self.refuses = (
+            fail,
+            0,
+            0,
+            False,
+            False,
+        )
         self.sent, self.pointer, self.stop, self.acks = b"", 0, False, 0
         self.memory = bytearray(0x10000)
         self.memory[0x8140:0x814A] = b"911\0" + struct.pack("<HHH", 0x1060, 480, 1280)
 
     def touch(self, *points):
         for n, (finger, x, y) in enumerate(points):
-            self.memory[0x814F + n * 8 : 0x8156 + n * 8] = struct.pack("<BHHH", finger, x, y, 20)
+            self.memory[0x814F + n * 8 : 0x8156 + n * 8] = struct.pack(
+                "<BHHH", finger, x, y, 20
+            )
         self.memory[0x814E] = 0x80 | len(points)
 
     def read(self, reg):
@@ -196,8 +248,16 @@ def link_speed(regs):
     """Bits per second on SPI1, from the crystal through PLL1's Q or PLL2's P output."""
     source = regs.get(RCC + 0x50, 0) >> 12 & 7
     before, dividers, at = {0: (4, 0x30, 16), 1: (12, 0x38, 9)}[source]
-    vco = 6.144e6 / (regs[RCC + 0x28] >> before & 0x3F) * ((regs[RCC + dividers] & 0x1FF) + 1)
-    return vco / ((regs[RCC + dividers] >> at & 0x7F) + 1) / (2 << (regs[SPI1 + 8] >> 28 & 7))
+    vco = (
+        6.144e6
+        / (regs[RCC + 0x28] >> before & 0x3F)
+        * ((regs[RCC + dividers] & 0x1FF) + 1)
+    )
+    return (
+        vco
+        / ((regs[RCC + dividers] >> at & 0x7F) + 1)
+        / (2 << (regs[SPI1 + 8] >> 28 & 7))
+    )
 
 
 @functools.cache
@@ -228,7 +288,9 @@ class SecondChip:
         if self.held and not high:
             self.started = self.bento.seconds
             for port, pin in LINK_PINS:
-                if self.bento.regs[port] >> pin * 2 & 3 != 1 or self.bento.level(port, pin):
+                if self.bento.regs[port] >> pin * 2 & 3 != 1 or self.bento.level(
+                    port, pin
+                ):
                     self.bento.fail("a link pin isn't low when the second chip starts")
         self.held = high
 
@@ -282,7 +344,11 @@ class SecondChip:
                 elif self.fresh:
                     # It started over: first it only listens, then it has nothing to say.
                     data = bytes(68) + struct.pack("<I", link_checksum(bytes(68)))
-                    data = data if self.fresh < 4 else bytes(68) + bytes.fromhex("491e4001")
+                    data = (
+                        data
+                        if self.fresh < 4
+                        else bytes(68) + bytes.fromhex("491e4001")
+                    )
                     self.fresh -= 1
                 self.sent, self.answer, self.active = b"", data, True
             elif not value & 1 and self.active:
@@ -295,24 +361,35 @@ class SecondChip:
         if len(m) == 72 and m[:4] == b"\x01\x5a\x04\0":
             return self.question(m)
         kind, length, _, _, brightness, on = struct.unpack_from("<HHHHII", m)
-        if len(m) != 72 or (kind, length) != (2, 66) or brightness > 1000 or any(m[64:68]):
+        if (
+            len(m) != 72
+            or (kind, length) != (2, 66)
+            or brightness > 1000
+            or any(m[64:68])
+        ):
             self.bento.fail(f"not a message for the lights: {m.hex()}")
         if link_checksum(m[:68]) != struct.unpack_from("<I", m, 68)[0]:
             self.bento.fail("wrong checksum to the second chip")
         colors = [m[16 + n] << 16 | m[32 + n] << 8 | m[48 + n] for n in range(16)]
         on = [n for n in range(32) if on << n & 0x80000000]
-        self.lights = sorted(self.button_lights.index(n) for n in on if n < 16), {n - 16: colors[n - 16] for n in on if n > 15}
+        self.lights = (
+            sorted(self.button_lights.index(n) for n in on if n < 16),
+            {n - 16: colors[n - 16] for n in on if n > 15},
+        )
         self.count += 1
-
 
     def question(self, m):
         if link_checksum(m[:68]) != struct.unpack_from("<I", m, 68)[0]:
             self.bento.fail("wrong checksum to the second chip")
         address = struct.unpack_from("<I", m, 8)[0]
-        if address in self.memory:  # stock's bento2.bin, or a bad address: a normal reply
+        if (
+            address in self.memory
+        ):  # stock's bento2.bin, or a bad address: a normal reply
             data = self.memory[address]
             status = 0x52440002 if data is None else 0x52440001
-            self.peeked = self.controls[:26] + (data or bytes(32)) + self.controls[58:60]
+            self.peeked = (
+                self.controls[:26] + (data or bytes(32)) + self.controls[58:60]
+            )
             self.peeked += struct.pack("<II", address, status)
 
 
@@ -336,9 +413,12 @@ class SdCard:
         self.blocks = {0: bytes(table), 2048: bytes(boot)}
 
     def content(self, block, count):
-        return bytearray(b"".join(
-            self.blocks.get(n) or struct.pack("<I", n) * 128 for n in range(block, block + count)
-        ))
+        return bytearray(
+            b"".join(
+                self.blocks.get(n) or struct.pack("<I", n) * 128
+                for n in range(block, block + count)
+            )
+        )
 
     def read(self, reg):
         if reg == 0x34:
@@ -376,7 +456,9 @@ class SdCard:
             b.fail(f"sends command {name} to the card")
         if self.ends and name != "12":
             b.fail(f"sends command {name} while data is on its way")
-        if b.regs.get(SDMMC1) != 3 or self.speed() > (400e3 if self.state != "ready" else 25e6):
+        if b.regs.get(SDMMC1) != 3 or self.speed() > (
+            400e3 if self.state != "ready" else 25e6
+        ):
             b.fail(f"command {name} at {self.speed():.0f} Hz")
         if not self.inserted:
             self.status |= 1 << 2
@@ -427,7 +509,12 @@ class SdCard:
         r, uc = self.b.regs, self.b.uc
         length, source = r[SDMMC1 + 0x28], r[SDMMC1 + 0x58]
         wires = 4 if r[SDMMC1 + 4] >> 14 & 3 == 1 else 1
-        if wires != self.wires or r[SDMMC1 + 0x2C] != 0x90 or r[SDMMC1 + 0x50] != 1 or not value >> 6 & 1:
+        if (
+            wires != self.wires
+            or r[SDMMC1 + 0x2C] != 0x90
+            or r[SDMMC1 + 0x50] != 1
+            or not value >> 6 & 1
+        ):
             self.b.fail("write set up wrong")
         if length != 512 or source % 4 or not 0x24000000 <= source <= 0x2400F000 - 512:
             self.b.fail(f"writes {length} bytes from {source:08x}")
@@ -442,9 +529,25 @@ class SdCard:
         r, uc = self.b.regs, self.b.uc
         length, to = r[SDMMC1 + 0x28], r[SDMMC1 + 0x58]
         wires = 4 if r[SDMMC1 + 4] >> 14 & 3 == 1 else 1
-        if wires != self.wires or r[SDMMC1 + 0x2C] != 0x92 or r[SDMMC1 + 0x50] != 1 or not value >> 6 & 1:
+        if (
+            wires != self.wires
+            or r[SDMMC1 + 0x2C] != 0x92
+            or r[SDMMC1 + 0x50] != 1
+            or not value >> 6 & 1
+        ):
             self.b.fail("read set up wrong")
-        if length % 512 or to % 4 or not (0x24000000 <= to and to + length <= 0x2400F000 or 0xC0200000 <= to and to + length <= 0xC4200000 or 0xC4A00000 <= to and to + length <= 0xC4A10000):
+        if (
+            length % 512
+            or to % 4
+            or not (
+                0x24000000 <= to
+                and to + length <= 0x2400F000
+                or 0xC0200000 <= to
+                and to + length <= 0xC4200000
+                or 0xC4A00000 <= to
+                and to + length <= 0xC4A10000
+            )
+        ):
             self.b.fail(f"{length} bytes to {to:08x}")
         self.reads += 1
         took = length * 8 / wires / self.speed()
@@ -455,7 +558,10 @@ class SdCard:
         if self.differ == self.reads:
             data[-1] ^= 1
         uc.mem_write(to, bytes(data))
-        self.ends = (self.b.seconds + took, 1 << 1 if self.damage == self.reads else 1 << 8)
+        self.ends = (
+            self.b.seconds + took,
+            1 << 1 if self.damage == self.reads else 1 << 8,
+        )
 
 
 class AudioChip:
@@ -488,7 +594,11 @@ class AudioChip:
 
     def charger_message(self, value):
         length, reads, stops = value >> 16 & 0xFF, value >> 10 & 1, value >> 25 & 1
-        registers = {0x18: bytes([self.charger]), 0x1E: bytes([self.status]), 0x30: struct.pack("<H", self.meter)}
+        registers = {
+            0x18: bytes([self.charger]),
+            0x1E: bytes([self.status]),
+            0x30: struct.pack("<H", self.meter),
+        }
         registers[0x2C] = struct.pack("<H", self.usb_meter)
         registers[0x06] = self.usb_limit
         # Everything but 0x20 to 0x22, which reading clears.
@@ -502,7 +612,12 @@ class AudioChip:
             self.to_charger, self.reply, self.flags = "read", reply, 1 << 2
         else:
             # A read starts by sending the register, without a stop.
-            self.to_charger, self.flags, self.sent, self.left = "write" if stops else "ask", 1 << 1, b"", length
+            self.to_charger, self.flags, self.sent, self.left = (
+                "write" if stops else "ask",
+                1 << 1,
+                b"",
+                length,
+            )
 
     def charger_byte(self, value):
         self.sent, self.left = self.sent + bytes([value]), self.left - 1
@@ -535,7 +650,9 @@ class AudioChip:
             self.to_charger = None
             self.messages += 1
             if value & 0x7FF != 0x44 << 1:
-                b.fail(f"talks to I2C address {value >> 1 & 0x7F:02x} on the charger's bus")
+                b.fail(
+                    f"talks to I2C address {value >> 1 & 0x7F:02x} on the charger's bus"
+                )
             if value >> 16 & 0xFF != 2 or not value >> 25 & 1:
                 b.fail("not a message with one setting")
             if self.stuck:
@@ -567,7 +684,11 @@ class AudioChip:
     def update(self):
         """Called often: the time goes on, so pieces of the buffer get played."""
         if not self.running():
-            if self.started is not None and self.asleep is not None and self.b.seconds - self.asleep < 2048 / 48000:
+            if (
+                self.started is not None
+                and self.asleep is not None
+                and self.b.seconds - self.asleep < 2048 / 48000
+            ):
                 self.b.fail("stops the audio chip's clocks while it fades out")
             self.started = None
             return
@@ -594,18 +715,43 @@ class AudioChip:
 
 
 class Bento:
-    def __init__(self, host=None, usb_clock=True, tick=6400, refuse=None, pj4=0, chip_from=1, stuck_bus=False, crystal=True, flash_wait=7, panel_id=b"\x12\x34\x56", cr3=CR3_BEFORE, autostart=False):
+    def __init__(
+        self,
+        host=None,
+        usb_clock=True,
+        tick=6400,
+        refuse=None,
+        pj4=0,
+        chip_from=1,
+        stuck_bus=False,
+        crystal=True,
+        flash_wait=7,
+        panel_id=b"\x12\x34\x56",
+        cr3=CR3_BEFORE,
+        autostart=False,
+    ):
         self.regs = {RCC: 0x25, BKP0: 3, 0x5200201C: 0x1BC6AAF0, 0x5C001000: 0x20036450}
         for port in range(11):
-            self.regs[GPIO_BASE + port * 0x400] = 0xFFFFFFFF  # every pin in its reset state
+            self.regs[GPIO_BASE + port * 0x400] = (
+                0xFFFFFFFF  # every pin in its reset state
+            )
         self.regs[FLASH_REGS] = 0x30 | flash_wait
         self.regs[PWR_CR3] = cr3
         self.regs[FMC] = 0x30DB
         self.crystal, self.went_high, self.fast, self.seconds = crystal, [], False, 0
         self.stuck_bus, self.noise = stuck_bus, 1
         self.pj4, self.chip_from, self.setup, self.ulpi = pj4, chip_from, 0, {}
-        self.panel_id, self.no_dsi, self.screen, self.command_times = panel_id, False, True, []
-        self.memory_on, self.bad_bit, self.touch_chip = False, None, TouchChip(self.fail)
+        self.panel_id, self.no_dsi, self.screen, self.command_times = (
+            panel_id,
+            False,
+            True,
+            [],
+        )
+        self.memory_on, self.bad_bit, self.touch_chip = (
+            False,
+            None,
+            TouchChip(self.fail),
+        )
         self.picture_guard = False
         self.second_core, self.shared_writes = None, set()
         self.second_chip = SecondChip(self)
@@ -628,7 +774,7 @@ class Bento:
         self.flash = bytearray(rng.randbytes(0x40000) + b"\xff" * 0x1C0000)
         app = (image.out_dir() / "bento1.bin").read_bytes()
         self.flash[0x40000 : 0x40000 + len(app)] = app
-        self.flash[0x1E0000 : 0x1E00E0] = rng.randbytes(224)
+        self.flash[0x1E0000:0x1E00E0] = rng.randbytes(224)
 
         uc = self.uc = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         uc.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M7)
@@ -636,9 +782,18 @@ class Bento:
         uc.mem_write(FLASH, bytes(self.flash))
         # The factory's readings of the temperature sensor and of the fixed voltage.
         uc.mem_map(SYSTEM_MEMORY, 0x20000)
-        for address, reading in [(0x1FF1E820, 12000), (0x1FF1E840, 16000), (0x1FF1E860, 24000)]:
+        for address, reading in [
+            (0x1FF1E820, 12000),
+            (0x1FF1E840, 16000),
+            (0x1FF1E860, 24000),
+        ]:
             uc.mem_write(address, struct.pack("<H", reading))
-        for base, size in [(0x20000000, 0x20000), (0x24000000, 0x80000), (0x30000000, 0x48000), (CRASH_RECORD, 0x10000)]:
+        for base, size in [
+            (0x20000000, 0x20000),
+            (0x24000000, 0x80000),
+            (0x30000000, 0x48000),
+            (CRASH_RECORD, 0x10000),
+        ]:
             uc.mem_map(base, size)
         for base, size in [
             (0x40000000, 0x100000),
@@ -657,9 +812,23 @@ class Bento:
         uc.mem_map(0, image.FAST_LEN)  # the fast memory for code, ITCM
         uc.hook_add(UC_HOOK_MEM_WRITE, self.on_fast_write, None, 0, image.FAST_LEN - 1)
         uc.mem_map(SDRAM, 0x8000000)
-        uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, self.on_sdram, None, SDRAM, SDRAM + 0x7FFFFFF)
-        uc.hook_add(UC_HOOK_MEM_WRITE, self.on_flash_write, None, FLASH, FLASH + 0x1FFFFF)
-        uc.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, self.on_shared, None, SHARED, SHARED + SHARED_LEN - 1)
+        uc.hook_add(
+            UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE,
+            self.on_sdram,
+            None,
+            SDRAM,
+            SDRAM + 0x7FFFFFF,
+        )
+        uc.hook_add(
+            UC_HOOK_MEM_WRITE, self.on_flash_write, None, FLASH, FLASH + 0x1FFFFF
+        )
+        uc.hook_add(
+            UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE,
+            self.on_shared,
+            None,
+            SHARED,
+            SHARED + SHARED_LEN - 1,
+        )
         uc.hook_add(UC_HOOK_MEM_INVALID, self.on_invalid)
         entry = struct.unpack_from("<I", self.flash, APP + 4 - FLASH)[0] & ~1
         uc.hook_add(UC_HOOK_CODE, self.on_our_reset, None, entry, entry)
@@ -669,7 +838,9 @@ class Bento:
         self.watch_conditionals(code + bytes(len(code) % 2), APP)
         self.watching_build = False
         if refuse:
-            uc.hook_add(UC_HOOK_MEM_READ, self.on_refused, None, refuse[0], refuse[1] - 1)
+            uc.hook_add(
+                UC_HOOK_MEM_READ, self.on_refused, None, refuse[0], refuse[1] - 1
+            )
 
     # --- running
 
@@ -751,7 +922,9 @@ class Bento:
             shown = self.regs.get(LTDC + 0x84 + 0x28, 0)
             waiting = self.regs.get(LTDC + 0x24, 0) & 2
             for picture in (SDRAM, SECOND_PICTURE):
-                if picture <= addr < picture + PICTURE_BYTES and (waiting or picture == shown):
+                if picture <= addr < picture + PICTURE_BYTES and (
+                    waiting or picture == shown
+                ):
                     self.fail(f"drawn into the picture on the screen, at {addr:08x}")
         if self.bad_bit and addr == self.bad_bit[0] and access == UC_MEM_READ:
             word = struct.unpack("<I", uc.mem_read(addr, 4))[0]
@@ -762,7 +935,9 @@ class Bento:
         start. With `stock` that is 1010music's, as under a base from before we had our own."""
         if stock:
             theirs = image.stock("bento1.bin")[image.SLEEPER - image.FLASH_BASE :]
-            self.flash[image.SLEEPER - FLASH : image.SLEEPER - FLASH + len(theirs)] = theirs
+            self.flash[image.SLEEPER - FLASH : image.SLEEPER - FLASH + len(theirs)] = (
+                theirs
+            )
             self.uc.mem_write(FLASH, bytes(self.flash))
         self.second_core = SecondCore(self.flash)
         self.uc.mem_write(
@@ -771,8 +946,13 @@ class Bento:
 
         # Wherever the base or the loaded build sends an event: dsb, then sev.
         send = b"\xbf\xf3\x4f\x8f\x40\xbf"
-        for code, base in [(bytes(self.flash[APP - FLASH :][:APP_LEN]), APP), (self.build, IMAGE_START)]:
-            places = [found.start() + base + 4 for found in re.finditer(re.escape(send), code)]
+        for code, base in [
+            (bytes(self.flash[APP - FLASH :][:APP_LEN]), APP),
+            (self.build, IMAGE_START),
+        ]:
+            places = [
+                found.start() + base + 4 for found in re.finditer(re.escape(send), code)
+            ]
             assert places, f"nothing at {base:08x} sends an event"
             for event in places:
                 self.uc.hook_add(UC_HOOK_CODE, self.on_event, None, event, event)
@@ -798,7 +978,9 @@ class Bento:
             self.shared_writes.add(addr)
         elif addr >= MAILBOX and self.second_core.awake:
             waiting = self.regs.get(LTDC + 0x24, 0) & 2
-            self.second_core.shown = None if waiting else self.regs.get(LTDC + 0x84 + 0x28, 0)
+            self.second_core.shown = (
+                None if waiting else self.regs.get(LTDC + 0x84 + 0x28, 0)
+            )
             self.second_core.run(uc)
 
     def on_invalid(self, uc, access, addr, *_):
@@ -875,7 +1057,9 @@ class Bento:
         elif base == ADC3:
             value = 1 | 1 << 2 | 1 << 12  # ready, done, and its regulator is up
         elif base == ADC3 + 0x08:
-            value = self.regs.get(base, 0) & ~(1 << 31 | 1 << 2)  # calibrated and started at once
+            value = self.regs.get(base, 0) & ~(
+                1 << 31 | 1 << 2
+            )  # calibrated and started at once
         elif base == ADC3 + 0x40:
             # 70 degrees: halfway between the factory's readings.
             value = {18: 14000, 19: 24000}[self.regs[ADC3 + 0x30] >> 6]
@@ -898,7 +1082,9 @@ class Bento:
             value = old & ~mask | value << shift
         # On the real one, found on 2026-12-23: the write never ends and the watchdog fires.
         if LTDC <= base < LTDC + 0x1000 and not self.regs[RCC] & 1 << 28:
-            self.fail(f"write to the display controller at {addr:08x} without a pixel clock")
+            self.fail(
+                f"write to the display controller at {addr:08x} without a pixel clock"
+            )
         if I2C4 <= base < I2C4 + 0x400:
             self.touch_chip.write(base - I2C4, value)
         if SPI1 <= base < SPI1 + 0x400:
@@ -932,7 +1118,9 @@ class Bento:
         elif base == RCC + 0x8C and value & 0b11 << 3:
             # LTDC and DSI forget their settings, as the real ones do.
             self.regs = {
-                a: v for a, v in self.regs.items() if isinstance(a, tuple) or not DSI <= a < LTDC + 0x1000
+                a: v
+                for a, v in self.regs.items()
+                if isinstance(a, tuple) or not DSI <= a < LTDC + 0x1000
             }
             self.regs[base] = value
         elif base == CFSR:
@@ -943,7 +1131,9 @@ class Bento:
             for n in range(9):
                 self.tx[n].clear()
             self.regs = {
-                a: v for a, v in self.regs.items() if isinstance(a, tuple) or not USB <= a < USB + 0x40000
+                a: v
+                for a, v in self.regs.items()
+                if isinstance(a, tuple) or not USB <= a < USB + 0x40000
             }
             self.regs[base] = value
         elif GPIO_BASE <= base < GPIO_BASE + 0x2C00 and base & 0x3FF == 0x18:
@@ -964,7 +1154,9 @@ class Bento:
             if addr == PWR_CR3 and old & 7 == 6 and value == old & ~0x3F | 2:
                 wanted = value  # the supply setup of a cold start
             if value != wanted or self.setup:
-                self.fail(f"wrong power write {addr:08x} = {value:08x} in setup {self.setup}")
+                self.fail(
+                    f"wrong power write {addr:08x} = {value:08x} in setup {self.setup}"
+                )
             if rasr != 1:
                 self.fail("memory protection would block a power write")
             self.voltage_set |= addr == PWR_D3CR
@@ -978,8 +1170,15 @@ class Bento:
                 self.fail(f"unknown clock source {value & 7}")
             if self.fast:
                 pll1 = {0x28: 0x3F3, 0x2C: 0x7000F}  # the rest is for the other PLLs
-                got = {reg: self.regs.get(RCC + reg, 0) & pll1.get(reg, ~0) for reg in STOCK_CLOCK}
-                if got != STOCK_CLOCK or not self.voltage_set or self.regs[RCC] & 0x1010000 != 0x1010000:
+                got = {
+                    reg: self.regs.get(RCC + reg, 0) & pll1.get(reg, ~0)
+                    for reg in STOCK_CLOCK
+                }
+                if (
+                    got != STOCK_CLOCK
+                    or not self.voltage_set
+                    or self.regs[RCC] & 0x1010000 != 0x1010000
+                ):
                     self.fail(f"not ready for full speed: {got}")
                 if self.regs[FLASH_REGS] & 15 < 2:
                     self.fail("flash is too slow for full speed")
@@ -994,7 +1193,9 @@ class Bento:
             if self.sound and port == GPIOI and high == 1 << 14:
                 high = 0  # the audio chip's reset
             if high and (len(pins) != 1 or high != 1 << pins[0][1] or self.setup):
-                self.fail(f"pins {high:04x} of port {port:08x} driven high in setup {self.setup}")
+                self.fail(
+                    f"pins {high:04x} of port {port:08x} driven high in setup {self.setup}"
+                )
             self.went_high += [(self.seconds, *p) for p in pins]
 
     # --- USB core
@@ -1127,7 +1328,9 @@ def connect(b):
     yield
     yield
     dev = yield from control_in(b, 0x80, 6, 0x0100, 0, 64)
-    assert len(dev) == 18 and struct.unpack_from("<HH", dev, 8) == (0x1209, 1), dev.hex()
+    assert len(dev) == 18 and struct.unpack_from("<HH", dev, 8) == (0x1209, 1), (
+        dev.hex()
+    )
     yield from control_out(b, 0, 5, 7, 0)
     yield
     assert b.regs[USB + 0x800] >> 4 & 0x7F == 7, "address not set"
@@ -1139,7 +1342,9 @@ def connect(b):
     # A high speed device may refuse this one. Linux asks for it.
     yield from control_in(b, 0x80, 6, 0x0600, 0, 10)
     cfg = yield from control_in(b, 0x80, 6, 0x0200, 0, 9)
-    cfg = yield from control_in(b, 0x80, 6, 0x0200, 0, struct.unpack_from("<H", cfg, 2)[0])
+    cfg = yield from control_in(
+        b, 0x80, 6, 0x0200, 0, struct.unpack_from("<H", cfg, 2)[0]
+    )
     eps, i = {}, 0
     while i < len(cfg):
         if cfg[i + 1] == 5:
@@ -1233,10 +1438,20 @@ def check_writes(b, off=False):
     assert first == lock, f"locking the flash is not the first thing we do: {first}"
     rest = [w for w in peripherals[6:] if FLASH_REGS <= w[0] < FLASH_REGS + 0x1000]
     assert not rest, "more writes to the flash controller"
-    assert b.uc.mem_read(0x24000000, 4096) == b.stack_bottom, "less than 4 KB of stack to spare"
+    assert b.uc.mem_read(0x24000000, 4096) == b.stack_bottom, (
+        "less than 4 KB of stack to spare"
+    )
 
     rcc = {0x00, 0x10, 0x18, 0x1C, 0x20, 0x28, 0x2C, 0x30, 0x80, 0xD8, 0xE0}
-    rcc |= {0x4C, 0x54, 0x58, 0x7C, 0x8C, 0x90, 0x9C}  # cleaning up after the bootloader
+    rcc |= {
+        0x4C,
+        0x54,
+        0x58,
+        0x7C,
+        0x8C,
+        0x90,
+        0x9C,
+    }  # cleaning up after the bootloader
     if b.second_core or b.sound:  # the groovebox looks for the M4
         rcc |= {0xDC}
     rcc |= {0x50, 0x98, 0xF0}  # the link to the second chip, which is always on
@@ -1246,13 +1461,21 @@ def check_writes(b, off=False):
         pins["J"] += [1, 5, 6]
         pins["B"], pins["D"] = [8], pins["D"] + [13]
         for port, mask in MEMORY_PINS.items():
-            pins[port] = pins.get(port, []) + ULPI.get(port, []) + [p for p in range(16) if mask >> p & 1]
+            pins[port] = (
+                pins.get(port, [])
+                + ULPI.get(port, [])
+                + [p for p in range(16) if mask >> p & 1]
+            )
     if b.sound:
         rcc |= {0x38, 0x54, 0x90, 0xE8}
         for port, more in [("B", [2, 6, 7]), ("E", [2, 4, 5]), ("I", [14])]:
             pins[port] = pins.get(port, []) + more
     if b.card.commands:
-        pins["C"], pins["D"], pins["I"] = [8, 9, 10, 11, 12], pins["D"] + [2], pins["I"] + [12]
+        pins["C"], pins["D"], pins["I"] = (
+            [8, 9, 10, 11, 12],
+            pins["D"] + [2],
+            pins["I"] + [12],
+        )
     pins["I"] = pins.get("I", []) + [8]  # the power button, as an input
     rcc |= {0xE8}  # the charger's wires
     pins["B"] = pins.get("B", []) + [6, 7]
@@ -1260,7 +1483,13 @@ def check_writes(b, off=False):
     for a, v, old in peripherals[6:]:
         if USB <= a < USB + 0x40000 or IWDG <= a <= IWDG + 8 or SPI1 <= a < SPI1 + 0x54:
             continue
-        if b.screen and (DSI <= a < DSI + 0x1000 or LTDC <= a < LTDC + 0x100 or TIM8 <= a < TIM8 + 0x100 or FMC <= a < FMC + 0x160 or I2C4 <= a < I2C4 + 0x30):
+        if b.screen and (
+            DSI <= a < DSI + 0x1000
+            or LTDC <= a < LTDC + 0x100
+            or TIM8 <= a < TIM8 + 0x100
+            or FMC <= a < FMC + 0x160
+            or I2C4 <= a < I2C4 + 0x30
+        ):
             continue
         if b.card.commands and SDMMC1 <= a < SDMMC1 + 0x5C:
             continue
@@ -1270,7 +1499,11 @@ def check_writes(b, off=False):
             continue
         if b.second_core and (a, v) == (EXTI_C2EMR3, M7_EVENT):
             continue
-        if b.sound and (SAI1 + 4 <= a < SAI1 + 0x14 or a in (DMA2 + 8, DMAMUX + 0x24) or DMA2 + 0x28 <= a < DMA2 + 0x40):
+        if b.sound and (
+            SAI1 + 4 <= a < SAI1 + 0x14
+            or a in (DMA2 + 8, DMAMUX + 0x24)
+            or DMA2 + 0x28 <= a < DMA2 + 0x40
+        ):
             continue
         if RCC <= a < RCC + 0x400 and a - RCC in rcc:
             continue
@@ -1281,7 +1514,11 @@ def check_writes(b, off=False):
                 continue  # checked in check_power, except for lows
             if bits:
                 shift = 8 if reg == 0x24 else 0
-                touched = {i + shift for i in range(32 // bits) if (v ^ old) >> i * bits & ((1 << bits) - 1)}
+                touched = {
+                    i + shift
+                    for i in range(32 // bits)
+                    if (v ^ old) >> i * bits & ((1 << bits) - 1)
+                }
                 if touched <= set(ULPI.get(port, []) + pins.get(port, [])):
                     continue
         if a in (PWR, PWR_D3CR, PWR_CR3):
@@ -1289,18 +1526,41 @@ def check_writes(b, off=False):
         if a in TEMPERATURE:
             continue  # the converter that reads the chip's temperature, allowed on 2026-12-27
         unexpected.add(f"{a:08x}")
-    assert not unexpected, f"writes outside USB, clock and watchdog: {sorted(unexpected)}"
+    assert not unexpected, (
+        f"writes outside USB, clock and watchdog: {sorted(unexpected)}"
+    )
     assert [p[1:] for p in b.went_high] == POWER_PINS, f"power pins: {b.went_high}"
     times = [p[0] for p in b.went_high]
     late = 0.005 + 2 * b.tick / 64e6
-    assert all(0.0199 < y - x < 0.02 + late for x, y in zip(times, times[1:])), f"not 20 ms apart: {times}"
+    assert all(0.0199 < y - x < 0.02 + late for x, y in zip(times, times[1:])), (
+        f"not 20 ms apart: {times}"
+    )
     assert all(b.level(*p) for p in POWER_PINS), "a power pin is not on"
     assert b.regs[GPIOD] >> 8 & 3 == 1 and b.level(GPIOD, 4) == off, "PD4 is wrong"
     assert b.regs[PWR_CR3] == CR3_BEFORE | 1 << 24 and b.voltage_set
     assert b.regs[BKP0] == 1, "not marked as running, so a hang would not come back"
     core = {a for a, _, _ in b.writes if a >= 0xE0000000}
-    allowed = {0xE000E010, 0xE000E014, 0xE000E018, 0xE000ED08, 0xE000ED0C, 0xE000ED10, 0xE000ED14}
-    allowed |= {0xE000ED24, 0xE000ED28, 0xE000ED88, 0xE000ED94, 0xE000ED98, 0xE000ED9C, 0xE000EDA0, 0xE000EF50, 0xE000ED84, 0xE000EF60}
+    allowed = {
+        0xE000E010,
+        0xE000E014,
+        0xE000E018,
+        0xE000ED08,
+        0xE000ED0C,
+        0xE000ED10,
+        0xE000ED14,
+    }
+    allowed |= {
+        0xE000ED24,
+        0xE000ED28,
+        0xE000ED88,
+        0xE000ED94,
+        0xE000ED98,
+        0xE000ED9C,
+        0xE000EDA0,
+        0xE000EF50,
+        0xE000ED84,
+        0xE000EF60,
+    }
     assert core <= allowed, [hex(a) for a in core - allowed]
 
 
@@ -1309,7 +1569,9 @@ def test_cold_start():
     b = Bento(full_session, cr3=CR3_COLD).run()
     assert b.regs[PWR_CR3] == CR3_SET_UP | 1 << 24 and b.voltage_set and b.fast
     supply = [value for addr, value, _ in b.writes if addr == PWR_CR3]
-    assert supply == [CR3_SET_UP, CR3_SET_UP | 1 << 24], [hex(value) for value in supply]
+    assert supply == [CR3_SET_UP, CR3_SET_UP | 1 << 24], [
+        hex(value) for value in supply
+    ]
 
 
 def test_session():
@@ -1360,7 +1622,9 @@ def test_crash_record():
         b.uc.mem_write(CRASH_RECORD, struct.pack(f"<{len(words)}I", *words))
         b.run()
         check_writes(b)
-        assert bytes(b.uc.mem_read(CRASH_RECORD, 4)) == bytes(4), "a restart that was asked for"
+        assert bytes(b.uc.mem_read(CRASH_RECORD, 4)) == bytes(4), (
+            "a restart that was asked for"
+        )
         return b.info
 
     assert "last restart" not in after([])
@@ -1378,7 +1642,9 @@ def test_autostart():
         """Is the bar of the first track's colour at the top?"""
         return render(b)[10][80] == 0xFAEB
 
-    def run(usb_power=False, held=(), command=None, crashed=False, dev=False, starts=True):
+    def run(
+        usb_power=False, held=(), command=None, crashed=False, dev=False, starts=True
+    ):
         def session(b):
             b.sound = True
             b.second_chip.set(buttons=held)
@@ -1397,7 +1663,13 @@ def test_autostart():
                     yield
                 b.waited = b.seconds - began
                 yield from wait_seconds(b, 4)
-            assert bool(b.audio_chip.messages) == starts, (usb_power, held, command, crashed, dev)
+            assert bool(b.audio_chip.messages) == starts, (
+                usb_power,
+                held,
+                command,
+                crashed,
+                dev,
+            )
             if not starts:
                 assert not splash(b), "the ready screen isn't there"
                 b.second_chip.set()
@@ -1405,10 +1677,14 @@ def test_autostart():
                 b.second_chip.set(buttons=[15])
                 yield from wait_seconds(b, 3)
                 assert b.audio_chip.messages, "Play doesn't open it"
-                assert 15 not in b.second_chip.lights[0], "that press started the sequencer too"
+                assert 15 not in b.second_chip.lights[0], (
+                    "that press started the sequencer too"
+                )
                 b.second_chip.set()
                 yield from wait_seconds(b, 0.3)
-                assert bytes(b.uc.mem_read(DEV_MODE, 8)) == bytes(8), "still in the dev mode"
+                assert bytes(b.uc.mem_read(DEV_MODE, 8)) == bytes(8), (
+                    "still in the dev mode"
+                )
             b.second_chip.set(buttons=[14, 15])
             yield from wait_seconds(b, 5)
 
@@ -1466,7 +1742,10 @@ def test_dev_mode():
 
     b = Bento(session, tick=64_000, autostart=True).run()
     check_writes(b)
-    assert struct.unpack("<II", b.uc.mem_read(DEV_MODE, 8)) == (DEV_MARK, DEV_MARK ^ 0xFFFFFFFF)
+    assert struct.unpack("<II", b.uc.mem_read(DEV_MODE, 8)) == (
+        DEV_MARK,
+        DEV_MARK ^ 0xFFFFFFFF,
+    )
     assert b.regs[BKP0] == 1, "it would start turned off"
 
 
@@ -1525,7 +1804,9 @@ def load_build(b):
 
 def test_load():
     """Load a build, then load it again from the loaded build, then use it."""
-    running = f"memory, build {zlib.crc32((image.out_dir() / 'memory.bin').read_bytes()):08x}"
+    running = (
+        f"memory, build {zlib.crc32((image.out_dir() / 'memory.bin').read_bytes()):08x}"
+    )
 
     def session(b):
         yield from greet(b)
@@ -1556,7 +1837,9 @@ def test_load_without_fast_code():
         yield from greet(b)
         note = struct.pack("<I", 0)
         entry = struct.unpack_from("<I", b.build, 4)[0] & ~1
-        b.uc.hook_add(UC_HOOK_CODE, lambda *_: b.uc.mem_write(FAST_NOTE, note), None, entry, entry)
+        b.uc.hook_add(
+            UC_HOOK_CODE, lambda *_: b.uc.mem_write(FAST_NOTE, note), None, entry, entry
+        )
         text = yield from send_build(b, b.build)
         assert text == "# loaded, starting it\r\n", text
         while True:
@@ -1681,26 +1964,41 @@ def ask(b, line):
 def render(b):
     """What the panel shows, as 480 lines of 1280 colours, the way the bento holds it.
     Which way is up was seen on the real one: the panel's first columns are the top."""
+
     def reg(r):
         return b.regs.get(LTDC + r, 0)
 
     layer = 0x84
     skip_x, skip_y = reg(0x0C) >> 16, reg(0x0C) & 0xFFFF
-    left, right = (reg(layer + 4) & 0xFFFF) - skip_x - 1, (reg(layer + 4) >> 16) - skip_x
-    top, bottom = (reg(layer + 8) & 0xFFFF) - skip_y - 1, (reg(layer + 8) >> 16) - skip_y
+    left, right = (
+        (reg(layer + 4) & 0xFFFF) - skip_x - 1,
+        (reg(layer + 4) >> 16) - skip_x,
+    )
+    top, bottom = (
+        (reg(layer + 8) & 0xFFFF) - skip_y - 1,
+        (reg(layer + 8) >> 16) - skip_y,
+    )
     pitch, length = reg(layer + 0x2C) >> 16, (reg(layer + 0x2C) & 0xFFFF) - 7
     assert reg(layer) & 1 and reg(layer + 0x10) == 2 and reg(layer + 0x14) == 0xFF
     assert length == (right - left) * 2 and reg(layer + 0x30) == bottom - top
     # Measured on the real one, stock has other values.
-    assert (left, right, top, bottom) == (60, 540, 0, 1280), "the picture is in the wrong place"
+    assert (left, right, top, bottom) == (60, 540, 0, 1280), (
+        "the picture is in the wrong place"
+    )
     start = reg(layer + 0x28)
-    rows = [struct.unpack("<480H", b.uc.mem_read(start + n * pitch, 960)) for n in range(1280)]
+    rows = [
+        struct.unpack("<480H", b.uc.mem_read(start + n * pitch, 960))
+        for n in range(1280)
+    ]
     return [[rows[1279 - x][y] for x in range(1280)] for y in range(480)]
 
 
 def check_picture(picture, color):
     """Every pixel: the name in the middle, a line around the edge, blocks at the bottom."""
-    white, blocks = 0xFFFF, [0xFFFF, 0xFFE0, 0x07FF, 0x07E0, 0xF81F, 0xF800, 0x001F, 0x0000]
+    white, blocks = (
+        0xFFFF,
+        [0xFFFF, 0xFFE0, 0x07FF, 0x07E0, 0xF81F, 0xF800, 0x001F, 0x0000],
+    )
     name = [
         ".###..#...........#...............#......",
         "#...#.#...........#...............#......",
@@ -1719,7 +2017,9 @@ def check_picture(picture, color):
     want[0] = want[479] = [white] * 1280
     for line in want:
         line[1] = line[1279] = white
-    wrong = [(x, y) for y in range(480) for x in range(1280) if picture[y][x] != want[y][x]]
+    wrong = [
+        (x, y) for y in range(480) for x in range(1280) if picture[y][x] != want[y][x]
+    ]
     assert not wrong, f"{len(wrong)} wrong pixels, first at {wrong[0]}"
 
 
@@ -1743,29 +2043,52 @@ def test_memory_like_stock():
 
     b = Bento(session, tick=64_000).run()
     assert re.fullmatch(r"# memory ok: 1 MB, \d+ ms\r\n", answers[0]), answers
-    assert re.fullmatch(r"# memory failed: 1 wrong, first at c0054324: \w+ became \w+\r\n", answers[1]), answers
-    want, got = (int(x, 16) for x in re.findall(r"(\w{8}) became (\w{8})", answers[1])[0])
+    assert re.fullmatch(
+        r"# memory failed: 1 wrong, first at c0054324: \w+ became \w+\r\n", answers[1]
+    ), answers
+    want, got = (
+        int(x, 16) for x in re.findall(r"(\w{8}) became (\w{8})", answers[1])[0]
+    )
     assert want ^ got == 1 << 17
     check_writes(b)
     assert b.worst_feed < 1, "watchdog fed too slowly"
 
     def memory_writes(writes):
-        return [(hex(a - FMC), hex(new)) for a, old, new in writes if FMC <= a < FMC + 0x160 and old != new]
+        return [
+            (hex(a - FMC), hex(new))
+            for a, old, new in writes
+            if FMC <= a < FMC + 0x160 and old != new
+        ]
 
     stock = memory_writes(w for w in log if w[0] != "pause")
-    stock.insert(0, ("0x0", "0x30d2"))  # stock does this one in its startup, before the recording
+    stock.insert(
+        0, ("0x0", "0x30d2")
+    )  # stock does this one in its startup, before the recording
     ours = memory_writes((a, old, new) for a, new, old in b.writes)
     assert len(stock) == 9 and ours == stock, f"{ours} is not {stock}"
     assert b.after[RCC + 0x4C] & 3 == regs[RCC + 0x4C] & 3 == 1
     for port, mask in MEMORY_PINS.items():
         base = GPIO_BASE + PORTS.index(port) * 0x400
         for pin in (p for p in range(16) if mask >> p & 1):
-            for reg, bits in [(0, 2), (4, 1), (8, 2), (12, 2), (0x20 + pin // 8 * 4, 4)]:
+            for reg, bits in [
+                (0, 2),
+                (4, 1),
+                (8, 2),
+                (12, 2),
+                (0x20 + pin // 8 * 4, 4),
+            ]:
                 shift = pin * bits % 32
-                field = [r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)]
+                field = [
+                    r.get(base + reg, 0) >> shift & (1 << bits) - 1
+                    for r in (b.after, regs)
+                ]
                 assert field[0] == field[1], f"P{port}{pin} register {reg:x}: {field}"
     region = b.regs["mpu", 5]
-    assert region & 0x3F == 26 << 1 | 1 and region >> 24 & 7 == 1 and region >> 16 & 0x3F == 8
+    assert (
+        region & 0x3F == 26 << 1 | 1
+        and region >> 24 & 7 == 1
+        and region >> 16 & 0x3F == 8
+    )
 
 
 def test_touch():
@@ -1776,7 +2099,9 @@ def test_touch():
         b.screen = True
         assert (yield from ask(b, "screen")).startswith("# screen started")
         text = yield from ask(b, "touch")
-        assert text == "# touch started, chip 911\\x00 version 1060, size 480 x 1280\r\n", text
+        assert (
+            text == "# touch started, chip 911\\x00 version 1060, size 480 x 1280\r\n"
+        ), text
         # One finger near each corner, then two at once, then none. Raw: down, then from
         # the right to the left.
         for points, want in [
@@ -1810,7 +2135,9 @@ def test_touch():
         b.touch_chip.refuses = False
         for _ in range(300):
             yield
-        assert b.touch_chip.memory[0x814E] == 0 and b.touch_chip.acks == 15, b.touch_chip.acks
+        assert b.touch_chip.memory[0x814E] == 0 and b.touch_chip.acks == 15, (
+            b.touch_chip.acks
+        )
         b.touch_chip.refuses = True
         assert "doesn't answer" in (yield from receive_text(b, b"\r\n"))
         b.touch_chip.refuses = False
@@ -1829,7 +2156,9 @@ def test_touch():
     for base, pin in [(GPIO_BASE + 0x400, 8), (GPIOD, 13)]:
         for reg, bits in [(0, 2), (4, 1), (8, 2), (12, 2), (0x24, 4)]:
             shift = pin * bits % 32
-            field = [r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)]
+            field = [
+                r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)
+            ]
             assert field[0] == field[1], f"pin {pin} register {reg:x}: {field}"
 
 
@@ -1852,11 +2181,19 @@ def test_controls():
         b.screen = True
         assert (yield from ask(b, "screen")).startswith("# screen started")
         chip.set(knobs=(-18000, 0, 17999, 0, 0, 0, 0, 0))
-        chip.damage, waits = 10, len(chip.waited)  # the second chip was in the middle of something
+        chip.damage, waits = (
+            10,
+            len(chip.waited),
+        )  # the second chip was in the middle of something
         text = yield from ask(b, "controls")
         knobs = [0, 18000, 1] + [18000] * 5
-        assert text == f"# controls started, buttons 0000, knobs {knobs}, pads {[0] * 16}\r\n", text
-        assert max(chip.waited[waits:]) > 0.1, "the second chip needs 100 ms of silence to start over"
+        assert (
+            text
+            == f"# controls started, buttons 0000, knobs {knobs}, pads {[0] * 16}\r\n"
+        ), text
+        assert max(chip.waited[waits:]) > 0.1, (
+            "the second chip needs 100 ms of silence to start over"
+        )
         for _ in range(60):
             yield
         assert chip.lights == ([], IDLE), chip.lights
@@ -1875,7 +2212,10 @@ def test_controls():
         yield from lines("pad 2 down", "pad 15 down")
         assert chip.lights == ([], IDLE | {2: PUSHED, 15: PUSHED}), chip.lights
         picture = render(b)
-        heights = [sum(picture[y][40 + n * 80] == 0xFC00 for y in range(140, 360)) for n in range(16)]
+        heights = [
+            sum(picture[y][40 + n * 80] == 0xFC00 for y in range(140, 360))
+            for n in range(16)
+        ]
         assert heights == [0, 0, 101] + [0] * 12 + [220], heights
         chip.set(pads={2: 40000, 15: 65535}, **same)
         for _ in range(60):
@@ -1907,8 +2247,13 @@ def test_controls():
         chip.set()
         assert "started" in (yield from ask(b, "controls"))
         chip.silent = True
-        assert (yield from receive_text(b, b"\r\n")) == "# controls error: the second chip doesn't answer\r\n"
-        assert "failed: the second chip doesn't answer, got 0 bytes, status 0: [00," in (yield from ask(b, "controls"))
+        assert (
+            yield from receive_text(b, b"\r\n")
+        ) == "# controls error: the second chip doesn't answer\r\n"
+        assert (
+            "failed: the second chip doesn't answer, got 0 bytes, status 0: [00,"
+            in (yield from ask(b, "controls"))
+        )
         yield from send(b, b"reboot\n")
         for _ in range(100000):
             b.take_in(b.ep_in)
@@ -1924,13 +2269,19 @@ def test_controls():
         ours, stocks = b.after[SPI1 + reg] & mask, regs[SPI1 + reg] & mask
         assert ours == stocks != 0, f"SPI1 {reg:x}: {ours:x} {stocks:x}"
     ours, stocks = link_speed(b.after), link_speed(regs)
-    assert 0.767e6 < stocks < 0.769e6 and stocks * 0.9 < ours <= stocks, f"link speed {ours} {stocks}"
-    assert [new for a, _, new in log if a == SPI1][-1] == 0x201, "stock starts differently"
+    assert 0.767e6 < stocks < 0.769e6 and stocks * 0.9 < ours <= stocks, (
+        f"link speed {ours} {stocks}"
+    )
+    assert [new for a, _, new in log if a == SPI1][-1] == 0x201, (
+        "stock starts differently"
+    )
     for port, pin in [("G", 9), ("G", 11), ("D", 7), ("A", 4)]:
         base = GPIO_BASE + PORTS.index(port) * 0x400
         for reg, bits in [(0, 2), (4, 1), (8, 2), (12, 2), (0x20 + pin // 8 * 4, 4)]:
             shift = pin * bits % 32
-            field = [r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)]
+            field = [
+                r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)
+            ]
             assert field[0] == field[1], f"pin {port}{pin} register {reg:x}: {field}"
 
 
@@ -1972,7 +2323,11 @@ def test_sound():
             heard = yield from hold(*pads)
             for n in range(8):
                 peak = max(abs(f[n]) for f in heard) / 2**31
-                assert (0.0999 < peak < 0.1001) if n in pads else peak == 0, (pads, n, peak)
+                assert (0.0999 < peak < 0.1001) if n in pads else peak == 0, (
+                    pads,
+                    n,
+                    peak,
+                )
                 turns = sum(a[n] < 0 <= z[n] for a, z in zip(heard, heard[1:]))
                 want = 2560 / 48000 * (1000 if n % 2 else 500)
                 assert n not in pads or abs(turns - want) <= 1, (n, turns)
@@ -2001,13 +2356,25 @@ def test_sound():
     assert settings[-1] == (0x52, 0x00), settings
     settings[-1] = (0x52, 0x70)
     # Asleep whenever the sound stops: before the new build, and for "touch".
-    assert b.audio_chip.settings == (settings + [(0x42, 0xF0)]) * 2, b.audio_chip.settings
+    assert b.audio_chip.settings == (settings + [(0x42, 0xF0)]) * 2, (
+        b.audio_chip.settings
+    )
     # Stock's DMA also asks for interrupts, and its buffer is smaller.
     for reg, mask in [
-        (SAI1 + 0x04, ~0), (SAI1 + 0x08, ~0), (SAI1 + 0x0C, ~0), (SAI1 + 0x10, ~0),
-        (DMA2 + 0x28, ~0x1E), (DMA2 + 0x30, ~0), (DMA2 + 0x3C, ~0), (DMAMUX + 0x24, ~0),
-        (I2C1 + 0x10, ~0), (RCC + 0x28, 0x3F000), (RCC + 0x38, ~0), (RCC + 0x2C, 0x800E0),
-        (RCC + 0x50, 7), (RCC + 0x54, 0x3000),
+        (SAI1 + 0x04, ~0),
+        (SAI1 + 0x08, ~0),
+        (SAI1 + 0x0C, ~0),
+        (SAI1 + 0x10, ~0),
+        (DMA2 + 0x28, ~0x1E),
+        (DMA2 + 0x30, ~0),
+        (DMA2 + 0x3C, ~0),
+        (DMAMUX + 0x24, ~0),
+        (I2C1 + 0x10, ~0),
+        (RCC + 0x28, 0x3F000),
+        (RCC + 0x38, ~0),
+        (RCC + 0x2C, 0x800E0),
+        (RCC + 0x50, 7),
+        (RCC + 0x54, 0x3000),
     ]:
         ours, stocks = b.after.get(reg, 0) & mask, regs.get(reg, 0) & mask
         assert ours == stocks, f"{reg:08x}: {ours:x} {stocks:x}"
@@ -2017,7 +2384,9 @@ def test_sound():
             if pin == 14 and reg >= 0x20:
                 continue  # an ordinary output
             shift = pin * bits % 32
-            field = [r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)]
+            field = [
+                r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)
+            ]
             assert field[0] == field[1], f"pin {port}{pin} register {reg:x}: {field}"
     assert b.after[GPIOB] >> 12 & 15 == 0, "still holds the charger's wires"
 
@@ -2070,7 +2439,9 @@ def test_card():
         base = GPIO_BASE + PORTS.index(port) * 0x400
         for reg, bits in [(0, 2), (4, 1), (8, 2), (12, 2), (0x20 + pin // 8 * 4, 4)]:
             shift = pin * bits % 32
-            field = [r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)]
+            field = [
+                r.get(base + reg, 0) >> shift & (1 << bits) - 1 for r in (b.after, regs)
+            ]
             assert field[0] == field[1], f"pin {port}{pin} register {reg:x}: {field}"
 
 
@@ -2079,8 +2450,24 @@ def card_with_files():
     disk = exfat_image.Image()
     random_bytes = random.Random(7).randbytes
     samples = [int(20000 * ((n % 96) / 48 - 1)) for n in range(24000)]
-    wave = struct.pack(f"<{len(samples) * 2}h", *[x for s in samples for x in (s, -s // 2)])
-    header = struct.pack("<4sI8sIHHIIHH4sI", b"RIFF", 36 + len(wave), b"WAVEfmt ", 16, 1, 2, 48000, 192000, 4, 16, b"data", len(wave))
+    wave = struct.pack(
+        f"<{len(samples) * 2}h", *[x for s in samples for x in (s, -s // 2)]
+    )
+    header = struct.pack(
+        "<4sI8sIHHIIHH4sI",
+        b"RIFF",
+        36 + len(wave),
+        b"WAVEfmt ",
+        16,
+        1,
+        2,
+        48000,
+        192000,
+        4,
+        16,
+        b"data",
+        len(wave),
+    )
     wav = header + wave
 
     disk.file(disk.root, "readme.txt", b"hello")
@@ -2089,7 +2476,12 @@ def card_with_files():
     kits = disk.folder(disk.root, "My Kits")
     deep = disk.folder(kits, "Überschall ドラム", apart=False)
     disk.file(deep, "Kick in one piece.wav", wav)
-    disk.file(deep, "A snare with a name that goes well over thirty letters.wav", wav, apart=True)
+    disk.file(
+        deep,
+        "A snare with a name that goes well over thirty letters.wav",
+        wav,
+        apart=True,
+    )
     many = disk.folder(disk.root, "many", clusters=3, apart=True)
     for n in range(80):
         disk.file(many, f"{n:02}.txt", b"")
@@ -2105,7 +2497,12 @@ def test_files_and_play():
 
     def session(b):
         card, audio = b.card, b.audio_chip
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
 
         def answer(line, until):
             yield from send(b, line.encode() + b"\n")
@@ -2113,36 +2510,72 @@ def test_files_and_play():
 
         yield from greet(b)
         for folder, want in [
-            ("", ["file 5 readme.txt", "file 0 empty", "folder My Kits/", "folder many/", "file 3000 not a wav.wav", "files done: 5"]),
+            (
+                "",
+                [
+                    "file 5 readme.txt",
+                    "file 0 empty",
+                    "folder My Kits/",
+                    "folder many/",
+                    "file 3000 not a wav.wav",
+                    "files done: 5",
+                ],
+            ),
             (" /My Kits", ["folder Überschall ドラム/", "files done: 1"]),
-            (f" {deep}", [f"file {len(wav)} Kick in one piece.wav", f"file {len(wav)} A snare with a name that goes well over thirty letters.wav", "files done: 2"]),
+            (
+                f" {deep}",
+                [
+                    f"file {len(wav)} Kick in one piece.wav",
+                    f"file {len(wav)} A snare with a name that goes well over thirty letters.wav",
+                    "files done: 2",
+                ],
+            ),
             (" many", [f"file 0 {n:02}.txt" for n in range(80)] + ["files done: 80"]),
             (" /nothing", ["files failed: there is no such file or folder"]),
             (" /readme.txt", ["files failed: that is not a folder"]),
         ]:
-            text = yield from answer("files" + folder, b"files done" if "done" in want[-1] else b"failed")
+            text = yield from answer(
+                "files" + folder, b"files done" if "done" in want[-1] else b"failed"
+            )
             while not text.endswith("\r\n"):
                 text += yield from receive_text(b, b"\r\n")
             assert text.splitlines() == [f"# {w}" for w in want], (folder, text)
 
         b.sound = True
         b.screen = True  # it uses the big memory
-        for name in ("Kick in one piece.wav", "a snare with a name that goes well over THIRTY letters.wav"):
+        for name in (
+            "Kick in one piece.wav",
+            "a snare with a name that goes well over THIRTY letters.wav",
+        ):
             audio.heard.clear()
             text = yield from answer(f"play 10 {deep}/{name}", b", late 0\r\n")
             want = f"loaded {len(wav)} bytes in "
-            assert want in text and f"checksum {zlib.crc32(wav):08x}, 48000 Hz, 2 channels, Int16" in text, text
-            assert "# play done, slowest fill " in text and ("# sound started" in text) == (name[0] == "K"), text
+            assert (
+                want in text
+                and f"checksum {zlib.crc32(wav):08x}, 48000 Hz, 2 channels, Int16"
+                in text
+            ), text
+            assert "# play done, slowest fill " in text and (
+                "# sound started" in text
+            ) == (name[0] == "K"), text
             left = [f[0] for f in audio.heard]
             start = left.index(next(x for x in left if x))
             want = [(s << 16) // 10 for s in samples]
             start -= next(n for n, x in enumerate(want) if x)
             got = audio.heard[start : start + len(want)]
             # Full scale 16 bit is the top of our 32, and we asked for 10 percent.
-            assert [f[0] for f in got] == [int((s << 16) * 10 / 100) for s in samples], "wrong sound on the left"
-            assert [f[1] for f in got] == [int(((-s // 2) << 16) * 10 / 100) for s in samples], "wrong on the right"
-            assert not any(any(f[2:]) for f in audio.heard), "something on other outputs"
-            assert not any(f[0] for f in audio.heard[start + len(want) :]), "doesn't end"
+            assert [f[0] for f in got] == [
+                int((s << 16) * 10 / 100) for s in samples
+            ], "wrong sound on the left"
+            assert [f[1] for f in got] == [
+                int(((-s // 2) << 16) * 10 / 100) for s in samples
+            ], "wrong on the right"
+            assert not any(any(f[2:]) for f in audio.heard), (
+                "something on other outputs"
+            )
+            assert not any(f[0] for f in audio.heard[start + len(want) :]), (
+                "doesn't end"
+            )
             assert audio.running() and audio.messages == 6, "the sound should stay on"
         for line, want in [
             ("play 3 /not a wav.wav", "play failed: not a WAV file"),
@@ -2189,16 +2622,31 @@ def test_streams():
 
     def session(b):
         card = b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
         yield from greet(b)
         b.screen = True  # it uses the big memory
-        assert "failed: there is no such file or folder" in (yield from ask(b, "streams /nothing"))
+        assert "failed: there is no such file or folder" in (
+            yield from ask(b, "streams /nothing")
+        )
         yield from send(b, b"streams /Long\n")
         text = yield from receive_text(b, b"# streams done\r\n")
         lines = text.splitlines()
-        assert lines[0] == "# streams reading 2 files, 2 left out, at most 25 pieces in one", lines[0]
-        assert len(lines) == 18 and lines[1].startswith("# streams 1 voices, 8 KB: "), lines
-        assert lines[-2].startswith("# streams 24 voices, 64 KB: ") and "slowest round " in lines[-2], lines
+        assert (
+            lines[0]
+            == "# streams reading 2 files, 2 left out, at most 25 pieces in one"
+        ), lines[0]
+        assert len(lines) == 18 and lines[1].startswith("# streams 1 voices, 8 KB: "), (
+            lines
+        )
+        assert (
+            lines[-2].startswith("# streams 24 voices, 64 KB: ")
+            and "slowest round " in lines[-2]
+        ), lines
         assert not card.written
         yield from send(b, b"reboot\n")
         for _ in range(100000):
@@ -2221,17 +2669,26 @@ def test_streaming():
     disk.file(kit, "1 plain.wav", wave_file(plain))
     keys = disk.folder(disk.root, "Keys")
     looped = [rng.randrange(-20000, 20000) for _ in range(70_000)]
-    disk.file(keys, "Loop C3.wav", wave_file(looped, loop=(40_000, 60_000), loop_behind=True))
+    disk.file(
+        keys, "Loop C3.wav", wave_file(looped, loop=(40_000, 60_000), loop_behind=True)
+    )
     # Files in pieces come last: the image maker can't fill in around them.
     body = b"".join(struct.pack("<i", x * 256)[:3] for x in deep)
     fmt = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 1, 48000, 48000 * 3, 3, 24)
     body = b"WAVE" + fmt + struct.pack("<4sI", b"data", len(body)) + body
-    disk.file(kit, "2 deep.wav", b"RIFF" + struct.pack("<I", len(body)) + body, apart=True)
+    disk.file(
+        kit, "2 deep.wav", b"RIFF" + struct.pack("<I", len(body)) + body, apart=True
+    )
     disk.check()
 
     def session(b):
         chip, audio, card = b.second_chip, b.audio_chip, b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
 
         def answer(line, until=b"# groove ok"):
             yield from send(b, line.encode() + b"\n")
@@ -2260,7 +2717,9 @@ def test_streaming():
             got = heard[first : first + len(want)]
             assert len(got) > 40_000, len(got)
             wrong = [n for n, (x, y) in enumerate(zip(got, want)) if abs(x - y) > 1]
-            assert not wrong, f"pad {pad}: {len(wrong)} wrong, the first at moment {wrong[0]} of {len(got)}"
+            assert not wrong, (
+                f"pad {pad}: {len(wrong)} wrong, the first at moment {wrong[0]} of {len(got)}"
+            )
             assert card.reads > reads, "nothing was read while playing"
 
         yield from greet(b)
@@ -2312,7 +2771,26 @@ def wave_file(samples, rate=48000, loop=None, loop_behind=False):
     fmt = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 1, rate, rate * 2, 2, 16)
     smpl = b""
     if loop:
-        smpl = struct.pack("<4sI15I", b"smpl", 60, 0, 0, 0, 60, 0, 0, 0, 1, 0, 0, 0, loop[0], loop[1] - 1, 0, 0)
+        smpl = struct.pack(
+            "<4sI15I",
+            b"smpl",
+            60,
+            0,
+            0,
+            0,
+            60,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            loop[0],
+            loop[1] - 1,
+            0,
+            0,
+        )
     data = struct.pack("<4sI", b"data", len(data)) + data
     body = b"WAVE" + fmt + (data + smpl if loop_behind else smpl + data)
     return b"RIFF" + struct.pack("<I", len(body)) + body
@@ -2378,7 +2856,12 @@ def test_groove():
 
     def session(b):
         chip, audio, card = b.second_chip, b.audio_chip, b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
 
         def answer(line, until=b"# groove ok"):
             yield from send(b, line.encode() + b"\n")
@@ -2418,7 +2901,9 @@ def test_groove():
         assert "start it first" in (yield from answer("kit 1 /Kits/A", b"failed"))
         b.sound = b.screen = True  # it uses the big memory
         text = yield from answer("groove 10", b"# sound started")
-        assert "# groove started, empty, instruction cache 1, data cache 1" in text, text
+        assert "# groove started, empty, instruction cache 1, data cache 1" in text, (
+            text
+        )
         assert audio.messages == 6 and not card.written
 
         text = yield from answer("kit 1 /Kits/A")
@@ -2433,7 +2918,9 @@ def test_groove():
         stack = bytes(b.uc.mem_read(0x2000E000, 0x2000))
         assert any(stack), "the sound wasn't mixed on the fast stack"
         assert not any(stack[:0x800]), "the fast stack is nearly full"
-        assert b.regs.get(("mpu", 10)) == 1 << 28 | 1 << 24 | 1 << 17 | 19 << 1 | 1, b.regs.get(("mpu", 10))
+        assert b.regs.get(("mpu", 10)) == 1 << 28 | 1 << 24 | 1 << 17 | 19 << 1 | 1, (
+            b.regs.get(("mpu", 10))
+        )
 
         # Record a hit, and hear it come round again.
         yield from press(13)  # Rec
@@ -2445,7 +2932,9 @@ def test_groove():
         # One pattern takes 2 s. The emulated processor is far slower than the real one, so
         # the sound is late there while the screens draw, and the pattern takes longer.
         yield from wait(4.0)
-        assert max(f[0] for f in audio.heard[start:]) > 0, "the recorded note doesn't come back"
+        assert max(f[0] for f in audio.heard[start:]) > 0, (
+            "the recorded note doesn't come back"
+        )
         yield from press(14)  # Stop
         assert chip.lights[0] == [2], chip.lights  # only the Tracks page
 
@@ -2453,12 +2942,16 @@ def test_groove():
         text = yield from answer("save My song")
         assert "# groove ok: saved /Projects/My song.shk" in text, text
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         assert card.written and min(card.written) >= 2048
         saved = image.data
         assert b"shokado 1\n" in saved and b"sample 0 /Kits/A/1 kick.wav\n" in saved
-        assert b"note 0 0 start=96 length=24 key=37" in saved or re.search(rb"note 0 0 start=\d+ length=24 key=37", saved)
+        assert b"note 0 0 start=96 length=24 key=37" in saved or re.search(
+            rb"note 0 0 start=\d+ length=24 key=37", saved
+        )
         # What was there before is as it was.
         for name, level in levels.items():
             assert wave_file([level] * 4800) in saved, name
@@ -2469,13 +2962,19 @@ def test_groove():
         text = yield from answer("keys 2 /Keys")
         assert "# groove ok: track 2 has 2 sounds" in text, text
         # A sampler and a granular track take one file of the folder.
-        for line, track in (("sampler 3 /Keys", 3), ("granular 4 /Keys/Piano C4.wav", 4)):
+        for line, track in (
+            ("sampler 3 /Keys", 3),
+            ("granular 4 /Keys/Piano C4.wav", 4),
+        ):
             text = yield from answer(line)
             assert f"# groove ok: track {track} has 1 sounds" in text, text
         yield from press(9)  # Right, to track 2
         # The bottom row starts at C2, an octave below the lower sample.
         peak, text = yield from hit(8, "velocity 127")
-        assert " C1 " not in text and " C2 " in text and abs(peak - 3000) < 200, (text, peak)  # a hard step rings a little
+        assert " C1 " not in text and " C2 " in text and abs(peak - 3000) < 200, (
+            text,
+            peak,
+        )  # a hard step rings a little
 
         # Starting again opens the project that was saved last.
         yield from send(b, b"groove 10\n")
@@ -2524,14 +3023,18 @@ def test_groove():
         yield from wait(0.5)
         card.writable = True
         yield from tap(1252, 460)
-        assert "saved /Projects/my SONG.shk" in (yield from tapped(1090, 234, "# groove ok: saved"))
+        assert "saved /Projects/my SONG.shk" in (
+            yield from tapped(1090, 234, "# groove ok: saved")
+        )
         yield from tap(1252, 460)
         yield from tap(1090, 290)  # Save as a copy, which asks for a name
         yield from tapped(*done, "my SONG 1.shk")
         yield from wait(0.5)
         card.writable = False
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         yield from menu(0)  # New project
         yield from wait(0.5)
@@ -2547,7 +3050,9 @@ def test_groove():
         yield from wait(0.5)
         yield from tap(640, 87)  # the first in the list
         card.writable = True  # it is the last project now, which the settings keep
-        assert "3 samples, 0 missing" in (yield from tapped(1200, 413, "# groove ok: opened"))
+        assert "3 samples, 0 missing" in (
+            yield from tapped(1200, 413, "# groove ok: opened")
+        )
         card.writable = False
         yield from press(2)
         peak, _ = yield from hit(0, "velocity 127")
@@ -2569,7 +3074,9 @@ def test_groove():
         yield from wait(0.1)
         card.writable = False
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         kept = b"[\n    [1100, 800],\n    [1000, 800],\n    [1000, 800],\n    [3500, 3500],\n"
         assert kept in image.data
@@ -2650,6 +3157,28 @@ def test_groove():
         peak, _ = yield from hit(0, "velocity 127")
         assert abs(peak - 1000) < 2, "loading didn't keep the preset"
 
+        # "Load sample": the same browser on the card's samples, from its root. The pad plays
+        # the highlighted one, and Load keeps it.
+        yield from press(10)
+        yield from wait(0.3)
+        load_sample, second_row = (1182, 30), (700, 160)
+        yield from tap(*load_sample)
+        yield from wait(0.5)
+        # Kits, then A, then the snare.
+        for spot in (second_row, first_row, second_row):
+            yield from tap(*spot)
+            yield from wait(0.3)
+        yield from wait(1.0)
+        peak, _ = yield from hit(0, "velocity 127")
+        assert abs(peak - 4000) < 2, ("the sample on trial", peak)
+        yield from tap(*load)
+        yield from wait(0.5)
+        yield from press(2)
+        yield from wait(0.3)
+        peak, _ = yield from hit(0, "velocity 127")
+        assert abs(peak - 4000) < 2, ("the loaded sample", peak)
+        yield from answer("kit 1 /Presets/Mine/Soft kit/Soft kit.json")
+
         # "Save here" makes a preset of the track's sounds, and asks before writing over one.
         # Loading went to the sound's first tab, so on through them again.
         for _ in range(4):
@@ -2670,7 +3199,9 @@ def test_groove():
         yield from wait(1.0)
         card.writable = False
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         assert b'"sample": "/Presets/soft.wav"' in image.data
         # What was saved loads again.
@@ -2706,7 +3237,12 @@ def test_engines():
 
     def session(b):
         chip, audio, card = b.second_chip, b.audio_chip, b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
 
         def line_with(want):
             text = yield from receive_text(b, want)
@@ -2736,7 +3272,9 @@ def test_engines():
             yield from wait(0.15)
             chip.set()
             yield from wait(0.1)
-            return max(abs(moment[0]) for moment in audio.heard[start:]) / (0.1 * 2147483392)
+            return max(abs(moment[0]) for moment in audio.heard[start:]) / (
+                0.1 * 2147483392
+            )
 
         def tapped(x, y, want):
             b.touch_chip.touch((0, y, 1279 - x))
@@ -2772,7 +3310,9 @@ def test_engines():
         yield from answer("save All")
         card.writable = False
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         assert b"track 2 kind=4" in image.data
         text = yield from answer("open All")
@@ -2791,6 +3331,7 @@ def test_engines():
 
 def test_picture():
     """The PC pushes buttons and gets what is on the screen, whole, while it plays."""
+
     def session(b):
         def ask(line, until):
             yield from send(b, line + b"\n")
@@ -2799,7 +3340,9 @@ def test_picture():
         def picture():
             yield from send(b, b"picture\n")
             data = b""
-            while b"# picture ends, checksum " not in data or not data.endswith(b"\r\n"):
+            while b"# picture ends, checksum " not in data or not data.endswith(
+                b"\r\n"
+            ):
                 data += yield from wait_in(b, b.ep_in)
                 assert b"# picture failed" not in data
                 if b"# picture starts" in data and len(data) < 1500:
@@ -2807,7 +3350,10 @@ def test_picture():
             _, _, data = data.partition(b"# picture starts, 1228800 bytes\r\n")
             data, end = data[:1228800], data[1228800:].split(b"\r\n")[0]
             assert end == b"# picture ends, checksum %08x" % zlib.crc32(data), end
-            want = b"".join(struct.pack("<480H", *(row[x] for row in b.shown)) for x in reversed(range(1280)))
+            want = b"".join(
+                struct.pack("<480H", *(row[x] for row in b.shown))
+                for x in reversed(range(1280))
+            )
             assert data == want, "not what was on the screen"
             return data
 
@@ -2857,7 +3403,12 @@ def test_chords():
 
     def session(b):
         chip, audio, card = b.second_chip, b.audio_chip, b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
 
         def wait(seconds):
             end = b.seconds + seconds
@@ -2913,7 +3464,10 @@ def test_chords():
         heard = yield from levels(0.6)
         # It falls slowly after a note, and is loud again at once when the next one starts.
         peaks = [max(heard[n : n + 240]) for n in range(0, len(heard), 240)]
-        starts = sum(before < 0.3 * one and now > 0.8 * one for before, now in zip(peaks, peaks[1:]))
+        starts = sum(
+            before < 0.3 * one and now > 0.8 * one
+            for before, now in zip(peaks, peaks[1:])
+        )
         assert starts in (4, 5), f"{starts} notes in 0.6 s, 8 a second"
         yield from press(14)  # Stop
         yield from wait(0.1)
@@ -2938,12 +3492,15 @@ def test_recovery():
     disk.folder(disk.root, "Shokado")
     disk.check()
     card_blocks = {
-        2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)
+        2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+        for n in range(len(disk.data) // 512)
     }
 
     def contents(card):
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         return image.data
 
@@ -3046,13 +3603,18 @@ def test_start_up():
     disk = exfat_image.Image()
     kit = disk.folder(disk.folder(disk.root, "Kits"), "A")
     disk.file(kit, "1 kick.wav", wave_file([8000] * 4800))
-    disk.file(disk.folder(disk.root, "Projects"), "Bad.shk", b"shokado 1\ntrack nonsense\n")
+    disk.file(
+        disk.folder(disk.root, "Projects"), "Bad.shk", b"shokado 1\ntrack nonsense\n"
+    )
     disk.check()
 
     def session(b):
         card, chip = b.card, b.second_chip
         card.blocks.update(
-            {2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)}
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
         )
 
         def wait(seconds):
@@ -3101,7 +3663,9 @@ def test_start_up():
         yield from answer("save First", b"saved /Shokado/system.json")
         yield from wait(0.5)
         card.writable = False
-        assert "1 samples, 0 missing" in (yield from again("# groove ok: opened First.shk"))
+        assert "1 samples, 0 missing" in (
+            yield from again("# groove ok: opened First.shk")
+        )
 
         # As if a restart came while it was being opened.
         mark = zlib.crc32(b"First")
@@ -3130,7 +3694,9 @@ def test_start_up():
         assert "0 missing" in (yield from again("# groove ok: opened the template"))
 
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         assert b'"start": 2,' in image.data and b'"last": "First"' in image.data
 
@@ -3170,7 +3736,12 @@ def test_put():
 
     def session(b):
         card = b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
 
         def put(path, word="put", crc=None):
             line = f"{word} {len(data)} {zlib.crc32(data) if crc is None else crc:08x} {path}"
@@ -3196,7 +3767,9 @@ def test_put():
         assert "put ok" in (yield from put("/old.txt", "replace"))
         card.writable = False
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         assert image.data.count(data[:512]) >= 2
         yield from send(b, b"reboot\n")
@@ -3219,14 +3792,23 @@ def test_put_without_second_chip():
 
     def session(b):
         card = b.card
-        card.blocks.update({2048 + n: bytes(disk.data[n * 512 : n * 512 + 512]) for n in range(len(disk.data) // 512)})
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
         b.second_chip.silent = True
         yield from greet(b)
         yield from wait_seconds(b, 6)
         assert not b.audio_chip.messages, "the groovebox opened without buttons"
-        assert "# the second chip hasn't said what it runs" in (yield from ask(b, "info"))
+        assert "# the second chip hasn't said what it runs" in (
+            yield from ask(b, "info")
+        )
         card.writable = True
-        yield from send(b, f"replace {len(data)} {zlib.crc32(data):08x} /bento2.bin\n".encode())
+        yield from send(
+            b, f"replace {len(data)} {zlib.crc32(data):08x} /bento2.bin\n".encode()
+        )
         assert (yield from receive_text(b, b"\r\n")) == "# put ready\r\n"
         for at in range(0, len(data), 512):
             yield from send(b, data[at : at + 512])
@@ -3236,7 +3818,9 @@ def test_put_without_second_chip():
         assert "put ok: 9000 bytes" in text, text
         card.writable = False
         image = exfat_image.Image.__new__(exfat_image.Image)
-        image.data = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
         image.check()
         yield from send(b, b"reboot\n")
         for _ in range(100000):
@@ -3262,7 +3846,9 @@ def test_screen_like_stock():
         yield from send(b, b"screen\n")
         b.answer = yield from receive_text(b, b"\r\n")
         # The screen already runs, so this stops it first. Compare from the reset on.
-        start = max(i for i, w in enumerate(b.writes) if i >= start and w[0] == RCC + 0x8C)
+        start = max(
+            i for i, w in enumerate(b.writes) if i >= start and w[0] == RCC + 0x8C
+        )
         b.ours = [w for w in b.writes[start:] if w[0] < 0xE0000000]
         b.after = dict(b.regs)
         check_picture(render(b), 0xFC00)
@@ -3281,13 +3867,17 @@ def test_screen_like_stock():
             yield
 
     b = Bento(session, tick=64_000).run()
-    assert b.answer.startswith("# screen started, drawing 1, panel id Some([12, 34, 56])"), b.answer
+    assert b.answer.startswith(
+        "# screen started, drawing 1, panel id Some([12, 34, 56])"
+    ), b.answer
     check_writes(b)
     assert b.worst_feed < 1, "watchdog fed too slowly"
     stock = []
     for address, *values in (w for w in log if w[0] != "pause"):
         if address in timing and values[0] != values[1]:
-            half = address == DSI + 0x18 and values[1] & 0xFF == 0  # written in two halves
+            half = (
+                address == DSI + 0x18 and values[1] & 0xFF == 0
+            )  # written in two halves
             values[1] = timing[address] & (0xFF0000 if half else 0xFFFFFFFF)
         stock.append((address, *values))
 
@@ -3299,17 +3889,34 @@ def test_screen_like_stock():
         ]
 
     # 6C and 70 are the panel commands. 2C is the colour, 24 applies the picture's place.
-    for name, base, length, skip in [("DSI", DSI, 0x1000, (0x6C, 0x70)), ("LTDC", LTDC, 0x84, (0x24, 0x2C))]:
+    for name, base, length, skip in [
+        ("DSI", DSI, 0x1000, (0x6C, 0x70)),
+        ("LTDC", LTDC, 0x84, (0x24, 0x2C)),
+    ]:
         ours = [(a, old, new) for a, new, old in b.ours]
-        want, got = changes(stock, base, length, skip), changes(ours, base, length, skip)
-        assert len(want) > 5 and got == want, f"{name}: {[x for x in zip(want, got) if x[0] != x[1]][:3]}"
+        want, got = (
+            changes(stock, base, length, skip),
+            changes(ours, base, length, skip),
+        )
+        assert len(want) > 5 and got == want, (
+            f"{name}: {[x for x in zip(want, got) if x[0] != x[1]][:3]}"
+        )
     want = stock_screen.panel_commands(stock)
     got = stock_screen.panel_commands([(a, old, new) for a, new, old in b.ours])
     assert len(want) == 23 and got == want, "panel commands differ"
-    for reg, mask in [(0x28, 0x03F00000), (0x2C, 0x01000F00), (0x40, 0xFFFFFFFF), (0x44, 0xFFFFFFFF)]:
-        assert (b.after.get(RCC + reg, 0) ^ regs.get(RCC + reg, 0)) & mask == 0, f"pixel clock {reg:x}"
+    for reg, mask in [
+        (0x28, 0x03F00000),
+        (0x2C, 0x01000F00),
+        (0x40, 0xFFFFFFFF),
+        (0x44, 0xFFFFFFFF),
+    ]:
+        assert (b.after.get(RCC + reg, 0) ^ regs.get(RCC + reg, 0)) & mask == 0, (
+            f"pixel clock {reg:x}"
+        )
     for reg in (0x2C, 0x28, 0x30):
-        assert b.after.get(TIM8 + reg, 0) == regs.get(TIM8 + reg, 0), f"backlight timer {reg:x}"
+        assert b.after.get(TIM8 + reg, 0) == regs.get(TIM8 + reg, 0), (
+            f"backlight timer {reg:x}"
+        )
     for reg, bits in [(0x00, 0x3C0C), (0x20, 0xF << 24)]:
         shared = 0x3C0C if reg == 0 else bits
         assert (b.after[GPIOJ + reg] ^ regs[GPIOJ + reg]) & shared == 0, f"pins {reg:x}"
@@ -3391,7 +3998,9 @@ def test_charger():
         b = Bento(session, tick=64_000)
         b.audio_chip.meter = meter  # before it starts, which is when it first looks
         b.run()
-        assert b.audio_chip.charger_writes == CHARGER_SET_UP + more, b.audio_chip.charger_writes
+        assert b.audio_chip.charger_writes == CHARGER_SET_UP + more, (
+            b.audio_chip.charger_writes
+        )
         check_writes(b)
 
 
@@ -3434,7 +4043,8 @@ def start_and_load(stock):
     counts = [
         int(
             re.fullmatch(
-                r"# m4 runs our program, core 410fc241, count (\d+), same result as the m7\r\n", answers[n]
+                r"# m4 runs our program, core 410fc241, count (\d+), same result as the m7\r\n",
+                answers[n],
             )[1]
         )
         for n in (1, 2, 4)
@@ -3442,7 +4052,11 @@ def start_and_load(stock):
     assert counts == sorted(set(counts)), counts
     assert answers[3] == "# m4 failed: it already runs\r\n", answers
     # All that our program changes of its own core: settings, then its memory protection.
-    settings = [(at, value) for at, value in core.writes[1:] if at not in (0xE000ED9C, 0xE000EDA0)]
+    settings = [
+        (at, value)
+        for at, value in core.writes[1:]
+        if at not in (0xE000ED9C, 0xE000EDA0)
+    ]
     assert settings == [
         (0xE000ED08, 0x3003C000),
         (0xE000ED10, 0),
@@ -3451,7 +4065,9 @@ def start_and_load(stock):
         (0xE000ED94, 5),
     ], core.writes
     bases = [value & ~0x1F for at, value in core.writes if at == 0xE000ED9C]
-    assert bases == [FLASH, FLASH_REGS, PWR, 0x58004000, I2C1, SDRAM], [hex(b) for b in bases]
+    assert bases == [FLASH, FLASH_REGS, PWR, 0x58004000, I2C1, SDRAM], [
+        hex(b) for b in bases
+    ]
     assert bytes(core.uc.mem_read(SHARED, 0x1C000)) == below[0], "it writes elsewhere"
     check_writes(b)
     return core
@@ -3471,7 +4087,9 @@ def test_second_core_sleeps_on():
     b.start_second_core()
     b.second_core.misses = 1
     b.run()
-    assert answers[0] == "# m4 failed: it was woken, but our program doesn't run\r\n", answers
+    assert answers[0] == "# m4 failed: it was woken, but our program doesn't run\r\n", (
+        answers
+    )
     assert answers[1].startswith("# m4 unknown, 3003c041 "), answers
     assert answers[2].startswith("# m4 runs our program, core 410fc241, "), answers
     check_writes(b)
@@ -3480,7 +4098,9 @@ def test_second_core_sleeps_on():
 def close(ours, theirs):
     """Whether two 16 bit pixels are at most one step of red, green and blue apart."""
     steps = [(11, 0x1F), (5, 0x3F), (0, 0x1F)]
-    return ours == theirs or all(abs((ours >> at & top) - (theirs >> at & top)) <= 1 for at, top in steps)
+    return ours == theirs or all(
+        abs((ours >> at & top) - (theirs >> at & top)) <= 1 for at, top in steps
+    )
 
 
 def test_second_core_draws():
@@ -3528,7 +4148,9 @@ def test_second_core_draws():
     assert not b.second_core.error, b.second_core.error
     assert b.second_core.jobs > 4, f"the M4 only drew {b.second_core.jobs} times"
     assert seen[True][0] != seen[True][1], "the page didn't change"
-    assert b.second_core.blitter.jobs > 100 * b.second_core.jobs, "the blitter doesn't draw"
+    assert b.second_core.blitter.jobs > 100 * b.second_core.jobs, (
+        "the blitter doesn't draw"
+    )
     for number, (ours, theirs) in enumerate(zip(seen[True], seen[False])):
         for y, (row, expected) in enumerate(zip(ours, theirs)):
             for x, pair in enumerate(zip(row, expected)):
@@ -3560,8 +4182,13 @@ def test_second_core_elsewhere():
         b.uc.mem_write(at, struct.pack("<I", value))
         b.run()
         assert re.match("# m4 unknown, ", answers[0]), answers
-        assert answers[1] == "# m4 failed: it isn't asleep where it should be\r\n", answers
-        assert "# groove screens: the m7 draws, m4: it isn't asleep where it should be" in answers[2], answers
+        assert answers[1] == "# m4 failed: it isn't asleep where it should be\r\n", (
+            answers
+        )
+        assert (
+            "# groove screens: the m7 draws, m4: it isn't asleep where it should be"
+            in answers[2]
+        ), answers
         assert not b.shared_writes and not b.second_core.awake
         assert not any(a == EXTI_C2EMR3 for a, *_ in b.writes)
         check_writes(b)
@@ -3602,7 +4229,9 @@ def test_power_off():
             audio = b.audio_chip
             yield from greet(b)
             yield from hold_power(b, 1)
-            assert (yield from ask(b, "hello")).startswith("# hello"), "a short press turned off"
+            assert (yield from ask(b, "hello")).startswith("# hello"), (
+                "a short press turned off"
+            )
             disconnect = bytes([0x18, 0x52])
             if unplugged_first:
                 b.usb_died = b.seconds
@@ -3614,7 +4243,9 @@ def test_power_off():
             else:
                 yield from hold_power(b, 2.5)
                 assert "# off" in (yield from ask(b, "sound"))
-                assert disconnect not in audio.charger_writes, "the battery was disconnected with a PC connected"
+                assert disconnect not in audio.charger_writes, (
+                    "the battery was disconnected with a PC connected"
+                )
                 b.usb_died = b.seconds
             since = b.seconds
             while b.seconds < since + 2:
@@ -3628,7 +4259,11 @@ def test_power_off():
     for unplugged_first in (False, True):
         b = Bento(session(unplugged_first), tick=64_000).run()
         check_writes(b, off=True)
-        assert b.restarted and b.audio_chip.charger_writes[-1] == bytes([0x18, 0x52]) and b.worst_feed < 1
+        assert (
+            b.restarted
+            and b.audio_chip.charger_writes[-1] == bytes([0x18, 0x52])
+            and b.worst_feed < 1
+        )
 
 
 SWITCHED_OFF, USB_5V = 0x4F460001, 5036
@@ -3678,7 +4313,9 @@ def test_off_and_charging():
         audio.charger_silent = False
         yield from wait_seconds(b, 15)
         assert SHIP_MODE not in audio.charger_writes, "disconnected with USB power"
-        assert audio.charger_writes == CHARGER_SET_UP + CHARGER_ONCE_BATTERY, audio.charger_writes
+        assert audio.charger_writes == CHARGER_SET_UP + CHARGER_ONCE_BATTERY, (
+            audio.charger_writes
+        )
         assert b.regs[light] == 0, "something lit the screen"
         audio.usb_meter = 0
         yield from wait_seconds(b, 2)
@@ -3699,7 +4336,9 @@ def test_usb_limit():
         audio = b.audio_chip
         audio.usb_limit, count = bytes.fromhex(limit), len(audio.charger_writes)
         yield from wait_seconds(b, within)
-        assert audio.charger_writes[count:] == [bytes([0x06]) + USB_LIMIT], audio.charger_writes[count:]
+        assert audio.charger_writes[count:] == [bytes([0x06]) + USB_LIMIT], (
+            audio.charger_writes[count:]
+        )
 
     def session(b):
         yield from greet(b)
@@ -3727,7 +4366,9 @@ def test_load_while_off():
     def registers(b):
         text = yield from ask(b, "charger")
         want = [("settings", range(0x02, 0x20)), ("meters", range(0x23, 0x39))]
-        assert text == "".join(f"# charger {name} {bytes(part).hex()}\r\n" for name, part in want), text
+        assert text == "".join(
+            f"# charger {name} {bytes(part).hex()}\r\n" for name, part in want
+        ), text
 
     def session(b):
         yield from greet(b)
@@ -3740,7 +4381,9 @@ def test_load_while_off():
         assert "# commands" in (yield from ask(b, "what")), "the build stayed off"
         yield from registers(b)
         yield from wait_seconds(b, 1)
-        assert b.regs[BKP0] == 1 and b.second_chip.count, "the second chip doesn't answer"
+        assert b.regs[BKP0] == 1 and b.second_chip.count, (
+            "the second chip doesn't answer"
+        )
         yield from restart_by_reboot(b)
 
     b = woken_bento(session).run()
@@ -3757,7 +4400,9 @@ def test_charging_with_late_meter():
         assert CHARGER_ONCE_BATTERY[1] not in b.audio_chip.charger_writes
         b.audio_chip.meter = 0x0F00
         yield from wait_seconds(b, 12)
-        assert CHARGER_ONCE_BATTERY[1] in b.audio_chip.charger_writes, "it does not charge"
+        assert CHARGER_ONCE_BATTERY[1] in b.audio_chip.charger_writes, (
+            "it does not charge"
+        )
         yield from hold_power(b, 1.2)
         raise AssertionError("the press did not restart")
 
@@ -3775,7 +4420,9 @@ def test_off_on_wall_charger():
         yield from hold_power(b, 2.5)
         yield from wait_seconds(b, 12)
         assert b.regs[TIM8 + 0x38] == 0 and b.regs[BKP0] == SWITCHED_OFF
-        assert SHIP_MODE not in b.audio_chip.charger_writes, "disconnected with USB power"
+        assert SHIP_MODE not in b.audio_chip.charger_writes, (
+            "disconnected with USB power"
+        )
         yield from hold_power(b, 1.2)
         raise AssertionError("the press did not restart")
 
@@ -3791,7 +4438,14 @@ def test_way_out():
     def session(b):
         yield from greet(b)
         b.usb_died, b.sound = b.seconds, True
-        for buttons, seconds in [([], 1), ([14], 4), ([15], 4), ([14, 15], 2.5), ([15], 0.5), ([14, 15], 9)]:
+        for buttons, seconds in [
+            ([], 1),
+            ([14], 4),
+            ([15], 4),
+            ([14, 15], 2.5),
+            ([15], 0.5),
+            ([14, 15], 9),
+        ]:
             b.second_chip.set(buttons=buttons)
             b.pressed = b.seconds
             while b.seconds < b.pressed + seconds:
@@ -3848,7 +4502,19 @@ def test_unlocked_flash_is_refused():
 
 
 # Started first, so the whole run isn't longer than it has to be.
-SLOW = ("test_picture", "test_idle_off", "test_sound", "test_controls", "test_streaming", "test_groove", "test_engines", "test_chords", "test_load", "test_recovery", "test_start_up")
+SLOW = (
+    "test_picture",
+    "test_idle_off",
+    "test_sound",
+    "test_controls",
+    "test_streaming",
+    "test_groove",
+    "test_engines",
+    "test_chords",
+    "test_load",
+    "test_recovery",
+    "test_start_up",
+)
 
 
 def run_test(name):
@@ -3881,7 +4547,9 @@ def main(wanted):
     with concurrent.futures.ProcessPoolExecutor(os.process_cpu_count()) as pool:
         # The long ones first, so none of them starts when the others are nearly done.
         order = sorted(names, key=lambda n: n not in SLOW)
-        for done in concurrent.futures.as_completed([pool.submit(run_test, n) for n in order]):
+        for done in concurrent.futures.as_completed(
+            [pool.submit(run_test, n) for n in order]
+        ):
             passed, output = done.result()
             failed += not passed
             print(output, end="", flush=True)

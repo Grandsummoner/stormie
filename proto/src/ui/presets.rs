@@ -31,6 +31,8 @@ pub(super) struct Browser {
     trial: Trial,
     /// The program was asked to read the folder since the page came up.
     shown: bool,
+    /// It goes through single samples, and this sound of the track is to get one (#55).
+    sample_for: Option<u8>,
 }
 
 impl Browser {
@@ -46,6 +48,7 @@ impl Browser {
         tries: false,
         trial: Trial::None,
         shown: false,
+        sample_for: None,
     };
 
     /// The name of the open folder.
@@ -77,13 +80,15 @@ pub enum Entry {
     Sampler,
     Granular,
     Wavetable,
+    /// A single sample, when the browser goes through those.
+    Sample,
 }
 
 impl Entry {
     /// What the preset makes of a track, or None for a folder.
     fn look(self) -> Option<Look> {
         Some(match self {
-            Self::Folder => return None,
+            Self::Folder | Self::Sample => return None,
             Self::Kit => Look::Kit,
             Self::Multisample => Look::Multisample,
             Self::Sampler => Look::Sampler,
@@ -125,6 +130,29 @@ impl Ui {
         browser.tries = listing.tries;
     }
 
+    /// Does the browser go through single samples, not presets?
+    pub fn picks_samples(&self) -> bool {
+        self.browser.sample_for.is_some()
+    }
+
+    /// The sound of the track that is to get the sample.
+    pub fn sample_target(&self) -> usize {
+        self.browser.sample_for.map_or(0, usize::from)
+    }
+
+    /// "Load sample": the browser, on the samples.
+    pub(super) fn pick_sample(&mut self) {
+        self.browser.sample_for = Some(self.chosen[self.track]);
+        self.browser.count = 0;
+        self.browser.shown = false;
+        self.tabs[Page::Inst as usize] = PRESETS_TAB as u8;
+    }
+
+    /// The sound that just got a sample is the one to look at.
+    pub fn choose_sound(&mut self, track: usize, sound: usize) {
+        self.chosen[track] = sound as u8;
+    }
+
     pub fn set_trial(&mut self, trial: Trial) {
         self.browser.trial = trial;
     }
@@ -163,6 +191,9 @@ impl Ui {
         let shown = self.browsing();
         let came_up = shown && !self.browser.shown;
         self.browser.shown = shown;
+        if !shown {
+            self.browser.sample_for = None;
+        }
         came_up
     }
 
@@ -231,24 +262,18 @@ impl Ui {
         }
         let at = Rect::new(16, 6, 790, 30);
         canvas.text(at, path.as_str(), Face::B26, TEXT, Align::Left);
-        let (hint, color) = if !self.browser.tries {
-            ("Load puts the preset on the track", DIM)
-        } else if studio.engine.playing() {
-            ("Stop playing to try presets on the pads", AMBER)
-        } else {
-            match self.browser.trial {
-                Trial::None => ("Rest on a preset to try it on the pads", DIM),
-                Trial::Loading => ("Loading preview", AMBER),
-                Trial::Ready => ("Preview ready", GREEN),
-            }
-        };
+        let (hint, color) = self.browser_hint(studio);
         let at = Rect::new(16, 36, 790, 26);
-        canvas.text(at, hint, Face::S19, color, Align::Left);
+        canvas.text(at, hint.as_str(), Face::S19, color, Align::Left);
         for (label, x, wide, ask) in [
             ("Save here", 820, 148, PresetAsk::Save),
             ("Up a folder", 976, 148, PresetAsk::Up),
             ("Load", 1132, 140, PresetAsk::Load),
         ] {
+            // A sample is not saved from here.
+            if ask == PresetAsk::Save && self.picks_samples() {
+                continue;
+            }
             let rect = Rect::new(x, 10, wide, 46);
             let style = Style::on(ask == PresetAsk::Load, Style::Plain);
             self.push_button(canvas, rect, (label, Face::S22), style, Tap::Ask(ask));
@@ -267,6 +292,41 @@ impl Ui {
                     ("Cancel", Tap::CancelSave),
                 ],
             );
+        }
+    }
+
+    /// The line under the folder's path: what resting on an entry or "Load" does.
+    fn browser_hint(&self, studio: &Studio) -> (Text, u16) {
+        let what = if self.picks_samples() {
+            "sample"
+        } else {
+            "preset"
+        };
+        let kit = studio.project.tracks[self.track].kind == DRUMS;
+        let mut on = text(format_args!("the track"));
+        if self.picks_samples() && kit {
+            on = text(format_args!("pad {}", self.sample_target() + 1));
+        }
+        let on = on.as_str();
+        if !self.browser.tries {
+            let hint = text(format_args!("Load puts the {what} on {on}"));
+            (hint, DIM)
+        } else if studio.engine.playing() {
+            let hint = text(format_args!("Stop playing to try {what}s on the pads"));
+            (hint, AMBER)
+        } else {
+            match self.browser.trial {
+                Trial::None if self.picks_samples() && kit => (
+                    text(format_args!("Rest on a sample to try it on {on}")),
+                    DIM,
+                ),
+                Trial::None => (
+                    text(format_args!("Rest on a {what} to try it on the pads")),
+                    DIM,
+                ),
+                Trial::Loading => (text(format_args!("Loading preview")), AMBER),
+                Trial::Ready => (text(format_args!("Preview ready")), GREEN),
+            }
         }
     }
 
@@ -294,9 +354,23 @@ impl Ui {
             let ink = if on { INK } else { TEXT };
             let dim = if on { INK } else { DIM };
             let at = Rect::new(392, rect.y, 640, rect.high);
-            canvas.text(at, name.as_str(), Face::B26, ink, Align::Left);
+            let shown = if entry == Entry::Sample {
+                // Without the file's ending.
+                super::pages::inst::stem(name.as_str())
+            } else {
+                name.as_str()
+            };
+            canvas.text(at, shown, Face::B26, ink, Align::Left);
             let at = Rect::new(1052, rect.y, 200, rect.high);
             let (kind, face) = match entry.look() {
+                None if entry == Entry::Sample => {
+                    // A little waveform.
+                    for (n, half) in [4, 11, 7, 13, 5, 9, 3].into_iter().enumerate() {
+                        let x = 346 + n as i32 * 5;
+                        canvas.fill(Rect::new(x, rect.y + 29 - half, 3, half * 2), dim);
+                    }
+                    ("", Face::S22)
+                }
                 None => {
                     canvas.fill(Rect::new(344, rect.y + 19, 16, 6), AMBER);
                     canvas.round(Rect::new(344, rect.y + 23, 34, 18), 3, AMBER);

@@ -31,6 +31,8 @@ struct Own {
     preset: SamplePath,
     /// All of the preset is on the track, so that loading it has nothing left to do.
     complete: bool,
+    /// A single sample is tried, not a preset (#55).
+    sample: bool,
 }
 
 /// How far loading what is wanted has come.
@@ -82,7 +84,9 @@ impl Audition {
 impl Session {
     /// What the pads should play now, if it isn't what they do.
     fn wanted(&self) -> Option<Wanted> {
-        if self.engine.playing() {
+        // Not until the browser was read for what the screens go through now.
+        let samples = self.screens.picks_samples();
+        if self.engine.playing() || samples != self.browser.samples() {
             return None;
         }
         let (track, _) = self.screens.audition()?;
@@ -128,7 +132,10 @@ impl Session {
         if let Some(own) = self.trying.own.take() {
             self.rest_screen();
             self.engine.cut_track(own.track);
-            self.screens.new_sounds(own.track);
+            // For a single sample the chosen sound stays the one it was.
+            if !own.sample {
+                self.screens.new_sounds(own.track);
+            }
             let track = &mut self.project.tracks[own.track];
             // Safe: written when the trial began, and only that uses this memory.
             let slots = unsafe { &*(OWN_SLOTS as *const [Slot; SOUNDS]) };
@@ -151,7 +158,10 @@ impl Session {
     pub(super) fn set_aside(&mut self, track: usize, kind: u8) {
         self.rest_screen();
         self.engine.cut_track(track);
-        self.screens.new_sounds(track);
+        let sample = self.screens.picks_samples();
+        if !sample {
+            self.screens.new_sounds(track);
+        }
         let to = &mut self.project.tracks[track];
         // Safe: only this and `untry` use that memory, one after the other.
         let slots = unsafe { &mut *(OWN_SLOTS as *mut [Slot; SOUNDS]) };
@@ -164,6 +174,7 @@ impl Session {
             settings: to.own,
             preset: to.preset,
             complete: false,
+            sample,
         });
         to.slots.fill(Slot::EMPTY);
         to.preset = SamplePath::EMPTY;
@@ -178,6 +189,7 @@ impl Session {
             Err(why) => return self.preview_failed(why, say),
         };
         let done = match self.trying.step {
+            Step::Rest if self.browser.samples() => self.try_sample(time, &card, say),
             Step::Rest => self.begin_preview(time, &card),
             Step::Sounds(sounds) => self.load_sounds(time, &card, sounds, say),
             Step::Over => Ok(()),
@@ -218,6 +230,39 @@ impl Session {
             left_out: false,
             since,
         });
+        Ok(())
+    }
+
+    /// The highlighted sample on the track, for the pads to play. All in one go, as it is
+    /// only one file.
+    fn try_sample(
+        &mut self,
+        time: &mut Millis,
+        card: &Card,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        let Some((track, path)) = self.trying.wanted else {
+            return Ok(());
+        };
+        self.screens.set_trial(Trial::Loading);
+        let since = time.now();
+        let volume = files::mount(card, time)?;
+        let was = &self.project.tracks[track];
+        let (kind, voicing, glide, own) = (was.kind, was.voicing, was.glide, was.own);
+        self.set_aside(track, kind);
+        let to = &mut self.project.tracks[track];
+        (to.voicing, to.glide, to.own) = (voicing, glide, own);
+        // The other pads of a kit stay, and the settings of a sampler's or a granular's
+        // sound. A multisample is only the new sample, so that every key plays it.
+        if kind != KEYS {
+            // Safe: `set_aside` just put them there, and only this and `untry` use it.
+            let slots = unsafe { &*(OWN_SLOTS as *const [Slot; SOUNDS]) };
+            to.slots.copy_from_slice(slots);
+        }
+        self.put_single(time, (card, &volume), track, path.as_str())?;
+        self.trying.step = Step::Over;
+        self.screens.set_trial(Trial::Ready);
+        self.loaded(track, time.now().wrapping_sub(since), say);
         Ok(())
     }
 

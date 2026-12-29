@@ -430,6 +430,38 @@ fn presets_are_browsed_by_folder() {
 }
 
 #[test]
+fn a_single_sample_is_picked_in_the_browser() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Slot(2));
+    setup.tap(Tap::LoadSample);
+    assert!(setup.ui.picks_samples());
+    assert_eq!(setup.ui.sample_target(), 2);
+    assert_eq!(
+        setup.ui.take_request(),
+        Some(Request::Preset(PresetAsk::Show))
+    );
+    setup.ui.set_presets(&Listing {
+        tries: true,
+        path: "Card",
+        beside: &["Card"],
+        here: 0,
+        entries: &[("Kits", Entry::Folder), ("Kick.wav", Entry::Sample)],
+        at: 1,
+    });
+    assert_eq!(setup.ui.audition(), Some((0, 1)));
+    setup.draw();
+    setup.tap(Tap::Ask(PresetAsk::Load));
+    assert_eq!(
+        setup.ui.take_request(),
+        Some(Request::Preset(PresetAsk::Load))
+    );
+    assert!(setup.ui.picks_samples(), "the program still has to do it");
+    assert_eq!(setup.ui.take_request(), None);
+    assert!(!setup.ui.picks_samples(), "back on the sound");
+}
+
+#[test]
 fn keys_get_a_piano_roll() {
     let mut setup = Setup::new();
     setup.project.tracks[0].kind = KEYS;

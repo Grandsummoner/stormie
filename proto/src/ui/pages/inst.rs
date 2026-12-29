@@ -8,7 +8,7 @@ use crate::ui::wave::Wave;
 use crate::ui::*;
 
 /// The name of a sample's file, without folders and the ending.
-pub(super) fn stem(path: &str) -> &str {
+pub(in crate::ui) fn stem(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
@@ -205,8 +205,12 @@ impl Ui {
             }
             None => text(format_args!("No sample")),
         };
-        let at = Rect::new(16, 236, 1100, 28);
-        canvas.text(at, title.as_str(), Face::S19, TEXT, Align::Left);
+        let at = Rect::new(16, 236, 950, 28);
+        let title = fitting(title.as_str(), Face::S19, 950);
+        canvas.text(at, title, Face::S19, TEXT, Align::Left);
+        let one = Rect::new(980, 236, 140, 34);
+        let label = ("Load sample", Face::B18);
+        self.push_button(canvas, one, label, Style::Plain, Tap::LoadSample);
         let load = Rect::new(1128, 236, 140, 34);
         let label = ("Load folder", Face::B18);
         self.push_button(canvas, load, label, Style::Plain, Tap::LoadFolder);

@@ -510,6 +510,29 @@ On the bento, browsing, loading, playing the highlighted preset from the pads an
 - While the sequencer plays, the tracks keep their own sounds.
 - "Save here" asks for a name and suggests "Track 1 sound", after its track.
 
+## Single samples
+
+#55, decided by the user on 2026-12-27, built on 2026-12-29, not tried on the bento.
+
+"Load sample" on a kit, a multisample, a sampler or a granular track opens the browser above,
+on the card's samples: all of the card but `/Presets`, `/Projects` and `/Shokado`. Knob 1 goes
+through the folders, knob 2 through the files. Rest on a file and the pads play it, "Load" keeps
+it.
+
+- A kit: the pad that was chosen gets the sample. It keeps its settings, but not where the sound
+  starts, ends and loops.
+- A multisample: one more zone, at the note that the file or its name says, or C3. It takes the
+  keys nearest to it from the zones next to it. While it is only tried, every key plays it.
+- A sampler or granular track: its sample is replaced, and a sampler cuts it into slices again.
+
+Claude's choices:
+
+- A sample at a note that a zone already has takes that zone's place, with its settings.
+- The browser for samples and the one for presets each remember their folder.
+- It shows 128 entries of a folder at most, like the preset browser.
+- A wavetable track has no "Load sample": it has two tables, and Random picks them.
+- "Load folder" on a multisample still isn't there.
+
 ## The card
 
 Decided on 2026-12-28 (#104), and used on the bento the same day.

@@ -683,7 +683,13 @@ impl Session {
     ) -> Result<(), &'static str> {
         // Safe: only this uses that memory, and there is only one session.
         let shelf = unsafe { &mut *(SHELF as *mut Shelf) };
+        self.browser.turn_to(self.screens.picks_samples());
         match ask {
+            PresetAsk::Load if self.browser.samples() => {
+                let path = self.browser.preset(shelf).ok_or("Choose a sample first")?;
+                self.load_single(time, path.as_str(), say)?;
+                self.screens.say("Loaded");
+            }
             PresetAsk::Load => {
                 let path = self.browser.preset(shelf).ok_or("Choose a preset first")?;
                 if !self.keep_trial(path.as_str()) {
@@ -883,6 +889,57 @@ impl Session {
         self.cut_slices(track);
         self.loaded(track, time.now().wrapping_sub(start), say);
         Ok(())
+    }
+
+    /// "Load" for a single sample (#55).
+    fn load_single(
+        &mut self,
+        time: &mut Millis,
+        path: &str,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        // A trial goes first: this starts from the track's own sounds.
+        self.untry();
+        self.screens.say("Loading...");
+        self.draw_all();
+        let track = self.screens.track();
+        let start = time.now();
+        let (card, volume) = files::open_card(time)?;
+        self.rest_screen();
+        self.engine.cut();
+        // If it fails, the track is as it was.
+        let put = self.put_single(time, (&card, &volume), track, path);
+        // The sample that was replaced may have no other use.
+        self.state.used = kit::tidy(self.project, self.bank, self.pool);
+        let sound = put?;
+        self.screens.choose_sound(track, sound);
+        self.loaded(track, time.now().wrapping_sub(start), say);
+        Ok(())
+    }
+
+    /// One sample from the card onto a track: see [`kit::put_sample`].
+    fn put_single(
+        &mut self,
+        time: &mut Millis,
+        (card, volume): (&Card, &Volume),
+        track: usize,
+        path: &str,
+    ) -> Result<usize, &'static str> {
+        let number = self.project.sample(path).ok_or("too many samples")?;
+        // New, or listed but missing when the project was opened.
+        let is_new = self.bank[number].channels == 0;
+        let root = self.ensure(time, (card, volume), track, number)?;
+        let same = |slot: &&Slot| usize::from(slot.sample) == number + 1;
+        let mut others = self.project.tracks.iter().flat_map(|track| &track.slots);
+        let other = others.find(same).filter(|_| !is_new);
+        let root = root.or(other.map(|slot| slot.root));
+        let root = root.or_else(|| sample::note_in_name(path)).unwrap_or(60);
+        let looped = self.bank[number].loop_end > 0;
+        let chosen = self.screens.sample_target();
+        let to = &mut self.project.tracks[track];
+        let sound = kit::put_sample(to, chosen, number as u16 + 1, root, looped)?;
+        self.cut_slices(track);
+        Ok(sound)
     }
 
     /// Give a track the sounds of a preset file (docs/shokado/formats.md).

@@ -10,7 +10,7 @@ use shokado_proto::engine::{Bank, Engine, SampleInfo, EMPTY_BANK};
 use shokado_proto::history::History;
 use shokado_proto::project::*;
 use shokado_proto::tables::Tables;
-use shokado_proto::ui::{Entry, Listing, PresetAsk, Studio, Trial, Ui};
+use shokado_proto::ui::{Entry, Listing, PresetAsk, Studio, Trial, Ui, ENTRIES};
 use shokado_proto::wavetable::{self, Dice};
 use shokado_proto::{instrument, kit, project_file, sample, slices, wav};
 
@@ -568,6 +568,9 @@ impl Machine {
     /// Show the open folder, and put the highlighted preset on the track while nothing else
     /// plays.
     pub fn serve_presets(&mut self, ui: &mut Ui) {
+        if ui.picks_samples() {
+            return self.serve_samples(ui);
+        }
         let shelf = self.library.shelf();
         let beside: Vec<&str> = shelf.beside.iter().map(String::as_str).collect();
         let entries: Vec<(&str, Entry)> = shelf
@@ -607,10 +610,64 @@ impl Machine {
         });
     }
 
+    /// The simulator has no card to browse for single samples: it lists those it has read,
+    /// and doesn't try them on the pads.
+    fn sample_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.sounds.keys().cloned().collect();
+        names.sort();
+        names.truncate(ENTRIES);
+        names
+    }
+
+    fn serve_samples(&mut self, ui: &mut Ui) {
+        self.stop_trying();
+        let names = self.sample_names();
+        let entries: Vec<(&str, Entry)> = names
+            .iter()
+            .map(|name| (name.rsplit('/').next().unwrap_or(name), Entry::Sample))
+            .collect();
+        ui.set_presets(&Listing {
+            path: "Card",
+            beside: &["Card"],
+            here: 0,
+            entries: &entries,
+            at: self.library.at,
+            tries: false,
+        });
+    }
+
+    fn load_single(&mut self, ui: &mut Ui) -> Option<String> {
+        let names = self.sample_names();
+        let path = names.get(self.library.at)?;
+        let (track, chosen) = (ui.track(), ui.sample_target());
+        let number = self.project.sample(path)?;
+        if self.bank[number].channels == 0 {
+            let sound = self.sounds.get(path)?.clone();
+            self.add(path, sound);
+        }
+        let root = sample::note_in_name(path).unwrap_or(60);
+        let looped = self.bank[number].loop_end > 0;
+        let to = &mut self.project.tracks[track];
+        match kit::put_sample(to, chosen, number as u16 + 1, root, looped) {
+            Ok(sound) => {
+                if to.kind == SAMPLER {
+                    slices::cut(to, &self.bank[number], &self.data);
+                }
+                ui.choose_sound(track, sound);
+                self.untidy = true;
+                Some("Loaded".into())
+            }
+            Err(why) => Some(format!("Not loaded: {why}")),
+        }
+    }
+
     /// Do what the preset browser asks for.
     pub fn preset(&mut self, ui: &mut Ui, ask: PresetAsk) -> Option<String> {
         let track = ui.track();
         match ask {
+            PresetAsk::Highlight(entry) if ui.picks_samples() => self.library.at = entry,
+            PresetAsk::Load if ui.picks_samples() => return self.load_single(ui),
+            _ if ui.picks_samples() => {}
             PresetAsk::Load => {
                 if self.tried.is_none() {
                     let entry = self.library.at;

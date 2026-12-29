@@ -1,6 +1,6 @@
-//! The folders of presets as the preset browser shows them, all of them in `/Presets`. A
-//! preset is a preset file (docs/shokado/formats.md), or a folder with one of the folder's
-//! own name in it.
+//! The card's folders as the browser shows them: the presets, all of them in `/Presets`, or
+//! the single samples, which are anywhere else (#55). A preset is a preset file
+//! (docs/shokado/formats.md), or a folder with one of the folder's own name in it.
 
 use core::cmp::Ordering;
 
@@ -13,6 +13,8 @@ use crate::{kit, preset};
 /// anywhere else (#104).
 pub const FOLDER: &str = "/Presets";
 const ENDING: &str = ".json";
+/// Folders at the top of the card that hold no samples of the user's (#104).
+const NOT_SAMPLES: [&str; 3] = ["Presets", "Projects", "Shokado"];
 
 /// One thing in the open folder.
 #[derive(Debug, Clone, Copy)]
@@ -47,6 +49,10 @@ pub struct Browser {
     /// The highlighted entry.
     pub at: usize,
     opened: bool,
+    /// It goes through the samples, not the presets.
+    samples: bool,
+    /// Where it was among the others.
+    other: (SamplePath, usize, bool),
 }
 
 impl Browser {
@@ -54,7 +60,32 @@ impl Browser {
         folder: SamplePath::EMPTY,
         at: 0,
         opened: false,
+        samples: false,
+        other: (SamplePath::EMPTY, 0, false),
     };
+
+    /// Go through the samples or through the presets, from where it last was there.
+    pub fn turn_to(&mut self, samples: bool) {
+        if self.samples != samples {
+            self.samples = samples;
+            let was = (self.folder, self.at, self.opened);
+            (self.folder, self.at, self.opened) = self.other;
+            self.other = was;
+        }
+    }
+
+    pub fn samples(&self) -> bool {
+        self.samples
+    }
+
+    /// The folder that it doesn't leave. The samples start at the card's root.
+    fn top(&self) -> &'static str {
+        if self.samples {
+            ""
+        } else {
+            FOLDER
+        }
+    }
 
     /// Do what moves about ask for, and read what is then open.
     pub fn walk(
@@ -67,11 +98,11 @@ impl Browser {
         let mut from = SamplePath::EMPTY;
         match ask {
             PresetAsk::Show if !self.opened => {
-                self.folder = top();
+                self.folder = SamplePath::new(self.top()).unwrap_or(SamplePath::EMPTY);
                 self.opened = true;
             }
             PresetAsk::Show => {}
-            PresetAsk::Up if is_top(self.folder.as_str()) => return Ok(()),
+            PresetAsk::Up if self.folder.as_str().eq_ignore_ascii_case(self.top()) => return Ok(()),
             PresetAsk::Up => {
                 let (parent, name) = split(self.folder.as_str());
                 from = join(&[name]).unwrap_or(SamplePath::EMPTY);
@@ -100,11 +131,12 @@ impl Browser {
             }
             _ => return Ok(()),
         }
-        let mut read = shelf.read(volume, disk, self.folder.as_str());
+        let mut read = shelf.read(volume, disk, self.folder.as_str(), self.samples);
         if read == Err(NOT_FOUND) {
             // Another card, or the folder is gone.
-            (self.folder, self.at) = (top(), 0);
-            read = shelf.read(volume, disk, FOLDER);
+            let top = SamplePath::new(self.top()).unwrap_or(SamplePath::EMPTY);
+            (self.folder, self.at) = (top, 0);
+            read = shelf.read(volume, disk, self.top(), self.samples);
         }
         if read == Err(NOT_FOUND) {
             // No presets on this card yet. Saving one makes the folder.
@@ -126,21 +158,23 @@ impl Browser {
         self.folder.as_str()
     }
 
-    /// The preset file of the highlighted entry, if that is a preset.
+    /// The file of the highlighted entry, if that is a preset or a sample.
     pub fn preset(&self, shelf: &Shelf) -> Option<SamplePath> {
         let entry = shelf.entries[..shelf.count].get(self.at)?;
         if entry.kind == Entry::Folder {
             return None;
         }
         let (folder, name) = (self.folder.as_str(), entry.name.as_str());
-        if entry.in_folder {
+        if entry.kind == Entry::Sample {
+            join(&[folder, "/", name])
+        } else if entry.in_folder {
             join(&[folder, "/", name, "/", name, ENDING])
         } else {
             join(&[folder, "/", name, ENDING])
         }
     }
 
-    /// Give the screens what was read. `tries`: the pads play the highlighted preset.
+    /// Give the screens what was read. `tries`: the pads play the highlighted entry.
     pub fn show(&self, shelf: &Shelf, tries: bool, ui: &mut Ui) {
         let path = self.folder.as_str().trim_start_matches('/');
         // Filled where they are: `from_fn` builds a second copy, which the stack has no
@@ -154,7 +188,7 @@ impl Browser {
             *to = (from.name.as_str(), from.kind);
         }
         ui.set_presets(&Listing {
-            path,
+            path: if path.is_empty() { "Card" } else { path },
             beside: &beside[..shelf.beside_count],
             here: shelf.here,
             entries: &entries[..shelf.count],
@@ -165,15 +199,22 @@ impl Browser {
 }
 
 impl Shelf {
-    /// Read the folder at `path`, and the folders next to it.
-    pub fn read(&mut self, volume: &Volume, disk: &mut impl Disk, path: &str) -> Result<(), Error> {
+    /// Read the folder at `path`, and the folders next to it: its presets, or its samples.
+    pub fn read(
+        &mut self,
+        volume: &Volume,
+        disk: &mut impl Disk,
+        path: &str,
+        samples: bool,
+    ) -> Result<(), Error> {
         (self.count, self.beside_count, self.here, self.more) = (0, 0, 0, false);
         let (parent, open) = split(path);
-        if is_top(path) {
+        if is_top(path, samples) {
+            let open = if samples { "Card" } else { open };
             self.beside[0] = join(&[open]).unwrap_or(SamplePath::EMPTY);
             self.beside_count = 1;
         } else {
-            self.read_beside(volume, disk, parent)?;
+            self.read_beside(volume, disk, parent, samples)?;
             let here = self.beside[..self.beside_count]
                 .iter()
                 .position(|name| name.as_str().eq_ignore_ascii_case(open));
@@ -183,10 +224,17 @@ impl Shelf {
         let mut folder = volume.folder_at(disk, path)?.ok_or(NOT_FOUND)?;
         while let Some(file) = volume.next(disk, &mut folder, &mut self.name)? {
             let name = self.name.as_str();
-            if hidden(name) {
+            if hidden(name) || (samples && path.is_empty() && kept_apart(name)) {
                 continue;
             }
-            let found = if file.folder {
+            let found = if samples {
+                let kind = match (file.folder, kit::is_sound(name)) {
+                    (true, _) => Some(Entry::Folder),
+                    (false, true) => Some(Entry::Sample),
+                    (false, false) => None,
+                };
+                kind.and_then(|kind| join(&[name]).map(|name| (name, kind, false)))
+            } else if file.folder {
                 match kind_inside(volume, disk, &file, name, &mut self.within)? {
                     Some(kind) => join(&[name]).map(|name| (name, kind, true)),
                     None => join(&[name]).map(|name| (name, Entry::Folder, false)),
@@ -222,14 +270,16 @@ impl Shelf {
         volume: &Volume,
         disk: &mut impl Disk,
         parent: &str,
+        samples: bool,
     ) -> Result<(), Error> {
         let mut folder = volume.folder_at(disk, parent)?.ok_or(NOT_FOUND)?;
         while let Some(file) = volume.next(disk, &mut folder, &mut self.name)? {
             let name = self.name.as_str();
-            if !file.folder || hidden(name) {
+            let apart = samples && parent.is_empty() && kept_apart(name);
+            if !file.folder || hidden(name) || apart {
                 continue;
             }
-            if kind_inside(volume, disk, &file, name, &mut self.within)?.is_some() {
+            if !samples && kind_inside(volume, disk, &file, name, &mut self.within)?.is_some() {
                 continue;
             }
             let Some(place) = self.beside.get_mut(self.beside_count) else {
@@ -246,18 +296,20 @@ impl Shelf {
     }
 }
 
-fn top() -> SamplePath {
-    join(&[FOLDER]).unwrap_or(SamplePath::EMPTY)
+fn is_top(path: &str, samples: bool) -> bool {
+    path.eq_ignore_ascii_case(if samples { "" } else { FOLDER })
 }
 
-fn is_top(path: &str) -> bool {
-    path.eq_ignore_ascii_case(FOLDER)
+fn kept_apart(name: &str) -> bool {
+    NOT_SAMPLES
+        .iter()
+        .any(|apart| name.eq_ignore_ascii_case(apart))
 }
 
 /// Whether a preset may be read or written there.
 pub fn holds(path: &str) -> bool {
     path.split_at_checked(FOLDER.len())
-        .is_some_and(|(folder, rest)| is_top(folder) && rest.starts_with('/'))
+        .is_some_and(|(folder, rest)| is_top(folder, false) && rest.starts_with('/'))
 }
 
 /// Folders first, then by name as people count.

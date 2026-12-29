@@ -89,6 +89,103 @@ pub fn zones(slots: &mut [Slot; SOUNDS]) {
     }
 }
 
+/// Put a single sample on a track, as "Load sample" does (#55): on a kit's pad `chosen`,
+/// as a zone of a multisample, or as the one sample of a sampler or granular track. A sound
+/// that it replaces keeps its settings, but not where it starts, ends and loops. `root` is
+/// the note the file names, `looped` whether it names a loop. Says which sound got it.
+pub fn put_sample(
+    track: &mut Track,
+    chosen: usize,
+    sample: u16,
+    root: u8,
+    looped: bool,
+) -> Result<usize, &'static str> {
+    let fresh = |slot: Slot| Slot {
+        sample,
+        start: 0,
+        end: 0,
+        loop_from: 0,
+        loop_to: 0,
+        ..slot
+    };
+    match track.kind {
+        DRUMS => {
+            let at = chosen.min(SOUNDS - 1);
+            let slot = &mut track.slots[at];
+            let empty = slot.sample == 0;
+            *slot = fresh(if empty { Slot::EMPTY } else { *slot });
+            Ok(at)
+        }
+        KEYS => {
+            let same = |slot: &Slot| slot.sample != 0 && slot.root == root;
+            if let Some(at) = track.slots.iter().position(same) {
+                track.slots[at] = fresh(track.slots[at]);
+                return Ok(at);
+            }
+            let free = track.slots.iter().position(|slot| slot.sample == 0);
+            let at = free.ok_or("a track takes no more zones")?;
+            track.slots[at] = Slot {
+                sample,
+                root,
+                mode: if looped { LOOP } else { GATE },
+                release: 100,
+                ..Slot::EMPTY
+            };
+            give_keys(&mut track.slots, at);
+            Ok(at)
+        }
+        SAMPLER | GRANULAR => {
+            let old = track.slots[0];
+            let first = if old.sample == 0 {
+                Slot {
+                    sample,
+                    root,
+                    mode: if track.kind == SAMPLER {
+                        ONE_SHOT
+                    } else {
+                        GATE
+                    },
+                    attack: if track.kind == GRANULAR { 20 } else { 0 },
+                    release: if track.kind == SAMPLER { 20 } else { 300 },
+                    ..Slot::EMPTY
+                }
+            } else {
+                Slot { root, ..fresh(old) }
+            };
+            track.slots.fill(Slot::EMPTY);
+            track.slots[0] = first;
+            track.preset = SamplePath::EMPTY;
+            Ok(0)
+        }
+        _ => Err("this kind of track takes no single sample"),
+    }
+}
+
+/// A new zone takes the keys nearest to its root from the zones next to it. What else was
+/// set of those stays, also layers of one root.
+fn give_keys(slots: &mut [Slot; SOUNDS], new: usize) {
+    let root = slots[new].root;
+    let others = || {
+        let with_root = slots.iter().enumerate();
+        let used = with_root.filter(move |(n, slot)| *n != new && slot.sample != 0);
+        used.map(|(_, slot)| slot.root)
+    };
+    let below = others().filter(|other| *other < root).max();
+    let above = others().filter(|other| *other > root).min();
+    let middle = |low: u8, high: u8| ((u16::from(low) + u16::from(high)) / 2) as u8;
+    let low = below.map_or(0, |below| middle(below, root) + 1);
+    let high = above.map_or(127, |above| middle(root, above));
+    for (n, slot) in slots.iter_mut().enumerate() {
+        if n == new {
+            (slot.low, slot.high) = (low, high);
+        } else if slot.sample != 0 && Some(slot.root) == below {
+            slot.high = slot.high.min(low.saturating_sub(1));
+        } else if slot.sample != 0 && Some(slot.root) == above {
+            slot.low = slot.low.max(high.saturating_add(1));
+        }
+    }
+}
+
 /// Forget the samples that no sound uses, and close the gaps they leave in the buffer.
 /// Nothing may be sounding. Returns how much of the buffer is used now.
 pub fn tidy(project: &mut Project, bank: &mut Bank, data: &mut [i16]) -> usize {
@@ -185,6 +282,55 @@ mod tests {
             keep_first(&mut kept, &mut count, SamplePath::new(name).unwrap());
         }
         assert_eq!(kept.map(|path| path.as_str().to_string()), ["1", "3", "4"]);
+    }
+
+    #[test]
+    fn a_new_zone_takes_keys_from_its_neighbours() {
+        let mut project = boxed();
+        let track = &mut project.tracks[0];
+        track.kind = KEYS;
+        for (n, root) in [48, 72, 72].into_iter().enumerate() {
+            (track.slots[n].sample, track.slots[n].root) = (n as u16 + 1, root);
+        }
+        zones(&mut track.slots);
+        // A second layer of the upper root.
+        (track.slots[2].low, track.slots[2].high) = (track.slots[1].low, track.slots[1].high);
+        track.slots[0].volume = 50;
+        let at = put_sample(track, 0, 4, 60, true).unwrap();
+        assert_eq!(at, 3);
+        let got: Vec<_> = track.slots[..4]
+            .iter()
+            .map(|slot| (slot.low, slot.high))
+            .collect();
+        assert_eq!(got, [(0, 54), (67, 127), (67, 127), (55, 66)]);
+        assert_eq!(track.slots[3].mode, LOOP);
+        // One of a root that is there takes that zone's place, with its settings.
+        track.slots[0].start = 10;
+        assert_eq!(put_sample(track, 0, 5, 48, false), Ok(0));
+        let first = track.slots[0];
+        assert_eq!((first.sample, first.start, first.volume), (5, 0, 50));
+        assert_eq!((first.low, first.high), (0, 54));
+    }
+
+    #[test]
+    fn a_pad_keeps_its_settings_for_a_new_sample() {
+        let mut project = boxed();
+        let track = &mut project.tracks[0];
+        track.kind = DRUMS;
+        track.slots[3] = Slot {
+            sample: 1,
+            start: 5,
+            end: 9,
+            tune: 2,
+            choke: 3,
+            ..Slot::EMPTY
+        };
+        assert_eq!(put_sample(track, 3, 2, 60, false), Ok(3));
+        let slot = track.slots[3];
+        assert_eq!((slot.sample, slot.start, slot.end), (2, 0, 0));
+        assert_eq!((slot.tune, slot.choke), (2, 3));
+        assert_eq!(put_sample(track, 4, 2, 60, false), Ok(4));
+        assert_eq!(track.slots[4].sample, 2);
     }
 
     #[test]
