@@ -636,7 +636,7 @@ impl Machine {
         });
     }
 
-    fn load_single(&mut self, ui: &mut Ui) -> Option<String> {
+    fn load_single(&mut self, ui: &mut Ui, add: bool) -> Option<String> {
         let names = self.sample_names();
         let path = names.get(self.library.at)?;
         let (track, chosen) = (ui.track(), ui.sample_target());
@@ -648,7 +648,7 @@ impl Machine {
         let root = sample::note_in_name(path).unwrap_or(60);
         let looped = self.bank[number].loop_end > 0;
         let to = &mut self.project.tracks[track];
-        match kit::put_sample(to, chosen, number as u16 + 1, root, looped) {
+        match kit::put_sample(to, chosen, number as u16 + 1, root, looped, add) {
             Ok(sound) => {
                 if to.kind == SAMPLER {
                     slices::cut(to, &self.bank[number], &self.data);
@@ -666,7 +666,9 @@ impl Machine {
         let track = ui.track();
         match ask {
             PresetAsk::Highlight(entry) if ui.picks_samples() => self.library.at = entry,
-            PresetAsk::Load if ui.picks_samples() => return self.load_single(ui),
+            PresetAsk::Load | PresetAsk::Replace | PresetAsk::KeepBoth if ui.picks_samples() => {
+                return self.load_single(ui, ask == PresetAsk::KeepBoth);
+            }
             _ if ui.picks_samples() => {}
             PresetAsk::Load => {
                 if self.tried.is_none() {

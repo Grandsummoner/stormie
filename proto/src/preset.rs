@@ -70,6 +70,7 @@ pub fn read(
     let kind = instrument.kind;
     let listed = list_of(kind);
     let mut count = 0;
+    let mut taken = [0; PADS];
     Json::new(text).object(|json, name| {
         if name != listed {
             return json.skip();
@@ -110,11 +111,15 @@ pub fn read(
                 }
                 _ => setting(json, name, &mut found.slot),
             })?;
+            found.sample = core::str::from_utf8(&sample[..length]).unwrap_or("");
             if kind == DRUMS {
                 let pad = pad.filter(|pad| (1..=PADS).contains(pad));
-                found.place = pad.ok_or("a pad without a number from 1 to 16")? - 1;
+                let pad = pad.ok_or("a pad without a number from 1 to 16")? - 1;
+                // A pad that is named again has one more sound that takes its turn (#67),
+                // [`PADS`] further on.
+                found.place = pad + PADS * taken[pad];
+                taken[pad] += usize::from(!found.sample.is_empty());
             }
-            found.sample = core::str::from_utf8(&sample[..length]).unwrap_or("");
             count += 1;
             if found.sample.is_empty() {
                 return Ok(());
@@ -362,7 +367,7 @@ pub fn write(
         let info = bank.get(number).copied().unwrap_or_default();
         write!(to, "{between}\n    {{").map_err(|_| NO_ROOM)?;
         if kit {
-            write!(to, "\"pad\": {}, ", place + 1).map_err(|_| NO_ROOM)?;
+            write!(to, "\"pad\": {}, ", place % PADS + 1).map_err(|_| NO_ROOM)?;
         }
         part(slot, within_folder(path.as_str(), folder), &info, to).map_err(|_| NO_ROOM)?;
         to.write_char('}').map_err(|_| NO_ROOM)?;
@@ -719,5 +724,24 @@ mod tests {
         ] {
             assert_eq!(read(bad, |_| Ok(())), Err(why), "{bad}");
         }
+    }
+}
+
+#[cfg(test)]
+mod alternative_tests {
+    use super::*;
+
+    #[test]
+    fn a_pad_named_again_gets_an_alternative() {
+        let text = r#"{"shokado": "drumkit", "version": 1, "pads": [
+            {"pad": 3, "sample": "a.wav"}, {"pad": 1, "sample": "b.wav"},
+            {"pad": 3, "sample": "c.wav"}, {"pad": 3, "sample": "d.wav"}]}"#;
+        let mut places = Vec::new();
+        read(text, |part| {
+            places.push(part.place);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(places, [2, 0, 2 + PADS, 2 + 2 * PADS]);
     }
 }

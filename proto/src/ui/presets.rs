@@ -33,6 +33,8 @@ pub(super) struct Browser {
     shown: bool,
     /// It goes through single samples, and this sound of the track is to get one (#55).
     sample_for: Option<u8>,
+    /// The pad that is to get it has a sound: what becomes of that is being asked (#67).
+    occupied: bool,
 }
 
 impl Browser {
@@ -49,6 +51,7 @@ impl Browser {
         trial: Trial::None,
         shown: false,
         sample_for: None,
+        occupied: false,
     };
 
     /// The name of the open folder.
@@ -167,7 +170,7 @@ impl Ui {
         let browser = &self.browser;
         // Not while a question or the keyboard is open: they are about the track's own
         // sounds.
-        let asking = browser.taken.is_some() || self.naming.is_some();
+        let asking = browser.taken.is_some() || browser.occupied || self.naming.is_some();
         let on_page = self.page == Page::Inst && self.tab() == PRESETS_TAB && !asking;
         let preset = browser.at < browser.count && browser.entries[browser.at].1 != Entry::Folder;
         (on_page && preset).then_some((self.track, browser.at))
@@ -224,6 +227,16 @@ impl Ui {
         }
     }
 
+    /// "Load" for a single sample onto a pad of a kit that has a sound: ask first.
+    pub(super) fn tap_load_sample(&mut self, project: &Project) -> bool {
+        let track = &project.tracks[self.track];
+        let has = self.picks_samples()
+            && track.kind == DRUMS
+            && track.slots[self.sample_target()].sample != 0;
+        self.browser.occupied = has;
+        has
+    }
+
     pub(super) fn tap_presets(&mut self, tap: Tap) {
         match tap {
             Tap::Folder(n) => self.ask(PresetAsk::Beside(usize::from(n))),
@@ -242,13 +255,14 @@ impl Ui {
                 self.name_for(keyboard::For::Preset, suggestion.as_str());
             }
             Tap::Ask(ask) => {
-                self.browser.taken = None;
+                (self.browser.taken, self.browser.occupied) = (None, false);
                 self.ask(ask);
-                if ask == PresetAsk::Load {
+                let save = ask == PresetAsk::Replace || ask == PresetAsk::KeepBoth;
+                if ask == PresetAsk::Load || (save && self.picks_samples()) {
                     self.tabs[Page::Inst as usize] = 0;
                 }
             }
-            _ => self.browser.taken = None,
+            _ => (self.browser.taken, self.browser.occupied) = (None, false),
         }
     }
 
@@ -280,6 +294,19 @@ impl Ui {
         }
         self.draw_folders(canvas);
         self.draw_entries(canvas);
+        if self.browser.occupied {
+            let title = text(format_args!("Pad {} has a sound", self.sample_target() + 1));
+            self.draw_question(
+                canvas,
+                title.as_str(),
+                "An alternative takes turns with it, at random.",
+                &[
+                    ("Replace", Tap::Ask(PresetAsk::Replace)),
+                    ("Add as alternative", Tap::Ask(PresetAsk::KeepBoth)),
+                    ("Cancel", Tap::CancelSave),
+                ],
+            );
+        }
         if let Some(name) = self.browser.taken {
             let line = text(format_args!("{}, in {}", name.as_str(), path.as_str()));
             self.draw_question(

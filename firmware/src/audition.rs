@@ -259,7 +259,7 @@ impl Session {
             let slots = unsafe { &*(OWN_SLOTS as *const [Slot; SOUNDS]) };
             to.slots.copy_from_slice(slots);
         }
-        self.put_single(time, (card, &volume), track, path.as_str())?;
+        self.put_single(time, (card, &volume), track, path.as_str(), false)?;
         self.trying.step = Step::Over;
         self.screens.set_trial(Trial::Ready);
         self.loaded(track, time.now().wrapping_sub(since), say);

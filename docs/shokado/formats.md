@@ -40,6 +40,8 @@ left out), and `loop` as `[first frame, frame behind the last]`.
 Up to 16 pads. `pad` is 1 to 16: 1 to 8 is the top row, 9 to 16 the bottom row. A pad that is
 left out is silent. Each has a `sample`, its part of the file, the sound settings and `mode`:
 `oneshot` (usual, plays to the end), `gate` (while held) or `loop` (round the loop while held).
+A pad that is named again has one more sound: they take turns, at random and never the same
+twice in a row. So do the zones of a multisample that have the same `keys` and velocities.
 
 ```json
 {

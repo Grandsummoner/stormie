@@ -145,6 +145,13 @@ impl Ui {
             let label = (label.as_str(), Face::B26);
             self.push_button(canvas, rect, label, style, Tap::Slot(slot as u8));
             self.draw_choke(canvas, studio, slot, (rect.x, rect.y));
+            // How many sounds take turns on this pad.
+            let turns = studio.project.tracks[self.track].turns(slot);
+            if turns > 1 {
+                let corner = Rect::new(rect.x + 108, rect.y + 54, 40, 20);
+                let many = text(format_args!("\u{d7}{turns}"));
+                canvas.text(corner, many.as_str(), Face::B14, color, Align::Right);
+            }
         }
     }
 

@@ -675,8 +675,11 @@ impl Ui {
         let one =
             matches!(setting, Pitch | Fine | Gain | SoundPan | LoopFade) && track.kind == SAMPLER;
         let keys = track.kind != DRUMS && !one;
+        // The sounds of a kit's pad that take turns are set together (#67).
+        let pad = track.kind == DRUMS;
         for (number, slot) in track.slots.iter_mut().enumerate() {
-            if (!keys && number != chosen) || slot.sample == 0 {
+            let meant = number == chosen || (pad && number % PADS == chosen);
+            if (!keys && !meant) || slot.sample == 0 {
                 continue;
             }
             let add = |value: i32, by, low, high| turned(value, steps, by, low, high);

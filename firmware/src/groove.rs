@@ -685,9 +685,12 @@ impl Session {
         let shelf = unsafe { &mut *(SHELF as *mut Shelf) };
         self.browser.turn_to(self.screens.picks_samples());
         match ask {
-            PresetAsk::Load if self.browser.samples() => {
+            PresetAsk::Load | PresetAsk::Replace | PresetAsk::KeepBoth
+                if self.browser.samples() =>
+            {
                 let path = self.browser.preset(shelf).ok_or("Choose a sample first")?;
-                self.load_single(time, path.as_str(), say)?;
+                let add = ask == PresetAsk::KeepBoth;
+                self.load_single(time, path.as_str(), add, say)?;
                 self.screens.say("Loaded");
             }
             PresetAsk::Load => {
@@ -896,6 +899,7 @@ impl Session {
         &mut self,
         time: &mut Millis,
         path: &str,
+        add: bool,
         say: &mut impl Write,
     ) -> Result<(), &'static str> {
         // A trial goes first: this starts from the track's own sounds.
@@ -908,7 +912,7 @@ impl Session {
         self.rest_screen();
         self.engine.cut();
         // If it fails, the track is as it was.
-        let put = self.put_single(time, (&card, &volume), track, path);
+        let put = self.put_single(time, (&card, &volume), track, path, add);
         // The sample that was replaced may have no other use.
         self.state.used = kit::tidy(self.project, self.bank, self.pool);
         let sound = put?;
@@ -924,6 +928,7 @@ impl Session {
         (card, volume): (&Card, &Volume),
         track: usize,
         path: &str,
+        add: bool,
     ) -> Result<usize, &'static str> {
         let number = self.project.sample(path).ok_or("too many samples")?;
         // New, or listed but missing when the project was opened.
@@ -937,7 +942,7 @@ impl Session {
         let looped = self.bank[number].loop_end > 0;
         let chosen = self.screens.sample_target();
         let to = &mut self.project.tracks[track];
-        let sound = kit::put_sample(to, chosen, number as u16 + 1, root, looped)?;
+        let sound = kit::put_sample(to, chosen, number as u16 + 1, root, looped, add)?;
         self.cut_slices(track);
         Ok(sound)
     }

@@ -432,11 +432,12 @@ fn presets_are_browsed_by_folder() {
 #[test]
 fn a_single_sample_is_picked_in_the_browser() {
     let mut setup = Setup::new();
+    setup.project.tracks[0].slots[10].sample = 0;
     setup.press(INST);
-    setup.tap(Tap::Slot(2));
+    setup.tap(Tap::Slot(10));
     setup.tap(Tap::LoadSample);
     assert!(setup.ui.picks_samples());
-    assert_eq!(setup.ui.sample_target(), 2);
+    assert_eq!(setup.ui.sample_target(), 10);
     assert_eq!(
         setup.ui.take_request(),
         Some(Request::Preset(PresetAsk::Show))
@@ -451,10 +452,24 @@ fn a_single_sample_is_picked_in_the_browser() {
     });
     assert_eq!(setup.ui.audition(), Some((0, 1)));
     setup.draw();
+    // The pad is empty, so nothing is asked.
     setup.tap(Tap::Ask(PresetAsk::Load));
     assert_eq!(
         setup.ui.take_request(),
         Some(Request::Preset(PresetAsk::Load))
+    );
+    assert!(setup.ui.picks_samples(), "the program still has to do it");
+    // On a pad with a sound: replace it, or add an alternative.
+    setup.ui.take_request();
+    setup.tap(Tap::Slot(0));
+    setup.tap(Tap::LoadSample);
+    setup.ui.take_request();
+    setup.tap(Tap::Ask(PresetAsk::Load));
+    assert_eq!(setup.ui.take_request(), None, "asks first");
+    setup.tap(Tap::Ask(PresetAsk::KeepBoth));
+    assert_eq!(
+        setup.ui.take_request(),
+        Some(Request::Preset(PresetAsk::KeepBoth))
     );
     assert!(setup.ui.picks_samples(), "the program still has to do it");
     assert_eq!(setup.ui.take_request(), None);

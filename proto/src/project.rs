@@ -369,6 +369,40 @@ impl Track {
         other
     }
 
+    /// Do two sounds take turns (#67)? On a kit those of one pad, which are
+    /// [`PADS`] apart. On a track of keys the zones with the same notes and velocities.
+    pub fn take_turns(&self, one: usize, other: usize) -> bool {
+        let (first, second) = (&self.slots[one], &self.slots[other]);
+        first.sample != 0
+            && second.sample != 0
+            && match self.kind {
+                DRUMS => one % PADS == other % PADS,
+                KEYS => {
+                    let played = |slot: &Slot| (slot.low, slot.high, slot.softest, slot.hardest);
+                    played(first) == played(second)
+                }
+                _ => one == other,
+            }
+    }
+
+    /// How many sounds take turns where this one is. 0 if there is none.
+    pub fn turns(&self, slot: usize) -> usize {
+        (0..SOUNDS)
+            .filter(|other| self.take_turns(slot, *other))
+            .count()
+    }
+
+    /// Which of the sounds that take turns with `slot` is played now: at random, never the
+    /// one that was `last`, which this remembers.
+    pub fn pick(&self, slot: usize, random: u32, last: &mut u16) -> usize {
+        let others =
+            || (0..SOUNDS).filter(|n| self.take_turns(slot, *n) && *n != usize::from(*last));
+        let count = others().count().max(1);
+        let picked = others().nth(random as usize % count).unwrap_or(slot);
+        *last = picked as u16;
+        picked
+    }
+
     /// Which of these notes have a sound, a bit for each. One look through the sounds, as
     /// the pads' lights ask often.
     pub fn sounding(&self, keys: &[u8; PADS]) -> u16 {

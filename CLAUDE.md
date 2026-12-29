@@ -630,8 +630,8 @@ so: flash that build's `bento1.bin` once. That is needed again only when a font 
 ## The fast memory
 
 A build loaded over USB also uses ITCM (64 KB at address 0), so that there is more room: the
-sound and the card's code run there (`firmware/fast-ram.x`), but not what reads project and
-preset files: it is full (59,840 of 65,536 bytes on 2026-12-28). The flashed build never does, so
+sound and the code that reads the card run there (`firmware/fast-ram.x`), but not what writes
+it, or reads project and preset files: it is full (it overflowed on 2026-12-29). The flashed build never does, so
 a mistake there can't keep it from starting. Works on the bento since 2026-12-28.
 
 - `memory.bin` ends in the code for ITCM, the two lengths and `SHOKFAST`. `load.rs` copies it.

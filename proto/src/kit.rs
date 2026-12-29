@@ -92,13 +92,15 @@ pub fn zones(slots: &mut [Slot; SOUNDS]) {
 /// Put a single sample on a track, as "Load sample" does (#55): on a kit's pad `chosen`,
 /// as a zone of a multisample, or as the one sample of a sampler or granular track. A sound
 /// that it replaces keeps its settings, but not where it starts, ends and loops. `root` is
-/// the note the file names, `looped` whether it names a loop. Says which sound got it.
+/// the note the file names, `looped` whether it names a loop. `add`, for a kit: the pad's
+/// sound stays, and the two take turns (#67). Says which sound to look at.
 pub fn put_sample(
     track: &mut Track,
     chosen: usize,
     sample: u16,
     root: u8,
     looped: bool,
+    add: bool,
 ) -> Result<usize, &'static str> {
     let fresh = |slot: Slot| Slot {
         sample,
@@ -110,10 +112,19 @@ pub fn put_sample(
     };
     match track.kind {
         DRUMS => {
-            let at = chosen.min(SOUNDS - 1);
-            let slot = &mut track.slots[at];
-            let empty = slot.sample == 0;
-            *slot = fresh(if empty { Slot::EMPTY } else { *slot });
+            let at = chosen.min(PADS - 1);
+            let old = track.slots[at];
+            let empty = old.sample == 0;
+            let new = fresh(if empty { Slot::EMPTY } else { old });
+            let mut others = (at + PADS..SOUNDS).step_by(PADS);
+            if add && !empty {
+                let free = others.find(|n| track.slots[*n].sample == 0);
+                track.slots[free.ok_or("that pad takes no more sounds")?] = new;
+            } else {
+                // In place of all that took turns there.
+                others.for_each(|n| track.slots[n] = Slot::EMPTY);
+                track.slots[at] = new;
+            }
             Ok(at)
         }
         KEYS => {
@@ -296,7 +307,7 @@ mod tests {
         // A second layer of the upper root.
         (track.slots[2].low, track.slots[2].high) = (track.slots[1].low, track.slots[1].high);
         track.slots[0].volume = 50;
-        let at = put_sample(track, 0, 4, 60, true).unwrap();
+        let at = put_sample(track, 0, 4, 60, true, false).unwrap();
         assert_eq!(at, 3);
         let got: Vec<_> = track.slots[..4]
             .iter()
@@ -306,7 +317,7 @@ mod tests {
         assert_eq!(track.slots[3].mode, LOOP);
         // One of a root that is there takes that zone's place, with its settings.
         track.slots[0].start = 10;
-        assert_eq!(put_sample(track, 0, 5, 48, false), Ok(0));
+        assert_eq!(put_sample(track, 0, 5, 48, false, false), Ok(0));
         let first = track.slots[0];
         assert_eq!((first.sample, first.start, first.volume), (5, 0, 50));
         assert_eq!((first.low, first.high), (0, 54));
@@ -325,12 +336,28 @@ mod tests {
             choke: 3,
             ..Slot::EMPTY
         };
-        assert_eq!(put_sample(track, 3, 2, 60, false), Ok(3));
+        assert_eq!(put_sample(track, 3, 2, 60, false, false), Ok(3));
         let slot = track.slots[3];
         assert_eq!((slot.sample, slot.start, slot.end), (2, 0, 0));
         assert_eq!((slot.tune, slot.choke), (2, 3));
-        assert_eq!(put_sample(track, 4, 2, 60, false), Ok(4));
+        assert_eq!(put_sample(track, 4, 2, 60, false, false), Ok(4));
         assert_eq!(track.slots[4].sample, 2);
+        // Another sound for pad 4, which takes turns with it.
+        assert_eq!(put_sample(track, 3, 9, 60, false, true), Ok(3));
+        let other = track.slots[3 + PADS];
+        assert_eq!((other.sample, other.tune, other.choke), (9, 2, 3));
+        assert_eq!((track.turns(3), track.turns(4)), (2, 1));
+        let mut last = u16::MAX;
+        let mut before = None;
+        for random in 0..20 {
+            let picked = track.pick(3, random * 7 + 1, &mut last);
+            assert!([3, 3 + PADS].contains(&picked));
+            assert_ne!(before, Some(picked), "twice in a row");
+            before = Some(picked);
+        }
+        // Replacing leaves only the new one.
+        assert_eq!(put_sample(track, 3, 5, 60, false, false), Ok(3));
+        assert_eq!(track.turns(3), 1);
     }
 
     #[test]

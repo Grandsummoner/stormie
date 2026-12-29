@@ -313,6 +313,24 @@ impl Ui {
         self.release_roll(studio);
     }
 
+    /// One shot, gate, loop and round again, for the chosen sound.
+    fn next_mode(&mut self, project: &mut Project) {
+        let chosen = usize::from(self.chosen[self.track]);
+        let track = &mut project.tracks[self.track];
+        let mode = (track.slots[chosen].mode + 1) % 3;
+        if track.kind == SAMPLER {
+            // All slices, as nobody wants to set each of them.
+            let used = track.slots.iter_mut().filter(|slot| slot.sample != 0);
+            used.for_each(|slot| slot.mode = mode);
+        } else {
+            let together = |n: &usize| track.kind == DRUMS && n % PADS == chosen;
+            for n in (0..SOUNDS).filter(together) {
+                track.slots[n].mode = mode;
+            }
+            track.slots[chosen].mode = mode;
+        }
+    }
+
     fn tap(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {
         // Anything chosen, or a tap beside it, closes the menu.
         self.menu_open = tap == Tap::Menu && !self.menu_open;
@@ -341,18 +359,7 @@ impl Ui {
             Tap::Chords | Tap::Arp | Tap::Hold => self.tap_play(tap, studio.project),
             Tap::LoadFolder => self.say("Choosing a folder isn't designed yet"),
             Tap::Keep(what) => self.tap_keep(what, studio.project),
-            Tap::Mode => {
-                let chosen = usize::from(self.chosen[self.track]);
-                let track = &mut studio.project.tracks[self.track];
-                let mode = (track.slots[chosen].mode + 1) % 3;
-                if track.kind == SAMPLER {
-                    // All slices, as nobody wants to set each of them.
-                    let used = track.slots.iter_mut().filter(|slot| slot.sample != 0);
-                    used.for_each(|slot| slot.mode = mode);
-                } else {
-                    track.slots[chosen].mode = mode;
-                }
-            }
+            Tap::Mode => self.next_mode(studio.project),
             Tap::LoadSample => self.pick_sample(),
             Tap::Preset(track) => {
                 self.choose_track(usize::from(track));
@@ -395,6 +402,7 @@ impl Ui {
             | Tap::PartLeft
             | Tap::PartRight
             | Tap::RemovePart => arrange::tap(self, tap, studio),
+            Tap::Ask(PresetAsk::Load) if self.tap_load_sample(studio.project) => {}
             Tap::Folder(_) | Tap::Entry(_) | Tap::Ask(_) | Tap::CancelSave => self.tap_presets(tap),
             Tap::Later => self.say("Not designed yet"),
             Tap::Select => self.toggle_select(),

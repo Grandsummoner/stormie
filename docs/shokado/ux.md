@@ -199,7 +199,23 @@ bento). Every loop is blended over at least 2 ms, which takes a click away witho
 anything else. While the chosen sound loops, a knob sets "Loop fade", in percent of the loop: on
 a kit the eighth, on a multisample the eighth in place of Resonance (which is on the Filter tab),
 on a sampler the fifth in place of Pan. Which knob, and the 2 ms, were Claude's choice.
-Round-robin, the other half of #67, isn't built.
+## Alternatives (round-robin)
+
+The other half of #67, decided on 2026-12-27, built on 2026-12-29, not tried on the bento.
+Several sounds for one pad or zone take turns, at random and never the same twice in a row.
+
+- On the bento: "Load sample" onto a kit's pad that has a sound asks "Replace" or "Add as
+  alternative". The pad shows how many it has.
+- In a preset file: a kit names the pad again, a multisample has zones with the same notes and
+  velocities ([formats.md](formats.md)).
+
+Claude's choices:
+
+- A pad's knobs and its mode set all of its sounds together. Start, end and loop points are
+  those of the first only.
+- "Replace" takes away all of the pad's alternatives.
+- There is no way yet to take one alternative away, or to add one to a zone of a multisample on
+  the bento.
 
 ## Envelope and Filter
 

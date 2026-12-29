@@ -12,8 +12,10 @@
     *(.text.*13shokado_proto8granular*Clouds*)
     *(.text.*13shokado_proto9wavetable*Oscillators*)
     *(.text.*10fast_stack3run4call*run_sound*)
-    /* The card and its files: only the first core uses them. */
-    *(.text.*13shokado_proto5exfat*)
+    /* The card and reading its files: only the first core does that. Writing them isn't
+       needed quickly, and there is no room for it (#67). */
+    *(.text.*13shokado_proto5exfatNt*)
+    *(.text.*13shokado_proto5exfat4Disk*)
     . = ALIGN(8); /* the memory checks itself in eights */
     __itcm_end = .;
   } > ITCM

@@ -925,6 +925,8 @@ pub struct Engine {
     part_start: u32,
     /// What the sweep's filter remembers.
     sweep: effects::State,
+    /// Which of the sounds that take turns was last played, for each track and pad (#67).
+    turns: [[u16; PADS]; TRACKS],
     block: [[f32; 2]; BLOCK],
     block_at: usize,
     playing: bool,
@@ -993,6 +995,7 @@ impl Engine {
             scene_next: None,
             part_start: 0,
             sweep: effects::State::NONE,
+            turns: [[u16::MAX; PADS]; TRACKS],
             block: [[0.0; 2]; BLOCK],
             block_at: BLOCK,
             playing: false,
@@ -1045,6 +1048,7 @@ impl Engine {
             addr_of_mut!((*new).scene_next).write(None);
             addr_of_mut!((*new).part_start).write(0);
             addr_of_mut!((*new).sweep).write(effects::State::NONE);
+            addr_of_mut!((*new).turns).write([[u16::MAX; PADS]; TRACKS]);
             addr_of_mut!((*new).block).write_bytes(0, 1);
             addr_of_mut!((*new).block_at).write(BLOCK);
             addr_of_mut!((*new).playing).write(false);
@@ -1510,9 +1514,13 @@ impl Engine {
         let Some(of) = source.project.tracks.get(track) else {
             return;
         };
-        let Some(n) = of.slot_for(struck.key, struck.velocity) else {
+        let Some(mut n) = of.slot_for(struck.key, struck.velocity) else {
             return;
         };
+        if of.turns(n) > 1 && track < TRACKS {
+            self.stir();
+            n = of.pick(n, self.random, &mut self.turns[track][n % PADS]);
+        }
         // In mono and legato, the note that this one takes over from.
         let mut from = 0;
         if one_at_a_time(of) && struck.together == 1 {
