@@ -1235,6 +1235,54 @@ fn what_was_just_played_is_kept_as_a_pattern() {
 }
 
 #[test]
+fn a_jam_becomes_the_song() {
+    let mut setup = Setup::new();
+    // Pattern B of track 0 has a note, C is empty for muting with H.
+    for number in [0, 1] {
+        setup.project.tracks[0].patterns[number].add(crate::project::Note {
+            start: 0,
+            length: STEP as u16,
+            key: FIRST_PAD,
+            velocity: 100,
+            chance: 100,
+        });
+    }
+    setup.press(buttons::LAUNCH);
+    setup.draw();
+    setup.tap(Tap::Menu);
+    setup.draw();
+    setup.tap(Tap::Jam);
+    setup.press(PLAY);
+    // A bar at 120 beats a minute. Two bars of the first scene, then B on track 0.
+    let bar = 96_000;
+    let go = |setup: &mut Setup, halves: usize| {
+        for _ in 0..halves {
+            setup.hear(bar / 2);
+            setup.with(|ui, studio| ui.follow(studio));
+        }
+    };
+    go(&mut setup, 3);
+    setup.engine.queue(0, 1);
+    go(&mut setup, 5);
+    setup.with(|ui, studio| ui.toggle_mute(0, studio.project));
+    go(&mut setup, 2);
+    setup.press(STOP);
+    setup.with(|ui, studio| ui.follow(studio));
+    let parts: Vec<_> = setup.project.song[..usize::from(setup.project.song_len)]
+        .iter()
+        .map(|part| {
+            let scene = setup.project.scenes[usize::from(part.scene)];
+            (scene[0], part.repeats)
+        })
+        .collect();
+    // The first scene was there already. The mute is an empty pattern, H.
+    assert_eq!(parts, [(0, 2), (1, 2), (7, 1)]);
+    assert_eq!(setup.project.song[0].scene, 0);
+    assert_eq!(setup.project.tracks[0].mute, 0, "it is in the song now");
+    assert!(!setup.ui.jam.on());
+}
+
+#[test]
 fn every_tab_has_an_icon_of_its_own() {
     let mut setup = Setup::new();
     for page in [Page::Inst, Page::Mixer, Page::Fx, Page::Proj] {

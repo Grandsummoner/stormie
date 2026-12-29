@@ -101,6 +101,7 @@ impl Ui {
 
     /// What the menu offers here: actions, never places.
     pub(super) fn menu(&self, project: &Project) -> &'static [(&'static str, Tap)] {
+        let jamming = self.jam.on();
         match self.page {
             Page::Tracks => &[
                 ("Voice priority", Tap::Question(Question::Priority)),
@@ -110,15 +111,30 @@ impl Ui {
                 ("Quantize", Tap::Question(Question::Quantize)),
                 ("Humanize", Tap::Question(Question::Humanize)),
             ],
-            Page::Launch => &[
+            Page::Launch if jamming => &[
+                ("End jam", Tap::Jam),
                 ("Copy pattern", Tap::CopyPattern),
                 ("Paste pattern", Tap::PastePattern),
             ],
-            Page::Scene => &[
+            Page::Launch => &[
+                ("Record jam", Tap::Jam),
+                ("Copy pattern", Tap::CopyPattern),
+                ("Paste pattern", Tap::PastePattern),
+            ],
+            Page::Scene if jamming => &[
+                ("End jam", Tap::Jam),
                 ("Save playing here", Tap::OverwriteScene),
                 ("Save as new scene", Tap::SaveScene),
                 ("Rename scene", Tap::RenameScene),
             ],
+            Page::Scene => &[
+                ("Record jam", Tap::Jam),
+                ("Save playing here", Tap::OverwriteScene),
+                ("Save as new scene", Tap::SaveScene),
+                ("Rename scene", Tap::RenameScene),
+            ],
+            Page::Song if jamming => &[("End jam", Tap::Jam)],
+            Page::Song => &[("Record jam", Tap::Jam)],
             Page::Inst if self.shown_tab(project) == PRESETS_TAB => &[
                 ("Rename", Tap::Later),
                 ("Move to folder", Tap::Later),

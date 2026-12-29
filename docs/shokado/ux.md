@@ -523,6 +523,26 @@ remembered also without Rec, and one press turns it into a pattern.
 - Notes keep their place in the bars, on the grid or as played as for recording.
 - Not built: guessing the tempo of what is played while the sequencer is stopped.
 
+## Record a jam into Song
+
+Decided on 2026-12-28 (#90), with the details left to Claude: patterns and scenes are launched
+live, and the bento writes down what was done and lays it out in Song.
+
+- "Record jam" in the menu of Launch, Scene or Song. Rec stays what it is everywhere: it records
+  the pads.
+- While the sequencer plays, each bar is noted: the pattern that every track plays in the
+  middle of it. You can change pages and play meanwhile.
+- It ends with Stop or "End jam", and then takes the place of the song. Undo brings the old one
+  back.
+- Bars that sound the same make one part. A combination that is a scene already uses it, any
+  other becomes a new scene, without a mix of its own.
+- A muted track is noted as playing an empty pattern, the last one from H back, and is then
+  unmuted so that the song can bring it back. With no empty pattern its mute isn't noted.
+- A part lasts a whole number of its longest pattern, so a change in the middle of a long one is
+  rounded.
+- With no room for more scenes or parts, the song ends there.
+- Not noted: the mixer's levels, effects and fills.
+
 ## Resample
 
 Decided on 2026-12-28 (#69): record what the bento plays, the whole mix or one track, with

@@ -156,7 +156,7 @@ impl Ui {
             self.playhead * BAR / BEAT
         };
         let resampling = studio.engine.take.state() == resample::State::Recording;
-        let color = match (self.recording || resampling, playing) {
+        let color = match (self.recording || resampling || self.jam.on(), playing) {
             (true, _) => RED,
             (false, true) => GREEN,
             (false, false) => DIM,

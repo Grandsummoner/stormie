@@ -9,6 +9,7 @@ pub mod canvas;
 mod draw;
 pub mod faces;
 mod input;
+mod jam;
 mod keyboard;
 mod knobs;
 mod lights;
@@ -428,6 +429,8 @@ enum Tap {
     Notes(select::NoteAction),
     CopyPattern,
     PastePattern,
+    /// Start or end recording a jam into the song.
+    Jam,
     /// What a menu asks before doing it.
     Question(Question),
     /// The answer: the number of the button in the question.
@@ -577,6 +580,8 @@ pub struct Ui {
     system_changed: bool,
     /// What the pads played since the sequencer started.
     played: played::Played,
+    /// A live jam being recorded into the song.
+    jam: jam::Jam,
     /// What a recording of the output is of, [`crate::resample::MIX`] or a track, and how
     /// long, a place in [`crate::resample::LENGTHS`].
     take_source: u8,
@@ -675,6 +680,7 @@ unsafe fn write_own(at: *mut Ui) {
         pad_at: 0,
         system_changed: false,
         played: played::Played::NONE,
+        jam: jam::Jam::NONE,
         take_source: resample::MIX,
         take_length: 0,
         view: View::Project,
@@ -934,6 +940,7 @@ impl Ui {
         (self.roll, self.last_tap) = ([roll::Roll::NEW; TRACKS], None);
         self.playhead = 0;
         self.played.clear();
+        self.jam = jam::Jam::NONE;
         (self.muted, self.soloed) = (0, 0);
         (self.coming, self.song_part) = (None, None);
         self.extras.scene_sounds = [SceneSound::EMPTY; SCENES];

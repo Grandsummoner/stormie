@@ -313,7 +313,7 @@ impl Ui {
         }
     }
 
-    fn toggle_mute(&mut self, track: usize, project: &mut Project) {
+    pub(super) fn toggle_mute(&mut self, track: usize, project: &mut Project) {
         self.muted ^= 1 << track;
         self.apply_mutes(project);
     }
@@ -458,6 +458,7 @@ impl Ui {
             Tap::CopyPattern => self.copy_pattern(studio),
             Tap::PastePattern => self.paste_pattern(studio, false),
             Tap::Question(edit) => self.question = Some(edit),
+            Tap::Jam => self.toggle_jam(studio),
             Tap::Dismiss => self.question = None,
             Tap::Key(_)
             | Tap::KeySpace
