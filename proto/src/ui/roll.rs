@@ -25,7 +25,7 @@ pub(super) const SPANS: [(&str, u32); 4] = [
 /// How many rows are on the screen.
 pub(super) const ROW_COUNTS: [u8; 4] = [8, 10, 12, 14];
 /// Width of the end marker in the ruler, and how far from it a finger still gets it.
-pub(super) const MARKER: i32 = 18;
+pub(super) const MARKER: i32 = 32;
 const MARKER_REACH: i32 = 40;
 /// A finger that moved less than this is still a tap.
 const SLOP: i32 = 10;
@@ -300,6 +300,7 @@ impl Ui {
         let view = self.roll_view(studio.project, number);
         self.roll[self.track].scroll = view.scroll as u16;
         let ticks = studio.project.tracks[self.track].patterns[number].ticks();
+        // The handle is before the end.
         let marker = view.x(ticks) - MARKER / 2;
         let grip = if (at.0 - marker).abs() <= MARKER_REACH {
             Grip::End

@@ -156,6 +156,10 @@ sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried
 - Room is to be left for a lane under the notes, for drawing velocity and automation later.
 - The pattern's length is set by dragging the end marker in the ruler. While it is dragged, the
   length is shown in words, such as "3 bars 3 beats" (#100).
+  Since 2026-12-29 (#109), as the marker was easy to miss: it is a handle in the track's
+  colour with grip lines, a line in that colour goes down the roll at the end, and the length
+  is always written beside it, or at the right edge of the ruler when the end is off the
+  screen. Claude's choice of those proposed, not tried on the bento.
 - Left and Right step through the bars. Up and Down jump an octave, or on a kit a page of
   sounds.
 - Swing is only on Proj.

@@ -64,16 +64,8 @@ impl Ui {
         if let Some(x) = head.filter(|x| (view.left..WIDTH as i32 - 2).contains(x)) {
             canvas.fill(Rect::new(x, TOP, 3, view.rows * view.row_high()), GREEN);
         }
-        // What is after the pattern's end, and its marker.
+        self.draw_end(canvas, pattern.steps, view.x(pattern.ticks()), &view);
         let end = view.x(pattern.ticks());
-        if end < WIDTH as i32 {
-            let from = end.max(view.left);
-            let after = Rect::new(from, TOP, WIDTH as i32 - from, view.rows * view.row_high());
-            canvas.dim(after);
-        }
-        if (view.left + MARKER..=WIDTH as i32).contains(&end) {
-            canvas.round(Rect::new(end - MARKER - 2, 3, MARKER, 22), 4, WHITE);
-        }
         if self.press.is_some_and(|press| press.drags_the_end()) {
             let words = length_words(pattern.steps);
             let wide = width(words.as_str(), Face::B26) + 32;
@@ -87,6 +79,42 @@ impl Ui {
         let rows = view.rows * view.row_high();
         self.area(Rect::new(view.left, TOP, view.wide(), rows), Tap::Grid);
         self.draw_selecting(canvas, pattern, (self.track, number), &view);
+    }
+
+    /// What is after the pattern's end, the line and the handle there that can be dragged,
+    /// and how long the pattern is.
+    fn draw_end(&self, canvas: &mut Canvas, steps: u16, end: i32, view: &View) {
+        let color = TRACK_COLORS[self.track];
+        let high = view.rows * view.row_high();
+        if end < WIDTH as i32 {
+            let from = end.max(view.left);
+            canvas.dim(Rect::new(from, TOP, WIDTH as i32 - from, high));
+        }
+        let words = length_words(steps);
+        let wide = width(words.as_str(), Face::B18) + 16;
+        let shown = (view.left + MARKER..=WIDTH as i32).contains(&end);
+        if shown {
+            canvas.fill(Rect::new(end - 3, TOP, 3, high), color);
+            let handle = Rect::new(end - MARKER, 1, MARKER, TOP - 2);
+            canvas.round(handle, 5, color);
+            // Grip lines, as on things that are dragged.
+            for n in 0..3 {
+                let line = Rect::new(handle.x + 8 + n * 7, 7, 3, TOP - 14);
+                canvas.fill(line, INK);
+            }
+        }
+        // Past the handle where there is room, else before it. With the end off the screen,
+        // at the right edge.
+        let left = match (shown, end + 8 + wide <= WIDTH as i32) {
+            (true, true) => end + 8,
+            (true, false) => end - MARKER - 8 - wide,
+            (false, _) => WIDTH as i32 - wide - 4,
+        };
+        if left >= view.left {
+            let label = Rect::new(left, 2, wide, TOP - 4);
+            canvas.round(label, 5, BACKGROUND);
+            canvas.text(label, words.as_str(), Face::B18, TEXT, Align::Center);
+        }
     }
 
     /// The Select button in the corner, and while it is on, the box being drawn and what can
