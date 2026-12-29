@@ -464,6 +464,35 @@ fn swing_delays_every_second_step() {
     assert_eq!(setup.starts(24_000), [0, 9000, 12_000, 21_000]);
 }
 
+/// Which parts a song of five plays, one after the other, from this one on.
+fn parts_of(from: u8, to: u8, first: usize) -> Vec<usize> {
+    let mut setup = Setup::new();
+    setup.project.song_len = 5;
+    (setup.project.song_from, setup.project.song_to) = (from, to);
+    setup.engine.play(&setup.project, true);
+    setup.engine.seek(&setup.project, first as u32 * BAR);
+    setup.hear(100);
+    let mut parts = Vec::new();
+    for _ in 0..8 {
+        parts.extend(setup.engine.part());
+        setup.hear(96_000);
+    }
+    parts
+}
+
+#[test]
+fn a_song_repeats_what_the_loop_says() {
+    assert_eq!(parts_of(0, 0, 0), [0, 1, 2, 3, 4, 0, 1, 2]);
+    assert_eq!(parts_of(1, 3, 0), [0, 1, 2, 1, 2, 1, 2, 1]);
+    assert_eq!(parts_of(2, 0, 0), [0, 1, 2, 3, 4, 2, 3, 4]);
+    assert_eq!(parts_of(3, 4, 0), [0, 1, 2, 3, 3, 3, 3, 3]);
+    // Started behind it, the song goes on to its end, then into the loop.
+    assert_eq!(parts_of(0, 2, 3), [3, 4, 0, 1, 0, 1, 0, 1]);
+    // Numbers from a file, or from before parts were removed.
+    assert_eq!(parts_of(9, 3, 0), [0, 1, 2, 3, 4, 4, 4, 4]);
+    assert_eq!(parts_of(3, 2, 0), [0, 1, 2, 3, 3, 3, 3, 3]);
+}
+
 #[test]
 fn a_new_pattern_waits_for_the_end() {
     let mut setup = Setup::new();
@@ -518,7 +547,7 @@ fn recording() {
         let start = (step * STEP) as u16;
         let got = setup
             .engine
-            .record(&mut setup.project, 0, FIRST_PAD + 1, 127);
+            .record(&mut setup.project, 0, (FIRST_PAD + 1, 127), Timing::Grid);
         assert_eq!(got, Some((0, start)));
         heard.extend(setup.starts(200_000 - when).iter().map(|n| n + when));
         // Once as played, then on the step in each later round, and not twice in the first.
@@ -535,11 +564,105 @@ fn recording() {
     }
 }
 
+/// Hit a pad after this many moments and record it as played. Returns when it sounded, then
+/// and in the next round.
+fn recorded(when: usize, swing: u8) -> (Setup, Vec<usize>) {
+    let mut setup = Setup::new();
+    setup.project.swing = swing;
+    setup.engine.play(&setup.project, false);
+    setup.hear(when);
+    setup.on(FIRST_PAD + 1);
+    let hit = (FIRST_PAD + 1, 127);
+    let got = setup
+        .engine
+        .record(&mut setup.project, 0, hit, Timing::Played);
+    assert!(got.is_some());
+    let after = setup.starts(192_000 - when);
+    let starts = after.iter().map(|n| n + when).collect();
+    (setup, starts)
+}
+
+#[test]
+fn as_played_a_note_stays_where_it_was() {
+    // A tick is 250 moments, and a bar 96,000.
+    for when in [3_100, 8_100, 94_900] {
+        let (setup, starts) = recorded(when, 50);
+        let start = setup.project.tracks[0].patterns[0].notes()[0].start;
+        assert_eq!(usize::from(start), when / 250, "{when}");
+        assert_eq!(
+            starts.len(),
+            2,
+            "once as played, once a round later: {when}"
+        );
+        assert!((starts[1] - starts[0]).abs_diff(96_000) <= 250, "{when}");
+    }
+}
+
+#[test]
+fn swing_moves_no_note_that_was_recorded_as_played() {
+    // The second sixteenth comes 12 ticks late at the most swing. A hit in those 12 ticks
+    // goes to whichever is nearer, everything else back to where it was.
+    for tick in 0..48 {
+        let when = tick * 250 + 100;
+        let (_, starts) = recorded(when, 75);
+        assert_eq!(starts.len(), 2, "tick {tick}: {starts:?}");
+        let moved = (starts[1] - starts[0]).abs_diff(96_000);
+        let most = if (24..36).contains(&tick) { 7 } else { 1 };
+        assert!(moved <= most * 250, "tick {tick}: {moved}");
+    }
+}
+
+#[test]
+fn what_was_just_recorded_is_not_heard_twice() {
+    // A chord a little early, and with swing a hit after an off-beat's place but before its
+    // sound.
+    let chord = [FIRST_PAD + 1, FIRST_PAD + 2, FIRST_PAD + 3];
+    for (when, swing) in [(5_000, 50), (6_600, 75), (8_600, 75), (95_000, 60)] {
+        for timing in [Timing::Grid, Timing::Played] {
+            let mut setup = Setup::new();
+            setup.project.tracks[0].slots[3].sample = 1;
+            setup.project.swing = swing;
+            setup.engine.play(&setup.project, false);
+            setup.hear(when);
+            for key in chord {
+                setup.on(key);
+                let hit = (key, 127);
+                setup.engine.record(&mut setup.project, 0, hit, timing);
+            }
+            // Each strike makes the engine a little older.
+            setup.hear(6_000);
+            assert_eq!(setup.engine.age, 3, "{when} {timing:?}");
+            setup.hear(96_000);
+            assert_eq!(setup.engine.age, 6, "a round later: {when} {timing:?}");
+        }
+    }
+}
+
+#[test]
+fn as_played_the_same_hit_again_takes_the_place_of_the_first() {
+    let mut setup = Setup::new();
+    setup.engine.play(&setup.project, false);
+    let mut now = 0;
+    // Twice nearly the same, across the end of the round, then a different one.
+    for (when, count) in [(95_500, 1), (96_700, 1), (99_700, 2)] {
+        setup.hear(when - now);
+        now = when;
+        let hit = (FIRST_PAD, 100);
+        setup
+            .engine
+            .record(&mut setup.project, 0, hit, Timing::Played);
+        let notes = setup.project.tracks[0].patterns[0].notes();
+        assert_eq!(notes.len(), count, "{when}");
+    }
+}
+
 #[test]
 fn nothing_is_recorded_when_stopped() {
     let mut setup = Setup::new();
     assert_eq!(
-        setup.engine.record(&mut setup.project, 0, FIRST_PAD, 100),
+        setup
+            .engine
+            .record(&mut setup.project, 0, (FIRST_PAD, 100), Timing::Grid),
         None
     );
 }
@@ -871,10 +994,14 @@ fn a_note_just_before_the_end_of_a_count_in_is_recorded_as_the_first() {
     setup.engine.play(&setup.project, false);
     setup.engine.count_in();
     setup.hear(3 * BEAT_MOMENTS);
-    let early = setup.engine.record(&mut setup.project, 0, FIRST_PAD, 100);
+    let early = setup
+        .engine
+        .record(&mut setup.project, 0, (FIRST_PAD, 100), Timing::Grid);
     assert_eq!(early, None, "a whole beat early");
     setup.hear(BEAT_MOMENTS - 1000);
-    let close = setup.engine.record(&mut setup.project, 0, FIRST_PAD, 100);
+    let close = setup
+        .engine
+        .record(&mut setup.project, 0, (FIRST_PAD, 100), Timing::Grid);
     assert_eq!(close, Some((0, 0)));
 }
 

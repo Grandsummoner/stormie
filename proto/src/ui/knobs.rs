@@ -362,10 +362,15 @@ impl Ui {
                 *repeats = turned((*repeats).into(), steps, 1, 1, 99) as u8;
             }
             LoopFrom | LoopTo => {
-                let end = usize::from(setting == LoopTo);
-                let parts = i32::from(project.song_len.max(1));
-                let value = &mut self.extras.loop_parts[end];
-                *value = turned((*value).into(), steps, 1, 1, parts) as u8;
+                let (from, to) = project.song_loop();
+                let (from, to) = (from as i32, to as i32);
+                let len = i32::from(project.song_len.max(1));
+                if setting == LoopFrom {
+                    project.song_from = turned(from, steps, 1, 0, to - 1) as u8;
+                } else {
+                    let to = turned(to, steps, 1, from + 1, len);
+                    project.song_to = if to == len { 0 } else { to as u8 };
+                }
             }
             Effect(n) => {
                 let insert = &mut project.inserts[self.effect_slot()][self.insert];
@@ -663,8 +668,7 @@ impl Ui {
                 let repeats = project.song[self.part].repeats;
                 number("Repeats", repeats.into(), 16)
             }
-            LoopFrom => number("Loop from", self.extras.loop_parts[0].into(), 32),
-            LoopTo => number("Loop to", self.extras.loop_parts[1].into(), 32),
+            LoopFrom | LoopTo => show_loop(setting, project),
             Effect(n) => {
                 let insert = project.inserts[self.effect_slot()][self.insert];
                 effect(insert, usize::from(n))
@@ -734,8 +738,12 @@ impl Ui {
         let ticks = u32::from(note.length);
         let value = if ticks.is_multiple_of(STEP) {
             text(format_args!("{}/16", ticks / STEP))
+        } else if ticks.is_multiple_of(STEP / 2) {
+            text(format_args!("{}/32", ticks * 2 / STEP))
         } else {
-            text(format_args!("{}/32", (ticks * 2 + STEP / 2) / STEP))
+            // Recorded as played.
+            let tenths = (ticks * 10 + STEP / 2) / STEP;
+            text(format_args!("{}.{}/16", tenths / 10, tenths % 10))
         };
         ("Length", value, (ticks * 100 / BAR).min(100) as u8)
     }
@@ -1064,6 +1072,19 @@ fn delay_text(value: u8) -> Text {
     match effects::delay_time(value) {
         Time::Note(note) => text(format_args!("{note}")),
         Time::Ms(ms) => text(format_args!("{ms} ms")),
+    }
+}
+
+/// One end of what the song repeats.
+fn show_loop(setting: Setting, project: &Project) -> (&'static str, Text, u8) {
+    let (from, to) = project.song_loop();
+    let len = u32::from(project.song_len.max(1));
+    if setting == Setting::LoopFrom {
+        number("Loop from", from as u32 + 1, len)
+    } else if project.song_to == 0 {
+        ("Loop to", text(format_args!("End")), 100)
+    } else {
+        number("Loop to", to as u32, len)
     }
 }
 

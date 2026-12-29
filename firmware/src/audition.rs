@@ -4,13 +4,19 @@
 
 use core::fmt::Write;
 
-use shokado_proto::ui::{PresetAsk, Request, Text as Label};
+use shokado_proto::ui::{PresetAsk, Text as Label, Trial};
 use shokado_proto::{exfat, preset};
 
 use super::*;
 
 /// The highlight has to rest this long before its preset is loaded.
 const REST_MS: u32 = 300;
+/// A preview is loaded in slices, with the controls and the screens served in between (#107).
+/// No sample is begun once a slice has taken this long, and one takes about 40 ms.
+const SLICE_MS: u32 = 20;
+/// A slice makes the sound stop for a moment, so it waits while something sounds, but no
+/// longer than this: what is held on another track may go on forever.
+const QUIET_MS: u32 = 2_000;
 /// A preset on a track: which one, and on which track.
 type Wanted = (usize, SamplePath);
 
@@ -27,13 +33,40 @@ struct Own {
     complete: bool,
 }
 
+/// How far loading what is wanted has come.
+#[derive(Default, Clone, Copy)]
+enum Step {
+    /// Not begun: the highlight may still move on.
+    #[default]
+    Rest,
+    /// The preset's file is read, and these are its sounds.
+    Sounds(Sounds),
+    /// Everything is there, or it failed.
+    Over,
+}
+
+#[derive(Clone, Copy)]
+struct Sounds {
+    volume: Volume,
+    /// How long the preset's text is, at [`TEXT`].
+    len: usize,
+    /// The notes that the pads of a multisample play. Nothing else of it is loaded.
+    keys: Option<(u8, u8)>,
+    /// How many of its sounds have been looked at.
+    done: usize,
+    missing: usize,
+    left_out: bool,
+    since: u32,
+}
+
 #[derive(Default)]
 pub(super) struct Audition {
     /// What the browser highlights for the pads to play.
     wanted: Option<Wanted>,
+    /// When the highlight came there, and when the last slice was loaded.
     since: u32,
-    /// Loading it was asked for.
-    asked: bool,
+    sliced: u32,
+    step: Step,
     own: Option<Own>,
     /// Samples that only a trial used are still in memory.
     left_over: bool,
@@ -43,13 +76,6 @@ impl Audition {
     /// A track has other sounds than the project's for the moment.
     pub(super) fn holds_a_track(&self) -> bool {
         self.own.is_some()
-    }
-
-    /// The preset that was last loaded to be tried has every sound on the track.
-    pub(super) fn all_loaded(&mut self) {
-        if let Some(own) = &mut self.own {
-            own.complete = true;
-        }
     }
 }
 
@@ -65,9 +91,8 @@ impl Session {
         Some((track, self.browser.preset(shelf)?))
     }
 
-    /// Call often. Puts the track's own sounds back as soon as the highlight moves on, and
-    /// asks for the next preset once it rests.
-    pub(super) fn audition(&mut self, now: u32) -> Option<Request> {
+    /// Call often. Puts the track's own sounds back as soon as the highlight moves on.
+    pub(super) fn audition(&mut self, now: u32) {
         let wanted = self.wanted();
         let same = match (&wanted, &self.trying.wanted) {
             (Some(new), Some(old)) => new.0 == old.0 && new.1.as_str() == old.1.as_str(),
@@ -78,17 +103,28 @@ impl Session {
             self.untry();
             (self.trying.wanted, self.trying.since) = (wanted, now);
         }
-        let rested = now.wrapping_sub(self.trying.since) >= REST_MS;
-        if self.trying.wanted.is_some() && !self.trying.asked && rested {
-            self.trying.asked = true;
-            return Some(Request::Preset(PresetAsk::Try));
-        }
-        None
+    }
+
+    /// Whether it is time to load the next slice of a preview.
+    pub fn preview_waits(&self, now: u32) -> bool {
+        let trying = &self.trying;
+        let begins = match trying.step {
+            Step::Rest => now.wrapping_sub(trying.since) >= REST_MS,
+            Step::Sounds(_) => true,
+            Step::Over => false,
+        };
+        let quiet = self.engine.voices_on() == 0;
+        trying.wanted.is_some()
+            && begins
+            // Without the second core a picture is drawn in many turns.
+            && self.display.between_pictures()
+            && (quiet || now.wrapping_sub(trying.sliced.max(trying.since)) >= QUIET_MS)
     }
 
     /// Put a track's own sounds back, if a preset was on trial there.
     pub(super) fn untry(&mut self) {
-        (self.trying.wanted, self.trying.asked) = (None, false);
+        (self.trying.wanted, self.trying.step) = (None, Step::Rest);
+        self.screens.set_trial(Trial::None);
         if let Some(own) = self.trying.own.take() {
             self.rest_screen();
             self.engine.cut_track(own.track);
@@ -135,20 +171,114 @@ impl Session {
         to.own = instrument::usual(kind);
     }
 
-    /// Load the highlighted preset for the pads to play.
-    pub(super) fn try_preset(
+    /// Load the next slice of the highlighted preset, for the pads to play.
+    pub fn load_preview(&mut self, time: &mut Millis, say: &mut impl Write) {
+        let card = match self.stream.lend(time) {
+            Ok(card) => card,
+            Err(why) => return self.preview_failed(why, say),
+        };
+        let done = match self.trying.step {
+            Step::Rest => self.begin_preview(time, &card),
+            Step::Sounds(sounds) => self.load_sounds(time, &card, sounds, say),
+            Step::Over => Ok(()),
+        };
+        match done {
+            Ok(()) => self.stream.take_back(card),
+            // Another card may be in the slot, so it is started again.
+            Err(why) => self.preview_failed(why, say),
+        }
+        self.trying.sliced = time.now();
+    }
+
+    fn preview_failed(&mut self, why: &str, say: &mut impl Write) {
+        self.trying.step = Step::Over;
+        self.screens.set_trial(Trial::None);
+        self.screens.say(why);
+        let _ = write!(say, "# groove preview failed: {why}\r\n");
+    }
+
+    /// Read the preset's file, and empty the track for its sounds.
+    fn begin_preview(&mut self, time: &mut Millis, card: &Card) -> Result<(), &'static str> {
+        let Some((track, path)) = self.trying.wanted else {
+            return Ok(());
+        };
+        self.screens.set_trial(Trial::Loading);
+        let since = time.now();
+        let volume = files::mount(card, time)?;
+        let (text, made) = read_preset(time, card, &volume, path.as_str())?;
+        self.set_aside(track, made.kind);
+        self.put_on(track, &made, path);
+        let keys = (made.kind == KEYS).then(|| self.screens.pad_keys(self.project, track));
+        self.trying.step = Step::Sounds(Sounds {
+            volume,
+            len: text.len(),
+            keys,
+            done: 0,
+            missing: 0,
+            left_out: false,
+            since,
+        });
+        Ok(())
+    }
+
+    /// The preset's next sounds, until the slice is over. The second core may go on drawing:
+    /// nothing that is there changes.
+    fn load_sounds(
         &mut self,
         time: &mut Millis,
+        card: &Card,
+        mut sounds: Sounds,
         say: &mut impl Write,
     ) -> Result<(), &'static str> {
         let Some((track, path)) = self.trying.wanted else {
             return Ok(());
         };
-        self.screens.say("Loading...");
-        self.draw_all();
-        let keys = self.screens.pad_keys(self.project, track);
-        self.load_preset(time, track, path.as_str(), Some(keys), say)?;
-        self.screens.say("On the pads");
+        let start = time.now();
+        // Safe: `begin_preview` put it there. Whatever else uses that memory puts the track's
+        // own sounds back first, which ends the preview.
+        let text = unsafe { core::slice::from_raw_parts(TEXT as *const u8, sounds.len) };
+        let text = core::str::from_utf8(text).map_err(|_| "the preset looks damaged")?;
+        let folder = folder_of(path.as_str());
+        let mut place = 0;
+        let mut enough = false;
+        let read = preset::read(text, |part| {
+            place += 1;
+            if place <= sounds.done {
+                return Ok(());
+            }
+            if time.now().wrapping_sub(start) >= SLICE_MS {
+                enough = true;
+                return Err("enough for now");
+            }
+            sounds.done = place;
+            if sounds
+                .keys
+                .is_some_and(|(low, high)| part.slot.high < low || part.slot.low > high)
+            {
+                sounds.left_out = true;
+                return Ok(());
+            }
+            if let Err(why) = self.add_part(time, card, &sounds.volume, track, folder, &part) {
+                if sounds.missing < TOLD {
+                    let _ = write!(say, "# groove {}: {why}\r\n", part.sample);
+                }
+                sounds.missing += 1;
+            }
+            watchdog::feed();
+            Ok(())
+        });
+        if enough {
+            self.trying.step = Step::Sounds(sounds);
+            return Ok(());
+        }
+        read?;
+        self.trying.step = Step::Over;
+        if let Some(own) = &mut self.trying.own {
+            own.complete = !sounds.left_out;
+        }
+        self.screens.set_trial(Trial::Ready);
+        self.told_missing(sounds.missing, say);
+        self.loaded(track, time.now().wrapping_sub(sounds.since), say);
         Ok(())
     }
 
@@ -165,7 +295,8 @@ impl Session {
             self.untry();
             return false;
         }
-        (self.trying.own, self.trying.wanted, self.trying.asked) = (None, None, false);
+        (self.trying.own, self.trying.wanted) = (None, None);
+        self.trying.step = Step::Rest;
         self.rest_screen();
         self.engine.cut();
         self.state.used = kit::tidy(self.project, self.bank, self.pool);

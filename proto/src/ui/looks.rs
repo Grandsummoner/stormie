@@ -1,5 +1,6 @@
 //! The kinds of instrument that the screens know, and their tabs.
 
+use super::canvas::Canvas;
 use super::*;
 
 /// What kind of instrument a track is.
@@ -37,6 +38,78 @@ impl Look {
             Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, PRESETS],
         }
     }
+}
+
+/// The places and sizes of an icon's blocks, in a square of 22.
+type Blocks = &'static [(i32, i32, i32, i32)];
+
+/// Four pads.
+const PADS_ICON: Blocks = &[
+    (0, 0, 10, 10),
+    (12, 0, 10, 10),
+    (0, 12, 10, 10),
+    (12, 12, 10, 10),
+];
+/// Three white keys, with room for the two black ones between them.
+const KEYS_ICON: Blocks = &[
+    (0, 0, 4, 12),
+    (0, 12, 6, 10),
+    (10, 0, 2, 12),
+    (8, 12, 6, 10),
+    (18, 0, 4, 12),
+    (16, 12, 6, 10),
+];
+/// A sound that is cut in two.
+const SLICES_ICON: Blocks = &[
+    (0, 7, 3, 8),
+    (4, 2, 3, 18),
+    (8, 6, 3, 10),
+    (14, 0, 3, 22),
+    (18, 5, 3, 12),
+];
+/// Grains.
+const GRAINS_ICON: Blocks = &[
+    (1, 9, 4, 4),
+    (6, 3, 4, 4),
+    (7, 14, 5, 5),
+    (12, 8, 4, 4),
+    (15, 1, 3, 3),
+    (16, 16, 4, 4),
+    (19, 8, 3, 3),
+];
+/// One turn of a wave.
+const WAVE_ICON: Blocks = &[
+    (0, 8, 3, 6),
+    (2, 3, 3, 6),
+    (4, 1, 4, 3),
+    (7, 3, 3, 6),
+    (9, 8, 4, 6),
+    (12, 13, 3, 6),
+    (14, 18, 4, 3),
+    (17, 13, 3, 6),
+    (19, 8, 3, 6),
+];
+
+impl Look {
+    /// Its icon, 22 by 22. Made of blocks and not a letter of a font: the fonts are in the
+    /// flashed build, so a new one there means flashing.
+    pub(super) fn draw_icon(self, canvas: &mut Canvas, (x, y): (i32, i32), ink: u16) {
+        let blocks = match self {
+            Self::Kit => PADS_ICON,
+            Self::Multisample => KEYS_ICON,
+            Self::Sampler => SLICES_ICON,
+            Self::Granular => GRAINS_ICON,
+            Self::Wavetable => WAVE_ICON,
+        };
+        for &(right, down, wide, high) in blocks {
+            canvas.fill(Rect::new(x + right, y + down, wide, high), ink);
+        }
+    }
+}
+
+/// Nothing is loaded on this track. It counts as a drum kit, but nobody chose one.
+pub(super) fn is_empty(track: &Track) -> bool {
+    track.slots.iter().all(|slot| slot.sample == 0)
 }
 
 impl Ui {

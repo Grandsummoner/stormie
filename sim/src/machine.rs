@@ -10,7 +10,7 @@ use shokado_proto::engine::{Bank, Engine, SampleInfo, EMPTY_BANK};
 use shokado_proto::history::History;
 use shokado_proto::project::*;
 use shokado_proto::tables::Tables;
-use shokado_proto::ui::{Entry, Listing, PresetAsk, Studio, Ui};
+use shokado_proto::ui::{Entry, Listing, PresetAsk, Studio, Trial, Ui};
 use shokado_proto::wavetable::{self, Dice};
 use shokado_proto::{instrument, kit, project_file, sample, slices, wav};
 
@@ -594,6 +594,11 @@ impl Machine {
                 }
             }
         }
+        ui.set_trial(if self.tried.is_some() {
+            Trial::Ready
+        } else {
+            Trial::None
+        });
     }
 
     /// Do what the preset browser asks for.

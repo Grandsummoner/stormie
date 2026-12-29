@@ -119,10 +119,15 @@ pub unsafe fn read_blocks(
 /// The card, ready to look up files.
 pub fn open_card(time: &mut Millis) -> Result<(Card, Volume), &'static str> {
     let card = Card::start(time)?;
-    let mut disk = CardDisk::new(&card, time);
-    disk.forget();
-    let volume = Volume::mount(&mut disk)?;
+    let volume = mount(&card, time)?;
     Ok((card, volume))
+}
+
+/// What is on a card that runs already.
+pub fn mount(card: &Card, time: &mut Millis) -> Result<Volume, &'static str> {
+    let mut disk = CardDisk::new(card, time);
+    disk.forget();
+    Volume::mount(&mut disk)
 }
 
 fn failed(output: &mut Output, what: &str, why: &str) {

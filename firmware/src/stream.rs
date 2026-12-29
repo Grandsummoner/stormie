@@ -205,8 +205,27 @@ impl Stream {
         Ok(())
     }
 
+    /// The card, for reading something else in between, once the read that runs is over. Give
+    /// it back with [`Stream::take_back`]: starting it takes a while.
+    pub fn lend(&mut self, time: &mut Millis) -> Result<Card, &'static str> {
+        self.finish_read(time);
+        match self.card.take() {
+            Some(card) => Ok(card),
+            None => Card::start(time),
+        }
+    }
+
+    pub fn take_back(&mut self, card: Card) {
+        self.card = Some(card);
+    }
+
     /// Finish the read that runs and let go of the card, for someone else to use it.
     pub fn pause(&mut self, time: &mut Millis) {
+        self.finish_read(time);
+        self.card = None;
+    }
+
+    fn finish_read(&mut self, time: &mut Millis) {
         if let (Some(job), Some(card)) = (self.job.take(), &self.card) {
             // What isn't in its ring yet is read again later.
             let reading = job.part < job.request.count;
@@ -214,7 +233,6 @@ impl Stream {
                 crate::watchdog::feed();
             }
         }
-        self.card = None;
     }
 }
 

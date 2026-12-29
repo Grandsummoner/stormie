@@ -1,6 +1,6 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
 //! `{"pads": [[down, let go], ...], "click": [level, count-in bars, output], "key": n,
-//! "start": n, "last": "name"}`, one pair of pads for each of the 16 pads.
+//! "start": n, "as_played": n, "last": "name"}`, one pair of pads for each of the 16 pads.
 
 use core::fmt::{self, Write as _};
 
@@ -17,6 +17,8 @@ pub struct Settings {
     /// What the groovebox opens with: [`START_EMPTY`], [`START_LAST`] or
     /// [`START_TEMPLATE`].
     pub start: u8,
+    /// Recording keeps notes where they were played, instead of on the grid.
+    pub as_played: bool,
     /// The name of the project that was last opened or saved, which may be none.
     pub last: Text,
 }
@@ -67,6 +69,7 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
     let (level, count_in, output) = (click.level, click.count_in, click.output);
     writeln!(to, "  ],\n  \"click\": [{level}, {count_in}, {output}],")?;
     writeln!(to, "  \"key\": {},", settings.key)?;
+    writeln!(to, "  \"as_played\": {},", u8::from(settings.as_played))?;
     // A project's name can't have a quote or a backslash, which are no file name's.
     let (start, last) = (settings.start, settings.last.as_str());
     writeln!(to, "  \"start\": {start},\n  \"last\": \"{last}\"\n}}")
@@ -112,6 +115,10 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         Some((_, value)) => numbers(value).next().ok_or(BAD)??,
         None => u16::from(START_LAST),
     };
+    let as_played = match text.split_once("\"as_played\"") {
+        Some((_, value)) => numbers(value).next().ok_or(BAD)?? != 0,
+        None => false,
+    };
     let mut last = Text::EMPTY;
     let value = text.split_once("\"last\"").map(|(_, value)| value);
     if let Some(name) = value.and_then(|value| value.split('"').nth(1)) {
@@ -122,6 +129,7 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         click,
         key,
         start: u8::try_from(start).map_or(START_LAST, |start| start.min(START_TEMPLATE)),
+        as_played,
         last,
     })
 }
@@ -145,6 +153,7 @@ mod tests {
             click: click::Settings::new(60, 2, 3),
             key: 17,
             start: START_TEMPLATE,
+            as_played: true,
             last: name("My click pads start 2"),
         };
         let mut text = String::new();
@@ -160,6 +169,7 @@ mod tests {
         let old = read(old).unwrap();
         assert_eq!((old.click, old.key), (click::Settings::DEFAULT, 0));
         assert_eq!((old.start, old.last), (START_LAST, Text::EMPTY));
+        assert!(!old.as_played);
     }
 
     #[test]

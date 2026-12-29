@@ -158,6 +158,9 @@ pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
     {
         writeln!(to, "part {n} scene={} repeats={}", part.scene, part.repeats)?;
     }
+    if (project.song_from, project.song_to) != (0, 0) {
+        writeln!(to, "loop {} {}", project.song_from, project.song_to)?;
+    }
     for (n, mix) in project.mixes.iter().enumerate() {
         write_mix(n, mix, to)?;
     }
@@ -287,6 +290,7 @@ pub fn read(project: &mut Project, text: &str) -> Result<(), Error> {
             "note" => read_note(project, words)?,
             "scene" => read_scene(project, words)?,
             "part" => read_part(project, words)?,
+            "loop" => (project.song_from, project.song_to) = (words.number()?, words.number()?),
             "mix" => read_mix(project, words)?,
             "level" => read_level(project, words)?,
             "insert" => read_insert(project, words)?,
@@ -642,11 +646,13 @@ mod tests {
             repeats: 8,
         };
         project.song_len = 2;
+        (project.song_from, project.song_to) = (1, 2);
         let first = text(&project);
         let mut back = boxed();
         back.tempo = 1; // must not stay
         read(&mut back, &first).unwrap();
         assert_eq!(text(&back), first);
+        assert_eq!(back.song_loop(), (1, 2));
         assert_eq!(back.tracks[7].slots[15], project.tracks[7].slots[15]);
         assert_eq!(back.samples[1].as_str(), "/Kits/Grüße.wav");
     }

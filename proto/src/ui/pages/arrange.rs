@@ -144,7 +144,12 @@ impl Ui {
         let empty = notes.count == 0;
         let color = TRACK_COLORS[track];
         let ink = match (playing, empty) {
-            (_, true) => {
+            // The chosen one shows, but not as if it made any sound.
+            (true, true) => {
+                canvas.outline(cell, 8, color, 2);
+                color
+            }
+            (false, true) => {
                 canvas.outline(cell, 8, TRACK_BED, 2);
                 FAINT
             }
@@ -198,6 +203,8 @@ impl Ui {
             first += 1;
         }
         let playing = studio.engine.part().filter(|_| studio.engine.playing());
+        let (from, to) = studio.project.song_loop();
+        let whole = to - from >= parts.len();
         let mut x = 4;
         for (number, part) in parts.iter().enumerate().skip(first) {
             let wide = part_width(*part);
@@ -217,6 +224,10 @@ impl Ui {
             let repeats = text(format_args!("x{}", part.repeats));
             canvas.text(line(90, 28), repeats.as_str(), Face::S22, DIM, Align::Left);
             self.area(card, Tap::Part(number as u8));
+            // Below the parts, as the knobs' drawer covers what is above.
+            if !whole && (from..to).contains(&number) {
+                canvas.fill(Rect::new(x, 290, wide - 6, 8), AMBER);
+            }
             x += wide;
         }
         if parts.is_empty() {

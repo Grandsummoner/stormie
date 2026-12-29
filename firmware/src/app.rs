@@ -698,6 +698,14 @@ impl App {
             crate::groove_request(request, groove, sound, output, time);
             timing::forget();
             self.told_late = (0, now);
+        } else if self.listing.is_none() && groove.preview_waits(time.now()) {
+            // The sound's buffer goes round by itself, so nothing may be left in it.
+            sound.catch_up();
+            groove.load_preview(time, output);
+            sound.catch_up();
+            sound.forget_counts();
+            timing::forget();
+            self.told_late = (0, now);
         }
     }
 
@@ -861,6 +869,9 @@ impl App {
         crate::lights_off(&mut self.link, time);
         if screen::started() {
             screen::set_light(0);
+            // The panel goes on taking the picture, and the next light would come on with
+            // this one still there for a moment (#124).
+            screen::rect(0, 0, screen::WIDTH, screen::HEIGHT, 0);
         }
         self.showing_status = false;
         self.autostart = None;

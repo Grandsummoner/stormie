@@ -32,6 +32,17 @@ const BLOCK: usize = 32;
 const KILL_FRAMES: f32 = 96.0;
 /// A tick is due when this much has been counted: see [`Engine::frames_to_tick`].
 const TICK: u32 = RATE * 60 * 10;
+/// As many notes as there are pads can be recorded a little early at once.
+const HEARD: usize = 16;
+
+/// Where a recorded note goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Timing {
+    /// To the nearest 1/16.
+    Grid,
+    /// Where it was played.
+    Played,
+}
 
 /// Where a sample is in the big buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -902,8 +913,8 @@ pub struct Engine {
     random: u32,
     /// Master loudness in percent of what the audio chip can do.
     loudness: u32,
-    /// A note just recorded ahead of us, which was already heard: track, key, tick.
-    heard: Option<(u8, u8, u32)>,
+    /// Notes just recorded ahead of us, which were already heard: track, key, tick.
+    heard: [Option<(u8, u8, u32)>; HEARD],
     /// Pieces of sound that had a hole because the card was behind.
     gaps: u32,
     /// Sounds at once, as far as the processor keeps up with them.
@@ -957,7 +968,7 @@ impl Engine {
             age: 0,
             random: SEED,
             loudness: QUIET,
-            heard: None,
+            heard: [None; HEARD],
             gaps: 0,
             most: MOST,
             settling: false,
@@ -1003,7 +1014,7 @@ impl Engine {
             addr_of_mut!((*new).age).write(0);
             addr_of_mut!((*new).random).write(SEED);
             addr_of_mut!((*new).loudness).write(QUIET);
-            addr_of_mut!((*new).heard).write(None);
+            addr_of_mut!((*new).heard).write([None; HEARD]);
             addr_of_mut!((*new).gaps).write(0);
             addr_of_mut!((*new).most).write(MOST);
             addr_of_mut!((*new).settling).write(false);
@@ -1207,7 +1218,7 @@ impl Engine {
 
     /// Start from the beginning of the patterns, or of the song.
     pub fn play(&mut self, project: &Project, song: bool) {
-        (self.playing, self.tick, self.heard) = (true, 0, None);
+        (self.playing, self.tick, self.heard) = (true, 0, [None; HEARD]);
         self.counting = 0;
         // The first tick is right now.
         self.count = TICK;
@@ -1239,7 +1250,7 @@ impl Engine {
 
     /// Carry on from this many ticks after the start.
     pub fn seek(&mut self, project: &Project, tick: u32) {
-        self.heard = None;
+        self.heard = [None; HEARD];
         if self.song.is_some() {
             // Walk the song to the part that holds it.
             self.tick = 0;
@@ -1516,15 +1527,15 @@ impl Engine {
         self.tick.saturating_sub(1).wrapping_sub(lane.origin) % length
     }
 
-    /// Put a note that was just played into the track's pattern, at the nearest step.
-    /// It is one step long. Returns the pattern and the note's start, or None if stopped
-    /// or the pattern is full.
+    /// Put a note that was just played into the track's pattern, at the nearest step or
+    /// where it was played. It is one step long until it is let go. Returns the pattern and
+    /// the note's start, or None if stopped or the pattern is full.
     pub fn record(
         &mut self,
         project: &mut Project,
         track: usize,
-        key: u8,
-        velocity: u8,
+        (key, velocity): (u8, u8),
+        timing: Timing,
     ) -> Option<(usize, u16)> {
         // In the count-in, only a note that is a little early counts, as the first.
         if !self.playing || self.counting > STEP / 2 {
@@ -1537,12 +1548,24 @@ impl Engine {
             self.position(project, track)
         };
         let lane = self.lanes[track];
+        let swinging = project.swing;
         let pattern = &mut project.tracks[track].patterns[usize::from(lane.pattern)];
         let length = pattern.ticks();
-        let nearest = (position + STEP / 2) / STEP * STEP;
-        let start = (nearest % length) as u16;
-        // Once is enough for one step and key.
-        pattern.remove(|n| n.key == key && n.start == start);
+        // In the count-in there is nothing before the first step to put it on.
+        let place = match timing {
+            Timing::Played if self.counting == 0 => unswung(swinging, position),
+            _ => (position + STEP / 2) / STEP * STEP,
+        };
+        let start = (place % length) as u16;
+        // Once is enough for one step and key. As played, it is hardly ever the same tick.
+        let near = match timing {
+            Timing::Grid => 1,
+            Timing::Played => STEP / 2,
+        };
+        pattern.remove(|n| {
+            let apart = u32::from(n.start.abs_diff(start));
+            n.key == key && apart.min(length.saturating_sub(apart)) < near
+        });
         let added = pattern.add(Note {
             start,
             length: STEP as u16,
@@ -1552,12 +1575,24 @@ impl Engine {
         });
         if self.counting > 0 {
             // It was just heard.
-            self.heard = Some((track as u8, key, self.tick));
-        } else if nearest > position {
-            let due = self.tick.saturating_sub(1) + (nearest - position) + swing(project, start);
-            self.heard = Some((track as u8, key, due));
+            self.was_heard(track, key, self.tick);
+        } else {
+            let sounds = place + swing(swinging, start);
+            if sounds > position {
+                let due = self.tick.saturating_sub(1) + (sounds - position);
+                self.was_heard(track, key, due);
+            }
         }
         added.then_some((usize::from(lane.pattern), start))
+    }
+
+    /// Don't play this note when its tick comes.
+    fn was_heard(&mut self, track: usize, key: u8, due: u32) {
+        let now = self.tick;
+        let over = |heard: &Option<(u8, u8, u32)>| heard.is_none_or(|(_, _, due)| due < now);
+        if let Some(free) = self.heard.iter_mut().find(|heard| over(heard)) {
+            *free = Some((track as u8, key, due));
+        }
     }
 
     fn chance(&mut self, percent: u8) -> bool {
@@ -1589,7 +1624,10 @@ impl Engine {
         }
         if let Some(part) = self.song {
             if tick >= self.part_end {
-                self.start_part(project, part + 1);
+                let (from, to) = project.song_loop();
+                // Started behind the loop, it goes on to the song's end first.
+                let over = part + 1 == to || part + 1 >= usize::from(project.song_len);
+                self.start_part(project, if over { from } else { part + 1 });
             }
         }
         for (number, track) in project.tracks.iter().enumerate() {
@@ -1611,13 +1649,14 @@ impl Engine {
                 if u32::from(note.start) >= pattern.ticks() {
                     continue;
                 }
-                let late = swing(project, note.start);
+                let late = swing(project.swing, note.start);
                 let due = (u32::from(note.start) + late) % pattern.ticks();
                 if due != now {
                     continue;
                 }
-                if self.heard == Some((number as u8, note.key, tick)) {
-                    self.heard = None;
+                let this = Some((number as u8, note.key, tick));
+                if let Some(heard) = self.heard.iter_mut().find(|heard| **heard == this) {
+                    *heard = None;
                 } else if self.chance(note.chance) {
                     if chords::plays_arp(track) {
                         self.arps[number].play(note, tick, late);
@@ -1863,11 +1902,26 @@ fn kill(voice: &mut Voice) {
 }
 
 /// How late a note that starts here is played.
-fn swing(project: &Project, start: u16) -> u32 {
+fn swing(percent: u8, start: u16) -> u32 {
     if (u32::from(start) / STEP).is_multiple_of(2) {
         return 0;
     }
-    u32::from(project.swing.clamp(50, 75)) * 2 * STEP / 100 - STEP
+    u32::from(percent.clamp(50, 75)) * 2 * STEP / 100 - STEP
+}
+
+/// Where a note has to start to sound at this tick of its pattern, or as near to it as swing
+/// allows.
+fn unswung(percent: u8, tick: u32) -> u32 {
+    let late = swing(percent, tick as u16);
+    let into = tick % STEP;
+    if into >= late {
+        tick - late
+    } else if into * 2 < late {
+        // The last tick of the step before, which isn't late.
+        tick - into - 1
+    } else {
+        tick - into
+    }
 }
 
 #[cfg(test)]

@@ -28,6 +28,7 @@ pub(super) struct Browser {
     taken: Option<Text>,
     /// The pads play the highlighted preset.
     tries: bool,
+    trial: Trial,
     /// The program was asked to read the folder since the page came up.
     shown: bool,
 }
@@ -43,6 +44,7 @@ impl Browser {
         at: 0,
         taken: None,
         tries: false,
+        trial: Trial::None,
         shown: false,
     };
 
@@ -58,6 +60,14 @@ impl Browser {
     }
 }
 
+/// How far the highlighted preset is on its way to the pads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trial {
+    None,
+    Loading,
+    Ready,
+}
+
 /// A thing in a folder of presets: another folder, or a preset of this type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entry {
@@ -67,6 +77,20 @@ pub enum Entry {
     Sampler,
     Granular,
     Wavetable,
+}
+
+impl Entry {
+    /// What the preset makes of a track, or None for a folder.
+    fn look(self) -> Option<Look> {
+        Some(match self {
+            Self::Folder => return None,
+            Self::Kit => Look::Kit,
+            Self::Multisample => Look::Multisample,
+            Self::Sampler => Look::Sampler,
+            Self::Granular => Look::Granular,
+            Self::Wavetable => Look::Wavetable,
+        })
+    }
 }
 
 /// One folder of presets, as the program read it.
@@ -99,6 +123,10 @@ impl Ui {
         browser.count = listing.entries.len().min(ENTRIES);
         browser.at = listing.at.min(browser.count.saturating_sub(1));
         browser.tries = listing.tries;
+    }
+
+    pub fn set_trial(&mut self, trial: Trial) {
+        self.browser.trial = trial;
     }
 
     /// Saving found a preset of this name: ask what to do.
@@ -203,7 +231,11 @@ impl Ui {
         } else if studio.engine.playing() {
             ("Stop playing to try presets on the pads", AMBER)
         } else {
-            ("On the pads: ready to play", GREEN)
+            match self.browser.trial {
+                Trial::None => ("Rest on a preset to try it on the pads", DIM),
+                Trial::Loading => ("Loading preview", AMBER),
+                Trial::Ready => ("Preview ready", GREEN),
+            }
         };
         let at = Rect::new(16, 36, 790, 26);
         canvas.text(at, hint, Face::S19, color, Align::Left);
@@ -259,17 +291,16 @@ impl Ui {
             let at = Rect::new(392, rect.y, 640, rect.high);
             canvas.text(at, name.as_str(), Face::B26, ink, Align::Left);
             let at = Rect::new(1052, rect.y, 200, rect.high);
-            let (kind, face) = match entry {
-                Entry::Folder => {
+            let (kind, face) = match entry.look() {
+                None => {
                     canvas.fill(Rect::new(344, rect.y + 19, 16, 6), AMBER);
                     canvas.round(Rect::new(344, rect.y + 23, 34, 18), 3, AMBER);
                     ("\u{203a}", Face::B31)
                 }
-                Entry::Kit => ("Drum kit", Face::S22),
-                Entry::Multisample => ("Multisample", Face::S22),
-                Entry::Sampler => ("Sampler", Face::S22),
-                Entry::Granular => ("Granular", Face::S22),
-                Entry::Wavetable => ("Wavetable", Face::S22),
+                Some(look) => {
+                    look.draw_icon(canvas, (350, rect.y + 18), dim);
+                    (look.name(), Face::S22)
+                }
             };
             canvas.text(at, kind, face, dim, Align::Right);
             self.area(rect, Tap::Entry(n as u8));

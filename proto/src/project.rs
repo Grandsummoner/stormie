@@ -489,6 +489,10 @@ pub struct Project {
     /// The pattern of each track.
     pub scenes: [[u8; TRACKS]; SCENES],
     pub song: [Part; SONG],
+    /// The parts that the song repeats: the first, and the one after the last. 0 there is the
+    /// end of the song, also when parts are added. [`Project::song_loop`] has them in range.
+    pub song_from: u8,
+    pub song_to: u8,
     /// Of each scene.
     pub mixes: [SceneMix; SCENES],
     /// Two for each track, and two for the master.
@@ -508,9 +512,21 @@ impl Project {
             scene: 0,
             repeats: 1,
         }; SONG];
+        (self.song_from, self.song_to) = (0, 0);
         self.mixes = [SceneMix::EMPTY; SCENES];
         self.inserts = [[Insert::EMPTY; 2]; TRACKS + 1];
         self.sends = Sends::EMPTY;
+    }
+
+    /// The parts that the song repeats: the first, and the one after the last.
+    pub fn song_loop(&self) -> (usize, usize) {
+        let len = usize::from(self.song_len).clamp(1, SONG);
+        let from = usize::from(self.song_from).min(len - 1);
+        let to = match usize::from(self.song_to) {
+            0 => len,
+            to => to.clamp(from + 1, len),
+        };
+        (from, to)
     }
 
     /// The number of this sample, adding it if it's new. None when the list is full or the

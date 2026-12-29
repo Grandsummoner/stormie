@@ -192,6 +192,38 @@ impl Changes {
     }
 }
 
+/// Read a preset's file and look at all of it. Its text stays at [`TEXT`], out of the way of
+/// the samples, which go where files are read to.
+#[inline(never)]
+fn read_preset(
+    time: &mut Millis,
+    card: &Card,
+    volume: &Volume,
+    path: &str,
+) -> Result<(&'static str, preset::Instrument), &'static str> {
+    if !browse::holds(path) {
+        return Err("presets are only read from /Presets");
+    }
+    let mut disk = CardDisk::new(card, time);
+    let entry = volume
+        .find(&mut disk, path)?
+        .filter(|entry| !entry.folder)
+        .ok_or("that is a folder")?;
+    let file = files::read_file(time, card, volume, &entry)?;
+    // Safe: only loading and saving use this part of the memory, one at a time.
+    let copy = unsafe { core::slice::from_raw_parts_mut(TEXT as *mut u8, project_file::TEXT_MAX) };
+    let copy = copy.get_mut(..file.len()).ok_or("the preset is too big")?;
+    copy.copy_from_slice(file);
+    let text = core::str::from_utf8(copy).map_err(|_| "the preset looks damaged")?;
+    let made = preset::read(text, |_| Ok(()))?;
+    watchdog::feed();
+    Ok((text, made))
+}
+
+fn folder_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
 /// Text into a fixed piece of memory.
 struct Text<'a> {
     bytes: &'a mut [u8],
@@ -524,15 +556,16 @@ impl Session {
 
     /// What the screens want done with the card.
     pub fn request(&mut self, now: u32) -> Option<Request> {
-        match self.screens.take_request() {
-            // Only a place in the list, which the card isn't needed for.
-            Some(Request::Preset(PresetAsk::Highlight(at))) => {
-                self.browser.at = at;
-                self.audition(now)
-            }
-            None => self.audition(now),
-            other => other,
+        let mut request = self.screens.take_request();
+        // Only a place in the list, which the card isn't needed for.
+        if let Some(Request::Preset(PresetAsk::Highlight(at))) = request {
+            self.browser.at = at;
+            request = None;
         }
+        if request.is_none() {
+            self.audition(now);
+        }
+        request
     }
 
     /// The last request didn't work: say why, and don't go on to what was to follow it.
@@ -638,14 +671,13 @@ impl Session {
         // Safe: only this uses that memory, and there is only one session.
         let shelf = unsafe { &mut *(SHELF as *mut Shelf) };
         match ask {
-            PresetAsk::Try => self.try_preset(time, say)?,
             PresetAsk::Load => {
                 let path = self.browser.preset(shelf).ok_or("Choose a preset first")?;
                 if !self.keep_trial(path.as_str()) {
                     self.screens.say("Loading...");
                     self.draw_all();
                     let track = self.screens.track();
-                    self.load_preset(time, track, path.as_str(), None, say)?;
+                    self.load_preset(time, track, path.as_str(), say)?;
                 }
                 self.screens.say("Loaded");
             }
@@ -699,6 +731,7 @@ impl Session {
             self.screens.extras.levels = settings.pads;
             self.screens.extras.click = settings.click;
             self.screens.extras.start = settings.start;
+            self.screens.extras.as_played = settings.as_played;
             self.screens.extras.last_project = settings.last;
             self.screens.extras.new_key = settings.key;
             // The project is still empty: it gets the key of a new one.
@@ -730,6 +763,7 @@ impl Session {
             click: extras.click,
             key: extras.new_key,
             start: extras.start,
+            as_played: extras.as_played,
             last: extras.last_project,
         };
         system::write(&settings, &mut text).map_err(|_| "no room")?;
@@ -784,7 +818,7 @@ impl Session {
         let is_preset =
             path.len() > 5 && path.as_bytes()[path.len() - 5..].eq_ignore_ascii_case(b".json");
         if is_preset {
-            return self.load_preset(time, track, path, None, say);
+            return self.load_preset(time, track, path, say);
         }
         let keys = kind != DRUMS;
         let start = time.now();
@@ -838,55 +872,24 @@ impl Session {
         Ok(())
     }
 
-    /// Give a track the sounds of a preset file (docs/shokado/formats.md). With `trial`,
-    /// only to try it: the track's own sounds are kept aside, and of a multisample only
-    /// the zones that answer to these notes are loaded.
+    /// Give a track the sounds of a preset file (docs/shokado/formats.md).
     fn load_preset(
         &mut self,
         time: &mut Millis,
         track: usize,
         path: &str,
-        trial: Option<(u8, u8)>,
         say: &mut impl Write,
     ) -> Result<(), &'static str> {
-        if !browse::holds(path) {
-            return Err("presets are only read from /Presets");
-        }
         let start = time.now();
         let (card, volume) = files::open_card(time)?;
-        let mut disk = CardDisk::new(&card, time);
-        let entry = volume
-            .find(&mut disk, path)?
-            .filter(|entry| !entry.folder)
-            .ok_or("that is a folder")?;
-        let file = files::read_file(time, &card, &volume, &entry)?;
-        // The samples go where files are read to, so the preset moves out of their way.
-        // Safe: only loading and saving use this part of the memory, one at a time.
-        let copy =
-            unsafe { core::slice::from_raw_parts_mut(TEXT as *mut u8, project_file::TEXT_MAX) };
-        let copy = copy.get_mut(..file.len()).ok_or("the preset is too big")?;
-        copy.copy_from_slice(file);
-        let text = core::str::from_utf8(copy).map_err(|_| "the preset looks damaged")?;
         // All of it is looked at before the old sounds go.
-        let made = preset::read(text, |_| Ok(()))?;
-        watchdog::feed();
-
-        match trial {
-            Some(_) => self.set_aside(track, made.kind),
-            None => self.empty_track(track, made.kind),
-        }
-        let to = &mut self.project.tracks[track];
-        (to.voicing, to.glide, to.own) = (made.voicing, made.glide, made.own);
-        to.preset = SamplePath::new(path).unwrap_or(SamplePath::EMPTY);
-        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let (text, made) = read_preset(time, &card, &volume, path)?;
+        self.empty_track(track, made.kind);
+        let kept = SamplePath::new(path).unwrap_or(SamplePath::EMPTY);
+        self.put_on(track, &made, kept);
+        let folder = folder_of(path);
         let mut missing = 0;
-        let mut left_out = false;
         preset::read(text, |part| {
-            let out_of_reach = |(low, high)| part.slot.high < low || part.slot.low > high;
-            if made.kind == KEYS && trial.is_some_and(out_of_reach) {
-                left_out = true;
-                return Ok(());
-            }
             let name = part.sample;
             if let Err(why) = self.add_part(time, &card, &volume, track, folder, &part) {
                 if missing < TOLD {
@@ -897,17 +900,25 @@ impl Session {
             watchdog::feed();
             Ok(())
         })?;
+        self.told_missing(missing, say);
+        self.loaded(track, time.now().wrapping_sub(start), say);
+        Ok(())
+    }
+
+    /// What a preset says of the whole track.
+    fn put_on(&mut self, track: usize, made: &preset::Instrument, path: SamplePath) {
+        let to = &mut self.project.tracks[track];
+        (to.voicing, to.glide, to.own) = (made.voicing, made.glide, made.own);
+        to.preset = path;
+    }
+
+    fn told_missing(&self, missing: usize, say: &mut impl Write) {
         if missing > 0 {
             let _ = write!(
                 say,
                 "# groove {missing} sounds of the preset didn't load\r\n"
             );
         }
-        if trial.is_some() && !left_out {
-            self.trying.all_loaded();
-        }
-        self.loaded(track, time.now().wrapping_sub(start), say);
-        Ok(())
     }
 
     /// One pad or zone of a preset, with its sample from the card if it isn't loaded.

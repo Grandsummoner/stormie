@@ -255,13 +255,29 @@ impl Ui {
         {
             fact(canvas, (column, 262), name, value);
         }
-        let stock = Rect::new(4, 374, 312, 60);
+        let stock = Rect::new(4, 374, 152, 60);
         let label = ("Back to stock", Face::S22);
         self.push_button(canvas, stock, label, Style::Danger, Tap::Stock);
-        let dev = Rect::new(324, 374, 312, 60);
+        let dev = Rect::new(164, 374, 152, 60);
         let label = ("USB dev mode", Face::S22);
         self.push_button(canvas, dev, label, Style::Plain, Tap::DevMode);
+        self.draw_record_as(canvas);
         self.draw_start_with(canvas);
+    }
+
+    /// Where recorded notes go.
+    fn draw_record_as(&mut self, canvas: &mut Canvas) {
+        let at = Rect::new(332, 374, 72, 60);
+        canvas.text(at, "Record", Face::S19, DIM, Align::Left);
+        for (n, (label, played)) in [("On 1/16", false), ("As played", true)]
+            .into_iter()
+            .enumerate()
+        {
+            let rect = Rect::new(400 + n as i32 * 120, 374, 116, 60);
+            let style = Style::on(self.extras.as_played == played, Style::Plain);
+            let tap = Tap::RecordAs(played);
+            self.push_button(canvas, rect, (label, Face::S22), style, tap);
+        }
     }
 
     /// What the groovebox opens with.

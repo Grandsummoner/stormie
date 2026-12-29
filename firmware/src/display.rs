@@ -71,6 +71,11 @@ impl Display {
         }
     }
 
+    /// No picture is half drawn.
+    pub fn between_pictures(&self) -> bool {
+        self.next == 0
+    }
+
     /// Draw the next strip. Not the first one while the picture on the screen is `held`.
     pub fn strip(&mut self, ui: &mut Ui, studio: &Studio, held: bool) {
         // The picture to draw into is on the screen until the swap happens.

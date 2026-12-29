@@ -29,7 +29,7 @@ use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
 use crate::click;
-use crate::engine::{Bank, Engine};
+use crate::engine::{Bank, Engine, Timing};
 use crate::project::*;
 use crate::project_file;
 use canvas::Rect;
@@ -38,7 +38,7 @@ use knobs::Setting;
 pub use lights::Lit;
 use looks::Look;
 use presets::Browser;
-pub use presets::{Entry, Listing, BESIDE, ENTRIES};
+pub use presets::{Entry, Listing, Trial, BESIDE, ENTRIES};
 pub use scenes::{SceneSound, COMES_IN, TRANSITIONS};
 
 pub const WIDTH: usize = 1280;
@@ -201,7 +201,6 @@ pub struct Extras {
     pub track_names: [Text; TRACKS],
     pub scene_names: [Text; SCENES],
     pub scene_sounds: [SceneSound; SCENES],
-    pub loop_parts: [u8; 2],
     /// Loudness of the headphones, in percent.
     pub master: u8,
     /// And of Out 1 to 3.
@@ -213,6 +212,8 @@ pub struct Extras {
     pub click: click::Settings,
     /// What the groovebox opens with, see [`crate::system`].
     pub start: u8,
+    /// Recording keeps notes where they were played, instead of on the grid.
+    pub as_played: bool,
     /// The project that was last opened or saved, which the program around the screens keeps.
     pub last_project: Text,
     /// Pad lights, pad sensitivity and velocity curve.
@@ -287,9 +288,6 @@ pub enum PresetAsk {
     Replace,
     /// Save under another name.
     KeepBoth,
-    /// Not asked by the screens: a program that loads from a card puts what
-    /// [`Ui::audition`] names on the track, when it has stayed the same for a moment.
-    Try,
 }
 
 /// What the Proj button's page shows.
@@ -386,6 +384,8 @@ enum Tap {
     SaveTemplate,
     /// What the groovebox opens with.
     StartWith(u8),
+    /// Recorded notes stay where they were played, or go on the grid.
+    RecordAs(bool),
     /// The answers to the offer of unsaved work.
     Recover,
     ForgetRecovery,
@@ -659,6 +659,17 @@ unsafe fn write_own(at: *mut Ui) {
     }
 }
 
+impl Extras {
+    /// Where recording puts a note.
+    pub(crate) fn timing(&self) -> Timing {
+        if self.as_played {
+            Timing::Played
+        } else {
+            Timing::Grid
+        }
+    }
+}
+
 /// # Safety
 ///
 /// `at` must be writable.
@@ -669,13 +680,13 @@ unsafe fn write_extras(at: *mut Extras) {
         track_names: [Text::EMPTY; TRACKS],
         scene_names: [Text::EMPTY; SCENES],
         scene_sounds: [SceneSound::EMPTY; SCENES],
-        loop_parts: [1, 1],
         master: 100,
         outputs: [100; 3],
         brightness: 50,
         new_key: 0,
         click: click::Settings::DEFAULT,
         start: START_LAST,
+        as_played: false,
         last_project: Text::EMPTY,
         pads: [60, 50, 25],
         levels: [PadLevels::DEFAULT; 16],

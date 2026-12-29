@@ -79,15 +79,20 @@ impl Ui {
     fn draw_track_head(&self, canvas: &mut Canvas, studio: &Studio, number: usize, x: i32) {
         let color = TRACK_COLORS[number];
         canvas.round(Rect::new(x, 4, 152, 56), 8, color);
+        let track = &studio.project.tracks[number];
+        let look = self.look(studio.project, number);
+        let (kind, left) = if looks::is_empty(track) {
+            ("Empty", 12)
+        } else {
+            look.draw_icon(canvas, (x + 10, 21), INK);
+            (look.name(), 40)
+        };
         // The preset's name, as much of it as fits.
         let name = self.track_name(studio.project, number);
-        let name = text(format_args!("{}  {}", number + 1, name.as_str()));
-        let at = Rect::new(x + 12, 4, 136, 56);
+        let at = Rect::new(x + left, 4, 148 - left, 56);
         canvas.text(at, name.as_str(), Face::B31, INK, Align::Left);
-        let kind = self.look(studio.project, number).name();
         let at = Rect::new(x + 12, 66, 136, 22);
         canvas.text(at, kind, Face::M17, DIM, Align::Left);
-        let track = &studio.project.tracks[number];
         if chords::plays_arp(track) {
             draw_badge(canvas, x + 100, 67, "ARP");
         } else if chords::plays_chords(track) {

@@ -72,6 +72,19 @@ impl Setup {
         self.with(|ui, studio| ui.button(button, false, studio));
     }
 
+    /// Let this many moments of sound go by.
+    fn hear(&mut self, moments: usize) {
+        let source = crate::engine::Source {
+            project: &self.project,
+            bank: &self.bank,
+            data: &self.data,
+            streamed: crate::stream::Streamed::NONE,
+        };
+        for _ in 0..moments {
+            self.engine.next(&source);
+        }
+    }
+
     fn pad(&mut self, pad: usize) {
         self.with(|ui, studio| ui.pad(pad, 100, studio));
         self.with(|ui, studio| ui.pad(pad, 0, studio));
@@ -462,6 +475,25 @@ fn solo_silences_the_others_and_gives_mutes_back() {
         .map(|track| track.mute)
         .collect();
     assert_eq!(muted, [0, 1, 0, 0, 0, 0, 0, 0]);
+}
+
+#[test]
+fn the_songs_loop_is_set_by_its_knobs() {
+    let mut setup = Setup::new();
+    setup.project.song_len = 4;
+    setup.press(buttons::SONG);
+    let mut turn = |knob, steps| {
+        setup.with(|ui, studio| ui.knob(knob, steps, studio));
+        setup.project.song_loop()
+    };
+    // The first nudge only opens the drawer.
+    assert_eq!(turn(3, -1), (0, 4), "the whole song at first");
+    assert_eq!(turn(3, -1), (0, 3));
+    assert_eq!(turn(2, 9), (2, 3), "never past the end of it");
+    assert_eq!(turn(3, 9), (2, 4));
+    // That is the end, wherever it is.
+    setup.project.song_len = 6;
+    assert_eq!(setup.project.song_loop(), (2, 6));
 }
 
 #[test]
@@ -1260,16 +1292,7 @@ fn each_time_round_a_recording_is_a_step() {
         undoing.setup.with(|ui, studio| ui.pad(key, 0, studio));
         // A little more than the bar of two seconds.
         for _ in 0..220 {
-            for _ in 0..480 {
-                let setup = &mut undoing.setup;
-                let source = crate::engine::Source {
-                    project: &setup.project,
-                    bank: &setup.bank,
-                    data: &setup.data,
-                    streamed: crate::stream::Streamed::NONE,
-                };
-                setup.engine.next(&source);
-            }
+            undoing.setup.hear(480);
             let history = &mut undoing.history;
             undoing
                 .setup
@@ -1407,6 +1430,28 @@ fn kept_work_is_asked_about_until_answered() {
         assert_eq!(setup.ui.take_request(), Some(request));
         setup.draw();
         assert!(setup.ui.area_count > 2);
+    }
+}
+
+#[test]
+fn recording_as_played_is_chosen_on_the_system_settings() {
+    for played in [false, true] {
+        let mut setup = Setup::new();
+        setup.press(PROJ);
+        setup.press(PROJ);
+        setup.tap(Tap::RecordAs(played));
+        setup.press(SEQ);
+        setup.press(buttons::REC);
+        setup.press(PLAY);
+        setup.hear(8_100);
+        setup.with(|ui, studio| ui.pad(1, 100, studio));
+        setup.hear(5_000);
+        setup.with(|ui, studio| ui.pad(1, 0, studio));
+        let note = setup.project.tracks[0].patterns[0].notes()[0];
+        // A tick is 250 moments. On the grid both are whole sixteenths of 24.
+        let place = (note.start, note.length);
+        let want = if played { (32, 20) } else { (24, 24) };
+        assert_eq!(place, want);
     }
 }
 

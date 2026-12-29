@@ -123,12 +123,12 @@ and `screen` still drop unsaved work.
 
 | Button | What it does | Tabs | Screen and touch | Knobs | Pads |
 |---|---|---|---|---|---|
-| Tracks | Choose tracks and play them | | 8 columns: name, type, meter, effects, preset. Touch one to choose it | 1 to 4: headphones and Out 1 to 3. 7: tempo. 8: playhead | Play the chosen track. Up and Down: octave. Left and Right: track |
+| Tracks | Choose tracks and play them | | 8 columns: an icon for the type, name, type or "Empty", meter, effects, preset. Touch one to choose it | 1 to 4: headphones and Out 1 to 3. 7: tempo. 8: playhead | Play the chosen track. Up and Down: octave. Left and Right: track |
 | Inst | Edit the track's sound, one page per instrument type: drum kit, multisample, sampler, granular, wavetable | The type's own, Envelope, Filter, Play (not for a kit or a sampler), Presets | Waveform, key zones or kit slots | The tab's settings. Presets: 1 the folder, 2 what is in it | Play the sound |
 | Seq | Edit the pattern | | A piano roll for every track, below. A drum kit's rows are its sounds | 1 and 2: scroll in time and pitch. 3 and 4: zoom time and pitch. 5 to 7: the selected note's velocity, length and chance. 8: grid | Play the track |
-| Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one | None | Patterns of the chosen track. Up, Down, Left and Right: track |
+| Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one. The current one is filled in the track's colour, or has an outline in it if it is empty | None | Patterns of the chosen track. Up, Down, Left and Right: track |
 | Scene | Whole scenes: how they sound and come in | | 16 tiles laid out as the pads, and under them the chosen scene's settings. Save what is playing, in the menu | 1: when it comes in. 2: with what. 4 to 6: bring back mutes, levels, effects | Start a scene. Up, Down, Left and Right: choose |
-| Song | Arrange scenes | | Timeline: add, move, repeat | Position, repeats, loop from, loop to | Add a scene to the end |
+| Song | Arrange scenes | | Timeline: add, move, repeat. A line under the parts that loop, if that isn't all of them | Position, repeats, loop from, loop to ("End" is the song's end, also when parts are added) | Add a scene to the end |
 | Mixer | Balance the mix | Tracks, Sends | The 8 tracks, or the two effect sends and the master | Tracks: one per track, volume, pan, reverb or delay, whichever row was tapped. Sends: the reverb's and delay's settings, 7: master | Mute and solo |
 | FX | 2 inserts per track, master chain | Track, Master | Effect slots, tap to choose | The effect's settings | Play the chosen track |
 | Proj | Project and device | Project, System, Monitor | The project: load, save, new, card. System: screen and pad settings, the scale of new projects, back to stock. Monitor: how busy the bento is (below) | Project: tempo, swing, root, scale, 8 master. System: screen, pad lights, pad touch, velocity curve, new scale. System's menu has Pad settings (below) | Not used |
@@ -348,6 +348,20 @@ knobs 6 to 8, and kept in `system.json`:
 
 That knob 6 is both the switch and the volume was Claude's choice.
 
+## Recording
+
+Asked for on 2026-12-28 (#114), built on 2026-12-29. Proj, System, "Record" says where a recorded
+note goes, and it is kept in `system.json`:
+
+- **On 1/16**, the usual one: start and length go to the nearest 1/16, whatever grid Seq shows.
+- **As played**: both stay as they were, to the tick (96 a beat). Quantize can still tidy them up
+  afterwards. Swing doesn't move them. The same note again within half a 1/16 takes the place of
+  the one before, so a faster roll on one pad loses notes. A hit just before the end of a round
+  stays there. In a count-in it becomes the first note, as on the grid.
+
+A note that was just recorded isn't played again in the same round. What is usual, 1/16 as the
+grid and the half 1/16 were Claude's choice.
+
 ## Undo
 
 Decided on 2026-12-27 (#61). On the bento since 2026-12-28.
@@ -422,11 +436,16 @@ pattern on a multisample plays as low notes, and notes outside a kit's sounds ar
 - "Save here" keeps the track's sounds in the open folder. For a name that is taken it asks:
   replace, keep both or cancel.
 
-On the bento, browsing and loading work (2026-12-27). Playing the highlighted preset from the
-pads and "Save here" are built, but haven't run on a bento yet (#41):
+On the bento, browsing, loading, playing the highlighted preset from the pads and "Save here" work
+(2026-12-27, #41):
 
 - The preset is loaded once the highlight has rested for 0.3 s. Of a multisample only the zones
   that the pads reach, until it is loaded.
+- It loads a sample or so at a time, with the screen, the knobs and the pads served in between,
+  and stops when the highlight moves on (#107, built on 2026-12-29). Pads whose samples are there
+  already play. The rest waits until they are silent, at most 2 s. Opening a folder still
+  reads all of it at once.
+- The line under the path says "Loading preview", then "Preview ready". No messages pop up (#108).
 - While the sequencer plays, the tracks keep their own sounds.
 - "Save here" asks for a name and suggests "Track 1 sound", after its track.
 

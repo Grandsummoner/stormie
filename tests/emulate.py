@@ -1455,11 +1455,11 @@ def test_dev_mode():
             yield from wait_seconds(b, 0.05)
             chip.set()
             yield from wait_seconds(b, 0.5)
-        yield from tap(480, 404)
+        yield from tap(240, 404)
         yield from tap(388, 276)  # Stay
         yield from wait_seconds(b, 0.5)
         assert bytes(b.uc.mem_read(DEV_MODE, 8)) == bytes(8), "it didn't ask"
-        yield from tap(480, 404)
+        yield from tap(240, 404)
         yield from tap(640, 276)
         yield from wait_seconds(b, 3)
         raise AssertionError("no restart")

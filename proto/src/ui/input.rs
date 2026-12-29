@@ -225,7 +225,12 @@ impl Ui {
             let went_down = studio.engine.ticks();
             self.pads[pad].recorded = studio
                 .engine
-                .record(studio.project, self.track, key, velocity)
+                .record(
+                    studio.project,
+                    self.track,
+                    (key, velocity),
+                    self.extras.timing(),
+                )
                 .map(|(pattern, start)| (pattern, start, went_down));
         }
     }
@@ -246,10 +251,14 @@ impl Ui {
         );
         let recorded = self.pads[pad].recorded.take();
         if let Some((pattern, start, since)) = recorded.filter(|_| studio.engine.playing()) {
-            // How long it was held, in whole steps.
-            let held = (studio.engine.ticks().saturating_sub(since) + STEP / 2) / STEP;
+            let held = studio.engine.ticks().saturating_sub(since);
+            // On the grid, in whole steps.
+            let held = match self.extras.timing() {
+                Timing::Grid => ((held + STEP / 2) / STEP).max(1) * STEP,
+                Timing::Played => held.max(1),
+            };
             let pattern = &mut studio.project.tracks[usize::from(track)].patterns[pattern];
-            let length = (held.max(1) * STEP).min(pattern.ticks()) as u16;
+            let length = held.min(pattern.ticks()) as u16;
             let count = usize::from(pattern.count).min(NOTES);
             if let Some(note) = pattern.notes[..count]
                 .iter_mut()
@@ -511,6 +520,10 @@ impl Ui {
                 }
             }
             Tap::SaveTemplate => self.request = Some(Request::SaveTemplate),
+            Tap::RecordAs(played) => {
+                self.extras.as_played = played;
+                self.system_changed = true;
+            }
             Tap::StartWith(with) => {
                 self.extras.start = with;
                 self.system_changed = true;

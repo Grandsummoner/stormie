@@ -159,7 +159,7 @@ impl Engine {
     /// Start the notes of the arpeggiators for this tick.
     pub(super) fn run_arps(&mut self, source: &Source, tick: u32) {
         // How late every second sixteenth is.
-        let swing = swing(source.project, STEP as u16);
+        let swing = swing(source.project.swing, STEP as u16);
         for number in 0..TRACKS {
             if !self.arps[number].runs() {
                 continue;

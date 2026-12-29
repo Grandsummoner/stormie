@@ -119,6 +119,8 @@ pub fn tidy(project: &mut Project, bank: &mut Bank, data: &mut [i16]) -> usize {
     }
     bank[kept..].fill(SampleInfo::default());
     project.sample_count = kept as u16;
+    // The names of those that went would count as a change of the project (#122).
+    project.samples[kept..].fill(SamplePath::EMPTY);
     compact(&mut bank[..kept], data)
 }
 
@@ -224,6 +226,22 @@ mod tests {
         assert_eq!(project.tracks[1].slots[0].sample, 1);
         assert_eq!((bank[0].start, bank[1].start), (0, 10));
         assert_eq!(data[..20], [[1; 10], [3; 10]].concat());
+    }
+
+    #[test]
+    fn a_project_is_as_before_once_a_trials_samples_are_gone() {
+        let mut project = boxed();
+        let mut bank = EMPTY_BANK;
+        for (n, name) in ["/kick.wav", "/snare.wav"].into_iter().enumerate() {
+            project.sample(name);
+            project.tracks[0].slots[n].sample = n as u16 + 1;
+        }
+        let before = project.samples.map(|sample| sample.as_str().to_string());
+        project.sample("/tried.wav");
+        tidy(&mut project, &mut bank, &mut []);
+        let after = project.samples.map(|sample| sample.as_str().to_string());
+        assert!(before == after, "it would count as a change (#122)");
+        assert_eq!(project.sample_count, 2);
     }
 
     /// More samples than one word of bits: the new numbers must still be right.
