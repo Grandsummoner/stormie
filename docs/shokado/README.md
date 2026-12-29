@@ -1,7 +1,9 @@
 # Shokado
 
-A from-scratch firmware for the bento: a groovebox. It is early. The flashed base takes the
-place of stock's main app, but the groovebox itself is still loaded over USB from a computer.
+A from-scratch firmware for the bento: a groovebox. It is early. It takes the place of stock's
+firmware on both chips and opens the groovebox at power on. How to use it is in the
+[manual](https://blablack.github.io/shokado-firmware/manual.html) on the website. What is here is
+how it is meant to work and why.
 
 | | |
 |---|---|

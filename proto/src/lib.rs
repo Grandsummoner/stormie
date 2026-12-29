@@ -147,6 +147,10 @@ pub enum Command {
     Picture,
     /// Push a button of the groovebox and let it go, counted from 0.
     Press(usize),
+    /// Tap the groovebox's screen here.
+    Tap(i32, i32),
+    /// Turn a knob of the groovebox, counted from 0, by so many steps to the right.
+    Turn(usize, i32),
     Unknown,
 }
 
@@ -307,11 +311,7 @@ fn with_values(line: &[u8]) -> Option<Command> {
                 .ok()
                 .filter(|percent| *percent <= 100)?,
         ),
-        "press" => {
-            let name = words.next()?;
-            let named = |known: &&str| known.eq_ignore_ascii_case(name);
-            Command::Press(ui::buttons::NAMES.iter().position(named)?)
-        }
+        "press" | "tap" | "turn" => return by_hand(line),
         _ => return None,
     };
     words.next().is_none().then_some(command)
@@ -338,6 +338,29 @@ fn instrument(line: &str) -> Option<Option<Command>> {
             .map(|path| Command::Instrument(kind, track - 1, path))
     };
     Some(command())
+}
+
+/// What a hand would do in the groovebox: `press inst`, `tap 640 240` or `turn 1 -3`.
+fn by_hand(line: &str) -> Option<Command> {
+    let (what, rest) = line.split_once(' ')?;
+    let rest = rest.trim_ascii();
+    if what == "press" {
+        let named = |known: &&str| known.eq_ignore_ascii_case(rest);
+        return Some(Command::Press(ui::buttons::NAMES.iter().position(named)?));
+    }
+    let (first, second) = rest.split_once(' ')?;
+    let (first, second) = (first.parse().ok()?, second.trim_ascii_start().parse().ok()?);
+    match what {
+        "tap" => {
+            let on_screen =
+                (0..ui::WIDTH as i32).contains(&first) && (0..ui::HEIGHT as i32).contains(&second);
+            on_screen.then_some(Command::Tap(first, second))
+        }
+        _ => {
+            let good = (1..=8).contains(&first) && (-100..=100).contains(&second);
+            good.then(|| Command::Turn(first as usize - 1, second))
+        }
+    }
 }
 
 fn hex(word: &str, digits: usize) -> Option<u32> {
@@ -548,6 +571,23 @@ mod tests {
                 Command::Picture,
                 Command::Press(ui::buttons::INST),
                 Command::Press(ui::buttons::PLAY),
+                Command::Unknown,
+                Command::Unknown,
+                Command::Unknown
+            ]
+        );
+    }
+
+    #[test]
+    fn tap_and_turn_commands() {
+        assert_eq!(
+            parse(b"tap 0 479\ntap 1280 0\ntap -1 5\ntap 5\nturn 8 -3\nturn 0 1\nturn 1 101\nturn 9 1\n"),
+            [
+                Command::Tap(0, 479),
+                Command::Unknown,
+                Command::Unknown,
+                Command::Unknown,
+                Command::Turn(7, -3),
                 Command::Unknown,
                 Command::Unknown,
                 Command::Unknown

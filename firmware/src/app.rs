@@ -7,7 +7,7 @@ use shokado_proto::beeps::{self, Beeps, OUTPUTS};
 use shokado_proto::controls::{Controls, PowerButton, WayOut};
 use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
-use shokado_proto::ui::{draw_splash, Request};
+use shokado_proto::ui::{draw_splash, Request, Studio, Ui};
 use shokado_proto::Command;
 use shokado_proto::{crc32, put_target};
 
@@ -392,7 +392,9 @@ impl App {
                 output.text("# ok\r\n");
             }
             Command::Picture => output.start_picture(screen::picture(), now),
-            Command::Press(button) => self.press(button, output),
+            Command::Press(_) | Command::Tap(..) | Command::Turn(..) => {
+                self.by_hand(&command, output);
+            }
             Command::Card(megabytes) => {
                 self.stop_sound(time);
                 self.listing = None;
@@ -420,7 +422,7 @@ impl App {
             Command::Peek(address) => crate::peek(output, &mut self.link, time, address),
             Command::Reboot | Command::Load { .. } | Command::Put { .. } => {}
             Command::Unknown => output.text(
-                "# commands: hello, info, dump, load, charger, m4, screen, touch, controls, sound, card, files, streams, get, put, replace, play, groove, kit, keys, sampler, granular, save, open, color, light, picture, press, memory, peek, reboot\r\n",
+                "# commands: hello, info, dump, load, charger, m4, screen, touch, controls, sound, card, files, streams, get, put, replace, play, groove, kit, keys, sampler, granular, save, open, color, light, picture, press, tap, turn, memory, peek, reboot\r\n",
             ),
         }
     }
@@ -457,13 +459,35 @@ impl App {
         }
     }
 
-    /// Push a button for the PC.
-    fn press(&mut self, button: usize, output: &mut Output) {
-        let pressed = self.groove.as_mut().map(|groove| groove.press(button));
-        output.text(match pressed {
-            Some(()) => "# press ok\r\n",
-            None => "# press failed: start the groovebox first, with: groove\r\n",
-        });
+    /// Push a button, tap the screen or turn a knob for the PC.
+    fn by_hand(&mut self, command: &Command, output: &mut Output) {
+        let what = match command {
+            Command::Press(_) => "press",
+            Command::Tap(..) => "tap",
+            _ => "turn",
+        };
+        let work = |screens: &mut Ui, studio: &mut Studio| match *command {
+            Command::Press(button) => {
+                screens.button(button, true, studio);
+                screens.button(button, false, studio);
+            }
+            Command::Tap(x, y) => {
+                screens.touch_down(x, y, studio);
+                screens.touch_up(studio);
+            }
+            Command::Turn(knob, steps) => {
+                screens.knob(knob, steps, studio);
+            }
+            _ => {}
+        };
+        let done = self.groove.as_mut().map(|groove| groove.work(work));
+        if !output.dumping() {
+            let how = match done {
+                Some(()) => "ok",
+                None => "failed: start the groovebox first, with: groove",
+            };
+            let _ = write!(output, "# {what} {how}\r\n");
+        }
     }
 
     /// Send a file of the card to the PC. It takes the memory that files are read to.

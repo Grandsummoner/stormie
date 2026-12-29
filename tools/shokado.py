@@ -14,6 +14,9 @@
   tools/shokado.py picture [file]  save what is on the screen as a PNG
                                    (default: private/pictures/<date>.png)
   tools/shokado.py press <button>  push a button of the groovebox: inst, seq, play, ...
+  tools/shokado.py tap <x> <y>     tap its screen, 1280 wide and 480 high
+  tools/shokado.py turn <knob> <steps>
+                                   turn knob 1 to 8, below 0 is to the left
   tools/shokado.py card            look at the SD card and test reading it.
                                    Never writes to it
   tools/shokado.py files [folder]  list a folder of the SD card
@@ -514,6 +517,7 @@ def main():
         or (args[0] == "get" and len(args) == 3)
         or (args[0] == "picture" and len(args) <= 2)
         or (args[0] == "press" and len(args) == 2)
+        or (args[0] in ("tap", "turn") and len(args) == 3)
         or (args[0] == "put" and (len(args) == 3 or len(args) == 4 and args[3] == "--replace"))
         or (args[0] == "play" and 2 <= len(args) <= 4 and (len(args) == 2 or args[2].isdigit() and 1 <= int(args[2]) <= 20))
         or (args[0] == "sound" and (len(args) == 1 or len(args) == 2 and args[1].isdigit() and 1 <= int(args[1]) <= 20))
@@ -554,12 +558,13 @@ def main():
         ask(port, "hello")
         picture(port, to)
         print(f"saved to {to}")
-    elif args[0] == "press":
+    elif args[0] in ("press", "tap", "turn"):
         ask(port, "hello")
-        port.send(f"press {args[1]}")
-        answer = port.wait_for("# press", "# off", "# commands").removeprefix("# ")
-        if answer != "press ok":
-            sys.exit(f"there is no button {args[1]}" if answer.startswith("commands") else answer)
+        port.send(" ".join(args))
+        answer = port.wait_for(f"# {args[0]} ", "# off", "# commands").removeprefix("# ")
+        if answer != f"{args[0]} ok":
+            unknown = f"there is no {'button' if args[0] == 'press' else args[0]} {' '.join(args[1:])}"
+            sys.exit(unknown if answer.startswith("commands") else answer)
     elif args[0] == "put":
         put(port, Path(args[1]), args[2], len(args) == 4)
     elif args[0] == "files":

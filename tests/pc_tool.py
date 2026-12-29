@@ -98,6 +98,8 @@ def run(args, damage=None, broken_load=None, deaf=0):
             return b"# picture starts, %d bytes\r\n%s# picture ends, checksum %08x\r\n" % (len(data), data, crc)
         if line.startswith(b"press "):
             return b"# press ok\r\n" if line == b"press inst\n" else b"# commands: hello\r\n"
+        if line in (b"tap 640 240\n", b"turn 1 -3\n"):
+            return b"# " + line.split()[0] + b" ok\r\n"
         if line == b"charger\n":
             settings, meters = bytearray(0x1E), bytearray(0x16)
             settings[4:6], meters[9:11] = b"\xb0\x04", b"\xb0\x13"  # 1.5 A, 5 V
@@ -180,6 +182,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(pixels) == 480 * line and pixels[1:7] == b"\xff\0\0\0\xff\0"
     assert pixels[line : line + 7] == b"\0\0\0\xff\0\xff\0"
     assert run(["press", "inst"]) == ""
+    assert run(["tap", "640", "240"]) == ""
+    assert run(["turn", "1", "-3"]) == ""
     for args, damage, message in [
         (["picture", str(shot)], None, "already exists"),
         (["picture", str(Path(tmp) / "none")], 1, "damaged"),

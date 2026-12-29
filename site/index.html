@@ -4,28 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shokado, a groovebox firmware for the bento</title>
-<meta name="description" content="A free firmware for the 1010music bento, written from scratch in Rust. Early and experimental.">
+<meta name="description" content="A free groovebox firmware for the 1010music bento, written from scratch in Rust. Early and experimental.">
 <meta name="theme-color" content="#000000">
-<meta property="og:title" content="Shokado">
-<meta property="og:description" content="A free groovebox firmware for the 1010music bento, written from scratch in Rust.">
+<meta property="og:title" content="Shokado, a groovebox firmware for the bento">
+<meta property="og:description" content="A free groovebox firmware for the 1010music bento, written from scratch in Rust. Early and experimental.">
 <meta property="og:type" content="website">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="tracks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<nav class="menu" aria-label="Site"><a href="index.html" aria-current="page">Shokado</a><a href="manual.html">Manual</a><a href="install.html">Install</a><a href="https://github.com/blablack/shokado-firmware">GitHub</a></nav>
 
 <header>
   <h1>Shokado</h1>
   <p class="lead">A groovebox firmware for the 1010music bento, written from scratch in Rust.</p>
-  <p class="note"><strong>It is early, and there is nothing to download yet.</strong> It runs on one bento, its author's.</p>
-  <p><a class="button" href="https://github.com/blablack/shokado-firmware">Source on GitHub</a></p>
+  <p class="note"><strong>It is early, and there is no release to download yet.</strong> It runs on one bento, its author's.</p>
+  <p class="buttons"><a class="button" href="manual.html">Read the manual</a> <a class="button plain" href="https://github.com/blablack/shokado-firmware">Source on GitHub</a></p>
 </header>
 
 <main>
 <figure class="wide">
-  <img src="screens/tracks.png" width="1280" height="480" alt="The Tracks page: eight coloured columns, one per track, each with its name, level, pattern and effects">
-  <figcaption>Every picture on this page was taken from the screen of a real bento.</figcaption>
+  <img src="screens/tracks.png" width="1280" height="480" alt="The Tracks page while a song plays: eight coloured columns, one per track, each with its name, level, pattern and effects">
+  <figcaption>Every picture on this site was taken from the screen of a real bento.</figcaption>
 </figure>
 
 <section>
@@ -37,53 +38,49 @@
 
 <section class="screens">
   <figure>
-    <img loading="lazy" src="screens/seq.png" width="1280" height="480" alt="The piano roll of a drum pattern, with a sound per row">
-    <figcaption><h3>Seq</h3>A piano roll for every track. Draw notes with a finger or record them from the pads,
-    then set each one's velocity, length and chance.</figcaption>
+    <a href="manual.html#notes"><img loading="lazy" src="screens/seq-keys.png" width="1280" height="480" alt="The piano roll with a melody over four bars"></a>
+    <figcaption><h3>Notes</h3>A piano roll for every track. Draw notes with a finger or record them from the pads, then set each one's velocity, length and chance.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/sampler.png" width="1280" height="480" alt="The sampler, a drum loop cut into 16 slices">
-    <figcaption><h3>Sampled sounds</h3>Drum kits, multisamples, and a sampler that cuts a loop at its hits, one
-    slice per pad. Long kit and multisample sounds play straight from the SD card.</figcaption>
+    <a href="manual.html#sampler"><img loading="lazy" src="screens/sampler.png" width="1280" height="480" alt="The sampler, a drum loop cut into 16 slices"></a>
+    <figcaption><h3>Sampled sounds</h3>Drum kits, multisamples, and a sampler that cuts a loop at its hits, one slice per pad. Long kit and multisample sounds play straight from the SD card.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/wave.png" width="1280" height="480" alt="The wavetable synth, with one of two tables loaded">
-    <figcaption><h3>Synths</h3>A wavetable synth that mixes two tables, and a granular engine that turns any
-    sample into a cloud.</figcaption>
+    <a href="manual.html#wavetable"><img loading="lazy" src="screens/wave.png" width="1280" height="480" alt="The wavetable synth with two tables loaded"></a>
+    <figcaption><h3>Synths</h3>A wavetable synth that mixes two tables, with a Random button, and a granular engine that turns any sample into a cloud.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/play.png" width="1280" height="480" alt="The Play tab, with chords and the arpeggiator">
-    <figcaption><h3>Play</h3>Chords in the project's scale from a single pad, and an arpeggiator that can
-    hold.</figcaption>
+    <a href="manual.html#play"><img loading="lazy" src="screens/play.png" width="1280" height="480" alt="The Play tab, with chords on"></a>
+    <figcaption><h3>Chords and arpeggiator</h3>Chords in the project's scale from a single pad, and an arpeggiator that can hold.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/launch.png" width="1280" height="480" alt="The Launch page, a grid of patterns">
-    <figcaption><h3>Launch, Scene and Song</h3>Start patterns by hand, keep good combinations as scenes, and put
-    scenes in order as a song.</figcaption>
+    <a href="manual.html#launch"><img loading="lazy" src="screens/launch.png" width="1280" height="480" alt="The Launch page, a grid of patterns"></a>
+    <figcaption><h3>Launch, Scene and Song</h3>Start patterns by hand, keep good combinations as scenes, and put scenes in order as a song.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/mixer.png" width="1280" height="480" alt="The Mixer page, eight faders">
-    <figcaption><h3>Mixer</h3>Volume, pan, mute, solo, and a reverb and a delay to send to. Tracks can have an
-    output of their own, for recording into a computer.</figcaption>
+    <a href="manual.html#mixer"><img loading="lazy" src="screens/mixer.png" width="1280" height="480" alt="The Mixer page, eight faders"></a>
+    <figcaption><h3>Mixer</h3>Volume, pan, mute, solo, and a reverb and a delay to send to. Tracks can have an output of their own, for recording into a computer.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/fx.png" width="1280" height="480" alt="The FX page, two effects of a track">
-    <figcaption><h3>FX</h3>Two effects per track: filter, drive, delay, compressor, crusher or chorus.</figcaption>
+    <a href="manual.html#fx"><img loading="lazy" src="screens/fx.png" width="1280" height="480" alt="The FX page, a filter and a chorus on a track"></a>
+    <figcaption><h3>Effects</h3>Two per track and two on the whole mix: filter, drive, delay, compressor, crusher or chorus.</figcaption>
   </figure>
   <figure>
-    <img loading="lazy" src="screens/monitor.png" width="1280" height="480" alt="The Monitor tab, with the load of the sound and the screens">
-    <figcaption><h3>Monitor</h3>How busy the bento is, and whether any sound was late.</figcaption>
+    <a href="manual.html#presets"><img loading="lazy" src="screens/presets.png" width="1280" height="480" alt="The preset browser, in a folder of multisamples"></a>
+    <figcaption><h3>Presets</h3>Browse folders on the SD card and play a preset on the pads before you load it.</figcaption>
   </figure>
 </section>
 
 <section>
   <h2>Where it stands</h2>
   <ul>
-    <li>The parts above run on a real bento. Some have only had a short try.</li>
-    <li>The groovebox is still loaded over USB from a computer each time it is started.</li>
+    <li>It replaces the firmware on both of the bento's chips, and starts as a groovebox at power on.</li>
+    <li>Songs have been made with it on a real bento. Some parts have only had a short try.</li>
+    <li>There is no MIDI yet, no recording from the inputs, and
+    <a href="manual.html#missing">more that is missing</a>.</li>
     <li>The version is 0.0.1, and project files may still change.</li>
-    <li>Changed firmware can break a bento. The way back to the original firmware has worked on this
-    one, and nobody has tried it on another.</li>
+    <li>The way back to the original firmware has worked on this one bento. Nobody has tried any of it on
+    another. <a href="install.html">What installing involves</a>.</li>
   </ul>
 </section>
 

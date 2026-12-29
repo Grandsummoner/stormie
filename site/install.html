@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing Shokado</title>
+<meta name="description" content="What installing Shokado on a 1010music bento involves, how to get back to the original firmware, and how to put sounds on the SD card.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="Installing Shokado">
+<meta property="og:description" content="What installing Shokado on a 1010music bento involves, how to get back to the original firmware, and how to put sounds on the SD card.">
+<meta property="og:type" content="website">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="tracks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<nav class="menu" aria-label="Site"><a href="index.html">Shokado</a><a href="manual.html">Manual</a><a href="install.html" aria-current="page">Install</a><a href="https://github.com/blablack/shokado-firmware">GitHub</a></nav>
+
+<header class="small">
+  <h1>Install</h1>
+  <p class="lead">What it involves, and how to get back.</p>
+  <p class="warning"><strong>This has been done on one bento.</strong> That one had firmware 1.7.7 and bootloader
+  1.0.8. Yours may differ. If it goes wrong it can break your bento, and nobody can promise a repair. There is no release to
+  download yet, so for now you have to build the files yourself.</p>
+</header>
+<main class="text">
+<section id="before">
+<h2>Before you start</h2>
+<ul>
+  <li><strong>Get the way back first.</strong> Download the original firmware from
+  <a href="https://1010music.com/downloads">1010music</a> and keep its <code>bento1.bin</code> and
+  <code>bento2.bin</code> on your computer.</li>
+  <li>Copy everything on your SD card to a computer. Shokado writes to it.</li>
+  <li>Use a card formatted as exFAT. Shokado can't read FAT32.</li>
+  <li>Charge the battery.</li>
+</ul>
+</section>
+<section id="build">
+<h2>Build the files</h2>
+<p>On Linux, with Python 3 and <a href="https://rustup.rs">Rust</a>:</p>
+<pre><code>rustup target add thumbv7em-none-eabihf
+rustup component add llvm-tools
+git clone https://github.com/blablack/shokado-firmware
+cd shokado-firmware
+tools/image.py build</code></pre>
+<p><code>bento1.bin</code> and <code>bento2.bin</code> are then in <code>private/builds/shokado-0.0.1/</code>. They have
+nothing of 1010music's firmware in them.</p>
+</section>
+<section id="install">
+<h2>Install</h2>
+<ol class="steps">
+  <li>Copy both files to the top folder of the SD card, in place of any that are there. The bento needs both.</li>
+  <li>Eject the card on the computer and put it in the bento.</li>
+  <li>With the bento off, hold the power button for about 5 seconds, until the bootloader screen shows.</li>
+  <li>Press <kbd>Rec</kbd>. Leave it alone until it is done.</li>
+  <li>It starts with the word Shokado on the screen. If it shows a battery or stays dark instead, hold the power
+  button for 2 seconds.</li>
+</ol>
+</section>
+<section id="back">
+<h2>Back to the original firmware</h2>
+<p>The same steps, with the original <code>bento1.bin</code> and <code>bento2.bin</code> on the card. Shokado doesn't touch the
+bootloader, the part of the bento that installs firmware, and has no code that writes to the flash memory. So this
+should also work when Shokado itself doesn't start.</p>
+<p>What was tried on the one bento: going back worked with earlier versions, which only replaced one of the two files. Since
+both are replaced, a <code>bento2.bin</code> that didn't run was swapped for a good one this way.</p>
+</section>
+<section id="sounds">
+<h2>Sounds on the SD card</h2>
+<div class="scroll"><table>
+  <thead><tr><th scope="col">Folder</th><th scope="col">What goes in it</th></tr></thead>
+  <tbody>
+  <tr><th scope="row"><code>/Presets</code></th><td>presets, in folders of your own</td></tr>
+  <tr><th scope="row"><code>/Projects</code></th><td>your projects</td></tr>
+  <tr><th scope="row"><code>/Wavetables</code></th><td>tables for Random, if you have some</td></tr>
+  <tr><th scope="row"><code>/Shokado</code></th><td>settings, the template, and work kept at power off</td></tr>
+  <tr><th scope="row">anywhere else</th><td>samples, as WAV files</td></tr>
+  </tbody>
+</table></div>
+<p><strong>The bento's own sounds.</strong> A script makes Shokado presets from the drum kits and multisamples that came with
+your bento. The samples stay where they are, in <code>/Patches</code>. With the card, or a copy of it, at
+<code>/media/card</code>:</p>
+<pre><code>tools/port_presets.py /media/card new-presets</code></pre>
+<p>Then copy the <code>Presets</code> folder from <code>new-presets</code> to the top folder of the card. Random also finds the
+wavetables in <code>/Patches</code>.</p>
+<p><strong>Your own sounds.</strong> A preset is a small text file that names its samples. The
+<a href="https://github.com/blablack/shokado-firmware/blob/main/docs/shokado/formats.md">file formats</a> are described on GitHub, with examples.</p>
+</section>
+<section id="usb">
+<h2>What changes with the USB port</h2>
+<p>microSD Mode is gone, so files go onto the card with a card reader. Connected to a computer, Shokado is a serial port for
+development. With <code>tools/shokado.py</code> it can load a test build without installing it, and take pictures of the
+screen, as for this site.</p>
+</section>
+</main>
+
+<footer>
+  <p>Shokado is free software under the GPL, version 3 or later. It has parts of Mutable Instruments Clouds
+  (MIT). The font is Barlow Semi Condensed (<a href="fonts/OFL.txt">OFL</a>).
+  <a href="https://github.com/blablack/shokado-firmware/blob/main/THIRD-PARTY-LICENSES.txt">All licences</a>.</p>
+  <p><strong>No warranty, at your own risk.</strong> Changed firmware can break your bento, and this one also
+  controls how its battery is charged. It has been tried on one bento only.</p>
+  <p>Not made by, supported by or affiliated with 1010music. “bento” and “1010music” are theirs.</p>
+</footer>
+</body>
+</html>

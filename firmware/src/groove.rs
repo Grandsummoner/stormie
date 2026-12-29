@@ -472,16 +472,15 @@ impl Session {
         self.engine.dropped()
     }
 
-    /// Push a button and let it go, for the PC.
-    pub fn press(&mut self, button: usize) {
+    /// Use the screens, for the PC.
+    pub fn work(&mut self, work: impl FnOnce(&mut Ui, &mut Studio)) {
         let mut studio = Studio {
             engine: self.engine,
             project: self.project,
             bank: self.bank,
             data: self.pool,
         };
-        self.screens.button(button, true, &mut studio);
-        self.screens.button(button, false, &mut studio);
+        work(self.screens, &mut studio);
     }
 
     pub fn controls(&mut self, new: &Controls, say: &mut impl Write) {

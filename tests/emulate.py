@@ -2820,6 +2820,7 @@ def test_picture():
         yield from greet(b)
         ready = yield from picture()
         assert "press failed" in (yield from ask(b"press inst", b"\r\n"))
+        assert "tap failed" in (yield from ask(b"tap 10 10", b"\r\n"))
         b.sound = b.screen = True
         yield from ask(b"groove 10", b"# sound started")
         yield from ask(b"press play", b"# press ok")

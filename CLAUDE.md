@@ -194,6 +194,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | The battery read while the groovebox runs, build loaded over USB (ed5e98c) | Ran for about 30 s after a project of 290 samples opened, 2026-12-28, without being late. Nothing was played |
 | Off and on again on battery, with our own firmware on both chips | **Works**, reported 2026-12-28: "seems all fine", after the user was asked to unplug USB, turn it off, wait 10 s and turn it on, and to look whether the last song, pads, knobs and buttons came back |
 | The splash as the first picture at power on, and while the last project loads (cb59619), `bento1.bin` put on the card over USB and flashed with REC | **Works**, reported 2026-12-28: "looks lovely". Runs from flash, flash as built, bootloader and calibration areas unchanged. It is installed now, with our `bento2.bin` from before. Not tried: the ready screen in place of the splash, with a button held or after a crash |
+| `tap` and `turn`, and pictures of every page, menu and some questions for the website's manual, build loaded over USB (14a656e2, not committed when tested) | **Work**, 2026-12-29, with a song made for it (`/Projects/Evening set.shk`, 151 samples, all five kinds of track). While it played: up to 16 voices, slowest piece 76 %, nothing late, 2 dropped, the card never behind. Nobody listened to it. Found: leaving the preset browser after trying a preset says "Changes not saved", as the samples end up in another order, and the song's Loop from and Loop to do nothing |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -240,8 +241,8 @@ rustup with target `thumbv7em-none-eabihf` and component `llvm-tools`. Ghidra 12
   memory (cargo feature `ram`)
 - `tools/shokado.py screen`, then `color ff8000` and `light 50`: try the screen
 - `tools/shokado.py picture [file]`: save what is on the bento's screen as a PNG, by default in
-  `private/pictures/`. `press <button>` pushes one of the groovebox's buttons. The website's
-  pictures were made with these two
+  `private/pictures/`. `press <button>` pushes one of the groovebox's buttons, `tap <x> <y>` its
+  screen and `turn <knob> <steps>` a knob. The website's pictures were made with these
 - `tools/shokado.py touch [seconds]`: paint with the fingers, and show where they are
 - `tools/shokado.py controls [seconds]`: show the pads, knobs and buttons
 - `tools/shokado.py sound [percent]`: pads 1 to 8 beep on one output each
@@ -400,7 +401,7 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   wavetable. `ui/roll.rs` is the piano roll's touch and knobs, `ui/pages/seq.rs` draws it.
   `ui/bar.rs` is the bottom bar; `tools/icons.py` makes its tabs' icons, as a font.
 - `sim/`: runs those screens on a PC.
-- `site/`: the website, plain HTML. `.github/workflows/site.yml` puts it on GitHub Pages. It says
+- `site/`: the website, plain HTML: the front page, the manual and how to install. `.github/workflows/site.yml` puts it on GitHub Pages. It says
   what works, so change it when that changes, and only use pictures from the real bento.
 - `docs/shokado/canvas/`: the drawn screens of design A, the same files as the user's claude.ai
   canvas "Shokado design A". A change to the design goes into `ux.md`, the canvas, this folder
