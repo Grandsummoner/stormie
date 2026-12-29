@@ -1307,6 +1307,33 @@ fn each_time_round_a_recording_is_a_step() {
 }
 
 #[test]
+fn a_hit_just_before_the_bar_line_is_undone_with_the_round_it_lands_in() {
+    let mut undoing = Undoing::new();
+    undoing.setup.press(SEQ);
+    undoing.setup.press(buttons::REC);
+    undoing.setup.press(PLAY);
+    // A bar is 96,000 moments, so the second hit is 2,000 before its end.
+    let mut heard = 0;
+    for (at, key) in [(24_000, 0), (94_000, 1), (120_000, 2)] {
+        while heard < at {
+            undoing.setup.hear(500);
+            heard += 500;
+            let history = &mut undoing.history;
+            undoing
+                .setup
+                .with(|ui, studio| ui.follow_history(history, studio));
+        }
+        undoing.setup.with(|ui, studio| ui.pad(key, 100, studio));
+        undoing.setup.with(|ui, studio| ui.pad(key, 0, studio));
+    }
+    undoing.setup.press(STOP);
+    undoing.settle();
+    assert_eq!(undoing.notes(), 3);
+    undoing.rec_with(buttons::LEFT);
+    assert_eq!(undoing.notes(), 1, "the early hit went with its round");
+}
+
+#[test]
 fn what_a_scene_brings_back_is_no_step() {
     let mut undoing = Undoing::new();
     undoing.setup.press(SCENE);

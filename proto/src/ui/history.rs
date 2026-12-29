@@ -60,8 +60,13 @@ impl Ui {
         self.hands.turned_at = self.hands.turned_at.filter(|at| turning(*at));
         let engine = &studio.engine;
         let recording = self.recording && engine.playing();
-        let pattern = &project.tracks[self.track].patterns[engine.pattern(self.track)];
-        let pass = recording.then(|| engine.ticks().saturating_sub(1) / pattern.ticks());
+        // On the grid, a hit up to half a step before the end already lands on the first
+        // step, so it belongs to the next time round.
+        let early = match self.extras.timing() {
+            Timing::Grid => STEP / 2,
+            Timing::Played => 0,
+        };
+        let pass = recording.then(|| engine.round(project, self.track, early));
         // While recording plays, a step ends with each time round, and only the patterns
         // that play are looked at, which is quick.
         if self.hands.pass.is_some() && pass != self.hands.pass {

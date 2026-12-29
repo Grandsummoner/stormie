@@ -1531,6 +1531,17 @@ impl Engine {
         self.tick.saturating_sub(1).wrapping_sub(lane.origin) % length
     }
 
+    /// Which time round its pattern a track is in, counting one that is `early` ticks
+    /// away as begun.
+    pub fn round(&self, project: &Project, track: usize, early: u32) -> u32 {
+        let lane = self.lanes[track];
+        let length = project.tracks[track].patterns[usize::from(lane.pattern)].ticks();
+        // The origin moves on by the length each time round, so only what is left of it
+        // by that counts.
+        let played = self.tick.saturating_sub(1) + early;
+        played.saturating_sub(lane.origin % length) / length
+    }
+
     /// Put a note that was just played into the track's pattern, at the nearest step or
     /// where it was played. It is one step long until it is let go. Returns the pattern and
     /// the note's start, or None if stopped or the pattern is full.
