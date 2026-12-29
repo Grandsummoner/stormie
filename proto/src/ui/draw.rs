@@ -394,6 +394,21 @@ pub fn draw_splash(canvas: &mut Canvas, doing: &str) {
     canvas.text(at, doing, Face::B26, TEXT, Align::Center);
 }
 
+/// How high the bar is that shows how far something has got.
+pub const PROGRESS_HIGH: usize = 16;
+
+/// A bar along the bottom edge: `done` of `all` are done. It is drawn over whatever is there,
+/// and only needs the last [`PROGRESS_HIGH`] rows to be drawn.
+pub fn draw_progress(canvas: &mut Canvas, done: usize, all: usize) {
+    let top = (HEIGHT - PROGRESS_HIGH) as i32;
+    let strip = Rect::new(0, top, WIDTH as i32, PROGRESS_HIGH as i32);
+    canvas.fill(strip, BACKGROUND);
+    let bed = Rect::new(4, top + 2, WIDTH as i32 - 8, PROGRESS_HIGH as i32 - 4);
+    canvas.round(bed, 6, PANEL);
+    let wide = bed.wide * done.min(all) as i32 / all.max(1) as i32;
+    canvas.round(Rect::new(bed.x, bed.y, wide, bed.high), 6, TEXT);
+}
+
 /// What a tile shows: a setting's name, its value, what it is in, and how far up it is.
 pub(super) struct Tile<'a> {
     pub name: &'a str,

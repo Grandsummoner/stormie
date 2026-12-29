@@ -542,6 +542,23 @@ fn the_preset_browser_stops_the_song_and_takes_no_play() {
 }
 
 #[test]
+fn the_progress_bar_fills_the_bottom_edge() {
+    let lit = |done, all| {
+        let mut picture = vec![0; WIDTH * HEIGHT];
+        let mut canvas = Canvas::new(&mut picture, WIDTH, HEIGHT);
+        draw_progress(&mut canvas, done, all);
+        let above = &picture[..WIDTH * (HEIGHT - PROGRESS_HIGH)];
+        assert!(above.iter().all(|&pixel| pixel == 0), "only the bottom");
+        let row = &picture[WIDTH * (HEIGHT - 8)..][..WIDTH];
+        row.iter().filter(|&&pixel| pixel == canvas::TEXT).count()
+    };
+    assert_eq!(lit(0, 10), 0);
+    assert_eq!(lit(5, 10), 636);
+    assert_eq!(lit(10, 10), 1272);
+    assert_eq!(lit(3, 0), 0, "a project without samples");
+}
+
+#[test]
 fn the_songs_loop_is_set_by_its_knobs() {
     let mut setup = Setup::new();
     setup.project.song_len = 4;

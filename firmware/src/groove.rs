@@ -86,6 +86,8 @@ const PROJECT_ROOM: usize = 0x8_0000;
 const _: () = assert!(size_of::<Project>() <= PROJECT_ROOM);
 pub const POOL_LEN: usize = (SHADOW - POOL) as usize / 2;
 
+/// How often the progress bar moves while a project opens.
+const PROGRESS_EVERY_MS: u32 = 200;
 /// How often the system monitor's numbers are taken.
 const MEASURE_EVERY_MS: u32 = 500;
 /// Our own files: the settings, the template and unsaved work.
@@ -428,6 +430,13 @@ impl Session {
         self.display.whole(self.screens, &studio);
     }
 
+    /// Before something long that shows a progress bar: the screen as it is now, in both
+    /// pictures, so that drawing only the bar can swap them.
+    fn draw_for_progress(&mut self) {
+        self.draw_all();
+        self.draw_all();
+    }
+
     /// Where the first finger is. It takes a moment to ask.
     pub fn touch(&mut self, time: &mut Millis) {
         let Some(touch) = &self.touch else {
@@ -596,7 +605,6 @@ impl Session {
                 let found = self.screens.project_at(number).ok_or("no such project")?;
                 let _ = name.write_str(found);
                 self.screens.say("Loading...");
-                self.draw_all();
                 self.open(time, name.as_str(), say)?;
                 self.screens.say("Loaded");
                 Ok(())
@@ -1197,6 +1205,7 @@ impl Session {
         say: &mut impl Write,
     ) -> Result<u32, &'static str> {
         let text = Self::project_text(time, file)?;
+        self.draw_for_progress();
         self.rest_screen();
         self.engine.cut();
         self.bank.fill(SampleInfo::default());
@@ -1211,7 +1220,14 @@ impl Session {
         watchdog::feed();
         let (card, volume) = files::open_card(time)?;
         let mut missing = 0;
-        for number in 0..usize::from(self.project.sample_count) {
+        let count = usize::from(self.project.sample_count);
+        let mut shown = time.now();
+        for number in 0..count {
+            // Often enough to be seen to move, and seldom enough not to slow anything.
+            if time.now().wrapping_sub(shown) >= PROGRESS_EVERY_MS {
+                shown = time.now();
+                self.display.progress(number, count);
+            }
             let path = self.project.samples[number];
             let hold = Hold::wanted(self.project, number);
             let what = (path.as_str(), number);

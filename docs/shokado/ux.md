@@ -357,6 +357,13 @@ Claude's choices: the meters go from -48 dB to full and fall by 40 dB a second. 
 for a second when the master mix was over full scale before the limiter turned it down, so it
 says that the mix is too loud, not that anything was cut off.
 
+## Progress bar
+
+While a project opens, also at the start, a bar along the bottom edge fills as its samples
+load, one step a sample (#106, asked for on 2026-12-28, built on 2026-12-29, not tried on
+the bento). Claude's choices: the bottom edge, over the bottom bar, as nothing there can be
+used meanwhile, and only for projects, not yet for big presets.
+
 ## Mute and solo
 
 A project keeps both (#117, decided by the user on 2026-12-28, built on 2026-12-29, not tried

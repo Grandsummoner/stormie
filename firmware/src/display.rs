@@ -7,7 +7,7 @@
 //! the two pictures change places. A strip that looks as before isn't copied.
 
 use shokado_proto::ui::canvas::{self, Canvas};
-use shokado_proto::ui::{Studio, Ui, HEIGHT, WIDTH};
+use shokado_proto::ui::{self, Studio, Ui, HEIGHT, WIDTH};
 
 use crate::mmio::write;
 use crate::screen;
@@ -19,6 +19,7 @@ const ROWS: usize = 16;
 const PIXELS: usize = WIDTH * ROWS;
 const STRIPS: usize = HEIGHT / ROWS;
 const _: () = assert!(HEIGHT.is_multiple_of(ROWS) && ROWS.is_multiple_of(2));
+const _: () = assert!(ui::PROGRESS_HIGH == ROWS);
 
 pub struct Display {
     pixels: &'static mut [u16],
@@ -69,6 +70,22 @@ impl Display {
             self.strip(ui, studio, false);
             watchdog::feed();
         }
+    }
+
+    /// Move the progress bar on, along the bottom of a screen that both pictures already
+    /// show: only that strip is drawn, into the hidden one, which then comes up. Not while
+    /// the last swap still waits, as it isn't worth waiting for.
+    pub fn progress(&mut self, done: usize, all: usize) {
+        if screen::swapping() {
+            return;
+        }
+        let hidden = 1 - screen::front();
+        let top = HEIGHT - ROWS;
+        ui::draw_progress(&mut Canvas::strip(self.pixels, WIDTH, top), done, all);
+        self.copy(hidden, top);
+        // Not what the strip held when a whole picture was last drawn.
+        self.shown[hidden][STRIPS - 1] = 0;
+        screen::swap();
     }
 
     /// No picture is half drawn.

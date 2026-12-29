@@ -33,7 +33,7 @@ use crate::engine::{Bank, Engine, Timing};
 use crate::project::*;
 use crate::project_file;
 use canvas::Rect;
-pub use draw::draw_splash;
+pub use draw::{draw_progress, draw_splash, PROGRESS_HIGH};
 use knobs::Setting;
 pub use lights::Lit;
 use looks::Look;
