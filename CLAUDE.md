@@ -212,6 +212,8 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | The same branch, tried by the user with ears and fingers, build loaded over USB | **Works**, reported 2026-12-29: a real drum loop on Stretch with tempo changes, split pads (#95), keeping what was played with Rec and Play (#89), a knob recorded into a lane (#59, "very subtle"), the drawer opening on undo and redo (#111), Out 1 alone (#118), the progress bar (#106). Drawing a lane with a finger wasn't reported. Rec and Play pressed together ask what to keep, as built |
 | The groovebox's loudness at 10% of the audio chip's full level, it was 2% | **Better**, reported 2026-12-29: "so much better". 2% was too quiet on headphones with every knob at the top. The flashed build still has 2% until it is flashed again |
 | A **Clear** button on the lanes of the LFO tab, and no badge behind "Left pads" and "Right pads" | Seen in pictures over USB, 2026-12-29: Clear empties a drawn lane. Not tried by the user |
+| A loop from the first sample of its file fades out and in instead of clicking, build loaded over USB | **Works**, reported 2026-12-29: no tick, and Loop fade makes the dip longer |
+| Moving the Playhead back while playing (Tracks, knob 8), same branch | **Crashed**, 2026-12-29, then **fixed**: a subtraction below zero in the engine, from #71. It restarted into the flashed build and said why (#62). After the fix the playhead moved on and back over USB without a crash |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.

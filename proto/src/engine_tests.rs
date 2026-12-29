@@ -241,7 +241,11 @@ fn a_loop_goes_on() {
     setup.project.tracks[0].slots[1].mode = LOOP;
     setup.on(FIRST_PAD + 1);
     let out = setup.hear(5000);
-    assert!(out.iter().all(|x| (x - 0.5).abs() < 0.001));
+    // It only dips where it goes round, as it is a loop over the whole file.
+    assert!(out.iter().all(|x| *x < 0.501));
+    let level = out.iter().filter(|x| (*x - 0.5).abs() < 0.001).count();
+    assert!(level > out.len() * 3 / 4, "{level}");
+    assert_eq!(setup.sounding(), 1);
     setup.off(FIRST_PAD + 1);
     setup.hear(2000);
     assert_eq!(setup.sounding(), 0);
@@ -283,13 +287,20 @@ fn a_loop_is_crossfaded() {
     let steepest = soft.windows(2).map(|two| (two[1] - two[0]).abs());
     assert!(steepest.fold(0.0, f32::max) < 5.0 * step);
 
-    // Nothing to blend with before a loop at the very start.
+    // Nothing to blend with before a loop at the very start: it fades out and in again.
     let mut setup = Setup::new();
     let slot = &mut setup.project.tracks[0].slots[2];
-    (slot.mode, slot.loop_from, slot.loop_to, slot.loop_fade) = (LOOP, 0, 400, 100);
+    (slot.mode, slot.loop_from, slot.loop_to, slot.loop_fade) = (LOOP, 0, 400, 25);
     setup.on(FIRST_PAD + 2);
     let out = setup.hear(1000);
-    assert!((out[399] - 399.0 * step).abs() < 0.001, "{}", out[399]);
+    assert!((out[200] - 200.0 * step).abs() < 0.001, "{}", out[200]);
+    assert!(
+        out[399].abs() < 0.001 && out[400].abs() < 0.001,
+        "{}",
+        out[399]
+    );
+    let biggest = out.windows(2).map(|two| (two[1] - two[0]).abs());
+    assert!(biggest.fold(0.0, f32::max) < 5.0 * step);
 }
 
 /// A sound can end early, and have a loop of its own.
@@ -1935,4 +1946,21 @@ fn a_repitched_loop_changes_its_pitch_with_the_tempo() {
     assert!(rounds(&out, 100_000).abs_diff(240) <= 1);
     let heard = taps(&out);
     assert!(heard[0].abs_diff(48_000) < 100, "{heard:?}");
+}
+
+/// Turning the Playhead knob while playing moves the clock, also back (it crashed, 2026-12-29).
+#[test]
+fn the_playhead_can_be_moved_back_and_on() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.engine.play(&setup.project, false);
+    // Past three rounds of the one bar pattern, at 120 beats a minute.
+    setup.hear(96_000 * 3 + 1000);
+    setup.engine.seek(&setup.project, 0);
+    // Within a tick.
+    assert_eq!(setup.starts(1000), [250]);
+    setup.engine.seek(&setup.project, 5 * 384);
+    setup.hear(100_000);
+    setup.engine.seek(&setup.project, 384);
+    assert_eq!(setup.starts(1000).len(), 1);
 }

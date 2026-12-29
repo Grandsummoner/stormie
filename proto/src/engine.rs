@@ -314,6 +314,10 @@ struct Playing<'a> {
     /// `from`, over `fade` moments. Past the end of everything if it isn't.
     fade_from: u32,
     fade: u32,
+    /// There is nothing before the loop to blend with: the end fades out instead, and the
+    /// first `rise` moments of the loop fade in.
+    dips: bool,
+    rise: u32,
 }
 
 /// Every loop is blended over at least this many moments, 2 ms, which takes a click away
@@ -331,6 +335,18 @@ fn fade_length(slot: &Slot, looping: bool, from: u32, to: u32) -> u32 {
     (wanted as u32)
         .max(LEAST_FADE.min((to - from) / 8))
         .min(from)
+}
+
+/// For a loop with too little before it to blend with, as one over a whole file: how long
+/// its end fades out and its start fades in. None if it can be blended.
+fn dip_lengths(slot: &Slot, from: u32, to: u32) -> Option<(u32, u32)> {
+    let long = to.saturating_sub(from);
+    let least = LEAST_FADE.min(long / 8);
+    if slot.mode != LOOP || long == 0 || from >= least {
+        return None;
+    }
+    let wanted = u64::from(long) * u64::from(slot.loop_fade.min(100)) / 100;
+    Some(((wanted as u32).clamp(least, long / 2), least))
 }
 
 impl<'a> Playing<'a> {
@@ -355,7 +371,8 @@ impl<'a> Playing<'a> {
         let (looping, from, to) = range(slot, info);
         // What leads up to a loop that starts behind the head isn't in memory, so then the
         // two are blended as they are read into the ring (stream.rs), not here.
-        let fade = fade_length(slot, looping, from, to);
+        let dip = dip_lengths(slot, from, to).filter(|_| looping);
+        let (fade, rise) = dip.unwrap_or_else(|| (fade_length(slot, looping, from, to), 0));
         let in_ring = head < frames && from > head;
         let fade_from = if fade > 0 && !in_ring {
             to - fade
@@ -376,6 +393,8 @@ impl<'a> Playing<'a> {
             cut_short: !looping && to < frames,
             fade_from,
             fade,
+            dips: dip.is_some(),
+            rise,
         })
     }
 
@@ -407,8 +426,16 @@ impl<'a> Playing<'a> {
     /// follows as it did in the file.
     #[inline(always)]
     fn blended<const STEREO: bool>(&self, at: u32, value: [f32; 2]) -> [f32; 2] {
+        if at.wrapping_sub(self.from) < self.rise {
+            let share = (at - self.from) as f32 / self.rise as f32;
+            return value.map(|side| side * share);
+        }
         if at < self.fade_from {
             return value;
+        }
+        if self.dips {
+            let share = (self.to - 1 - at.min(self.to - 1)) as f32 / self.fade as f32;
+            return value.map(|side| side * share);
         }
         let before = at - (self.to - self.from);
         let other = self.values::<STEREO>(self.data, before as usize);
@@ -1573,6 +1600,11 @@ impl Engine {
     /// Carry on from this many ticks after the start.
     pub fn seek(&mut self, project: &Project, tick: u32) {
         self.heard = [None; HEARD];
+        // The clock may go back past where a pattern last started. Its place is counted
+        // from the start again, and the next tick brings it up to date.
+        for lane in &mut self.lanes {
+            (lane.origin, lane.rounds) = (0, 0);
+        }
         if self.song.is_some() {
             // Walk the song to the part that holds it.
             self.tick = 0;
