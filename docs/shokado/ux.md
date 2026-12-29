@@ -336,6 +336,18 @@ Changing the root or scale leaves the notes that are there. New projects start i
 or what the System settings say: the "New key" knob goes through every root and scale, then
 "All" and "Random", which never picks "All".
 
+## Meters
+
+#102 and #101, decided by the user on 2026-12-28, built on 2026-12-29, not tried on the
+bento. Every meter shows what is heard: a track after its inserts and volume, left and right,
+on Tracks and next to its volume on the Mixer. On the Sends tab, beside what each knob is set
+to, are what comes back from the reverb and the delay, and the master mix. Above the master's
+meters its two effects are named, dimmed when off, and a tap there opens them on FX.
+
+Claude's choices: the meters go from -48 dB to full and fall by 40 dB a second. "CLIP" shows
+for a second when the master mix was over full scale before the limiter turned it down, so it
+says that the mix is too loud, not that anything was cut off.
+
 ## Mute and solo
 
 A project keeps both (#117, decided by the user on 2026-12-28, built on 2026-12-29, not tried

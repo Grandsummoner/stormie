@@ -55,24 +55,25 @@ impl<const N: usize> Returns<N> {
         }
     }
 
-    /// Add what comes back to `block`, and forget what was taken for this piece.
+    /// Add what comes back to `block`, and forget what was taken for this piece. Returns the
+    /// loudest moment of what came back from the reverb and from the delay.
     pub fn give(
         &mut self,
         project: &Project,
         block: &mut [[f32; 2]; N],
         line: Option<&mut [i16]>,
         room: Option<&mut [f32]>,
-    ) {
+    ) -> [f32; 2] {
         if !self.awake {
-            return;
+            return [0.0; 2];
         }
         let [level, size, tone, echo, time, feedback] = project.sends.returns;
-        let mut loudest = 0.0f32;
+        let mut heard = [0.0f32; 2];
         if let Some(room) = room {
             self.reverb.run(size, tone, &mut self.reverb_in, room);
             let level = part(level);
             for (out, back) in block.iter_mut().zip(&self.reverb_in) {
-                loudest = loudest.max(back[0].abs()).max(back[1].abs());
+                heard[0] = heard[0].max(back[0].abs()).max(back[1].abs());
                 out[0] += back[0] * level;
                 out[1] += back[1] * level;
             }
@@ -87,13 +88,13 @@ impl<const N: usize> Returns<N> {
             self.delay
                 .send_delay(insert, project.tempo, &mut self.delay_in, line);
             for (out, back) in block.iter_mut().zip(&self.delay_in) {
-                loudest = loudest.max(back[0].abs()).max(back[1].abs());
+                heard[1] = heard[1].max(back[0].abs()).max(back[1].abs());
                 out[0] += back[0];
                 out[1] += back[1];
             }
         }
         let sending = (0..TRACKS).any(|track| Self::sends(project, track));
-        self.quiet = if sending || loudest > QUIET {
+        self.quiet = if sending || heard[0].max(heard[1]) > QUIET {
             0
         } else {
             self.quiet + N as u32
@@ -103,5 +104,6 @@ impl<const N: usize> Returns<N> {
         }
         self.reverb_in = [[0.0; 2]; N];
         self.delay_in = [[0.0; 2]; N];
+        [heard[0] * part(level), heard[1]]
     }
 }

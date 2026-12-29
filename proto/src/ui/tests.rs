@@ -836,11 +836,8 @@ fn a_painter_makes_the_same_picture() {
         let mut canvas = Canvas::new(&mut whole, WIDTH, HEIGHT);
         setup.ui.draw(&mut canvas, &studio);
         turned.calls = 0;
-        // The meters fall a little with each picture.
-        let vu = setup.ui.vu;
         let mut canvas = Canvas::painter(&mut turned, WIDTH, HEIGHT);
         setup.ui.draw(&mut canvas, &studio);
-        assert_eq!(vu, setup.ui.vu, "nothing sounds here");
         for (at, pixel) in turned.picture.iter().enumerate() {
             let (x, y) = (WIDTH - 1 - at / HEIGHT, at % HEIGHT);
             let want = whole[y * WIDTH + x];

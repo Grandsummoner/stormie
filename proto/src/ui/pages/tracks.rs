@@ -14,6 +14,11 @@ pub(super) fn meter(canvas: &mut Canvas, rect: Rect, level: f32, color: u16) {
     canvas.round(Rect::new(rect.x, top, rect.wide, lit), 3, color);
 }
 
+/// How far up a meter is lit for a level of 1 at most: in decibels, from -48 up.
+pub(super) fn shown_level(level: f32) -> f32 {
+    20.0 * libm::log10f(level.max(0.001)) / 48.0 + 1.0
+}
+
 /// Where a pattern drawn small goes, and how big the dots of a kit's notes are.
 pub(super) struct Mini {
     pub x: i32,
@@ -105,16 +110,9 @@ impl Ui {
     }
 
     fn draw_levels(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize, x: i32) {
-        // In decibels, from -48 up.
-        let decibels = 20.0 * libm::log10f(studio.engine.peak(number).max(0.001));
-        // Falls once for each picture, however many strips it is drawn in.
-        let fall = if canvas.at_top() { 0.03 } else { 0.0 };
-        let level = (decibels / 48.0 + 1.0).max(self.vu[number] - fall).max(0.0);
-        self.vu[number] = level;
-        let pan = f32::from(studio.project.tracks[number].pan) / 100.0;
-        for (left, share) in [(48, 1.0 - pan), (80, 1.0 + pan)] {
+        for (left, level) in [48, 80].into_iter().zip(studio.engine.level(number)) {
             let bar = Rect::new(x + left, 96, 24, 198);
-            meter(canvas, bar, level * share.min(1.0), TRACK_COLORS[number]);
+            meter(canvas, bar, shown_level(level), TRACK_COLORS[number]);
         }
     }
 

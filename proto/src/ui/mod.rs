@@ -314,6 +314,8 @@ enum Tap {
     Track(u8),
     Mute(u8),
     Solo(u8),
+    /// The master's effects, on the FX page.
+    MasterEffects,
     /// Which of volume, pan, reverb and delay the Mixer's knobs turn.
     MixRow(u8),
     Slot(u8),
@@ -564,7 +566,6 @@ pub struct Ui {
     project_name: Text,
     changed: bool,
     /// What the meters on the Tracks page show, falling slowly.
-    vu: [f32; TRACKS],
     message: Text,
     message_until: u32,
     /// Samples of the opened project that didn't load: how many, and which. Shown until
@@ -654,7 +655,6 @@ unsafe fn write_own(at: *mut Ui) {
         wave: wave::Peaks::NONE,
         project_name: Text::EMPTY,
         changed: false,
-        vu: [0.0; TRACKS],
         message: Text::EMPTY,
         message_until: 0,
         missing: None,

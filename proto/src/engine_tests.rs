@@ -1098,6 +1098,60 @@ fn what_is_sent_to_out_1_is_on_it_and_on_the_headphones() {
 }
 
 #[test]
+fn a_meter_shows_its_track_after_the_volume_and_then_falls() {
+    let loudest = |volume: u8, pan: i8| {
+        let mut setup = Setup::new();
+        (setup.project.tracks[0].volume, setup.project.tracks[0].pan) = (volume, pan);
+        setup.engine.set_volumes(100, [100, 100, 100]);
+        let source = Source {
+            project: &setup.project,
+            bank: &setup.bank,
+            data: &setup.data,
+            streamed: crate::stream::Streamed::NONE,
+        };
+        setup.engine.note_on(&source, 0, FIRST_PAD, 100);
+        for _ in 0..200 {
+            setup.engine.next(&source);
+        }
+        assert_eq!(setup.engine.level(1), [0.0, 0.0], "nothing on that track");
+        assert_eq!(setup.engine.level(REVERB_METER), [0.0, 0.0]);
+        assert!(!setup.engine.clipping());
+        (setup.engine.level(0), setup.engine.level(MASTER_METER))
+    };
+    let (full, master) = loudest(100, 0);
+    assert!(full[0] > 0.0 && full == master);
+    let (half, _) = loudest(50, 0);
+    assert!(half[0] < full[0] * 0.6);
+    let (left, _) = loudest(100, -100);
+    assert!(left[0] > 0.0 && left[1] == 0.0);
+
+    let mut setup = Setup::new();
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    setup.engine.note_on(&source, 0, FIRST_PAD, 100);
+    for _ in 0..200 {
+        setup.engine.next(&source);
+    }
+    let was = setup.engine.level(0)[0];
+    // Cut off, its meter is 40 decibels down a second later.
+    setup.engine.cut();
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    for _ in 0..48_000 {
+        setup.engine.next(&source);
+    }
+    assert!(setup.engine.level(0)[0] < was * 0.02);
+}
+
+#[test]
 fn each_output_has_its_volume_and_the_master_turns_all_of_them() {
     let mut setup = Setup::new();
     setup.engine.set_loudness(50);

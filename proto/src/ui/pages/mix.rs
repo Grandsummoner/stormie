@@ -1,7 +1,8 @@
 //! Mixer and FX.
 
-use super::tracks::meter;
+use super::tracks::{meter, shown_level};
 use crate::effects;
+use crate::engine::{DELAY_METER, MASTER_METER, REVERB_METER};
 use crate::ui::canvas::*;
 use crate::ui::draw::{Style, COLUMN};
 use crate::ui::*;
@@ -19,7 +20,7 @@ impl Ui {
             };
             canvas.outline(row, 8, WHITE, 2);
         } else {
-            self.draw_sends(canvas, studio.project);
+            self.draw_sends(canvas, studio);
         }
     }
 
@@ -37,6 +38,11 @@ impl Ui {
         canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
         let volume = f32::from(track.volume) / 200.0;
         meter(canvas, Rect::new(x + 64, 46, 24, 184), volume, color);
+        // What is heard of the track, beside what its volume is set to.
+        for (left, level) in [114, 126].into_iter().zip(studio.engine.level(number)) {
+            let bar = Rect::new(x + left, 46, 8, 184);
+            meter(canvas, bar, shown_level(level), color);
+        }
         let cap = 46 + 184 - 184 * i32::from(track.volume.min(200)) / 200;
         canvas.round(Rect::new(x + 46, cap - 3, 60, 7), 3, WHITE);
         self.area(Rect::new(x, 44, 152, 190), Tap::MixRow(0));
@@ -82,24 +88,45 @@ impl Ui {
     }
 
     /// The two sends and the master, each over the knobs that turn it.
-    fn draw_sends(&mut self, canvas: &mut Canvas, project: &Project) {
+    fn draw_sends(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        let project = &*studio.project;
         let returns = project.sends.returns;
         let master = self.extras.master;
-        for (x, wide, name, color, level) in [
-            (4, 472, "Reverb send", TRACK_COLORS[5], returns[0]),
-            (484, 472, "Delay send", TRACK_COLORS[4], returns[3]),
-            (964, 312, "Master", WHITE, master),
+        for (x, wide, name, color, level, heard) in [
+            (
+                4,
+                472,
+                "Reverb send",
+                TRACK_COLORS[5],
+                returns[0],
+                REVERB_METER,
+            ),
+            (
+                484,
+                472,
+                "Delay send",
+                TRACK_COLORS[4],
+                returns[3],
+                DELAY_METER,
+            ),
+            (964, 312, "Master", WHITE, master, MASTER_METER),
         ] {
             canvas.round(Rect::new(x, 4, wide, 432), 8, PANEL);
             let chip = Rect::new(x + 8, 10, wide - 16, 34);
             canvas.round(chip, 6, color);
             canvas.text(chip, name, Face::B26, INK, Align::Center);
-            for side in [-40, 12] {
-                let level = f32::from(level) / 100.0;
-                let bar = Rect::new(x + wide / 2 + side, 60, 36, 360);
-                meter(canvas, bar, level, color);
+            // The master's effects are named above its meters, so those are shorter.
+            let top = if heard == MASTER_METER { 108 } else { 60 };
+            let high = 420 - top;
+            // What the knob is set to, and beside it what is heard, left and right.
+            let set = Rect::new(x + wide / 2 - 40, top, 36, high);
+            meter(canvas, set, f32::from(level) / 100.0, color);
+            for (side, level) in [12, 32].into_iter().zip(studio.engine.level(heard)) {
+                let bar = Rect::new(x + wide / 2 + side, top, 16, high);
+                meter(canvas, bar, shown_level(level), color);
             }
         }
+        self.draw_master_effects(canvas, studio);
         let style = Style::on(project.sends.ping_pong, Style::Plain);
         let rect = Rect::new(808, 312, 140, 54);
         let label = ("Ping-pong", Face::S22);
@@ -112,6 +139,27 @@ impl Ui {
         let rect = Rect::new(808, 372, 140, 54);
         let label = (unit, Face::S22);
         self.push_button(canvas, rect, label, Style::Plain, Tap::SendUnit);
+    }
+
+    /// The names of the master's two effects, which lead to them, and whether the mix was
+    /// too loud.
+    fn draw_master_effects(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        for (n, insert) in studio.project.inserts[TRACKS].iter().enumerate() {
+            let name = effects::NAMES[usize::from(insert.kind) % effects::NAMES.len()];
+            let line = match (insert.kind, insert.on) {
+                (effects::NONE, _) => "no effect",
+                _ => name,
+            };
+            let color = if insert.on { TEXT } else { DIM };
+            let at = Rect::new(972, 50 + n as i32 * 26, 296, 24);
+            canvas.text(at, line, Face::S22, color, Align::Center);
+        }
+        self.area(Rect::new(972, 46, 296, 58), Tap::MasterEffects);
+        if studio.engine.clipping() {
+            let at = Rect::new(1188, 108, 72, 28);
+            canvas.round(at, 4, TRACK_COLORS[0]);
+            canvas.text(at, "CLIP", Face::B18, INK, Align::Center);
+        }
     }
 
     pub(in crate::ui) fn draw_fx(&mut self, canvas: &mut Canvas, project: &Project) {

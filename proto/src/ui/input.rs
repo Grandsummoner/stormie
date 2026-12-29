@@ -274,6 +274,11 @@ impl Ui {
         self.apply_mutes(project);
     }
 
+    fn toggle_solo(&mut self, track: usize, project: &mut Project) {
+        self.soloed ^= 1 << track;
+        self.apply_mutes(project);
+    }
+
     /// A tap on the screen.
     pub fn touch(&mut self, x: i32, y: i32, studio: &mut Studio) {
         self.touch_down(x, y, studio);
@@ -316,10 +321,7 @@ impl Ui {
             Tap::Tab(tab) => (self.tabs[self.page as usize], self.view) = (tab, View::Project),
             Tap::Track(track) => self.choose_track(usize::from(track)),
             Tap::Mute(track) => self.toggle_mute(usize::from(track), studio.project),
-            Tap::Solo(track) => {
-                self.soloed ^= 1 << track;
-                self.apply_mutes(studio.project);
-            }
+            Tap::Solo(track) => self.toggle_solo(usize::from(track), studio.project),
             Tap::MixRow(row) => self.mix_row = row,
             Tap::Slot(slot) => self.chosen[self.track] = slot,
             Tap::Voicing(voicing) => studio.project.tracks[self.track].voicing = voicing,
@@ -355,6 +357,9 @@ impl Ui {
             Tap::Preset(track) => {
                 self.choose_track(usize::from(track));
                 (self.page, self.tabs[Page::Inst as usize]) = (Page::Inst, PRESETS_TAB as u8);
+            }
+            Tap::MasterEffects => {
+                (self.page, self.tabs[Page::Fx as usize]) = (Page::Fx, 1);
             }
             Tap::Grid => self.press_roll(at, studio),
             Tap::Ruler => self.press_ruler(at, studio),

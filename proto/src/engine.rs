@@ -28,6 +28,16 @@ const TOO_SLOW: u32 = 75;
 const EASY: u32 = 55;
 /// Sound is made in pieces of this many moments, or shorter up to a tick.
 const BLOCK: usize = 32;
+/// The meters after those of the tracks: what comes back from the reverb and from the delay,
+/// and the master mix.
+pub const REVERB_METER: usize = TRACKS;
+pub const DELAY_METER: usize = TRACKS + 1;
+pub const MASTER_METER: usize = TRACKS + 2;
+const METERS: usize = TRACKS + 3;
+/// What is left of a meter after each block: it falls by 40 decibels a second.
+const FALL: f32 = 0.996_934;
+/// How long the master says that it was too loud, in blocks: a second.
+const CLIP_SHOWN: u32 = RATE / BLOCK as u32;
 /// Fading a sound out that had to go takes 2 ms.
 const KILL_FRAMES: f32 = 96.0;
 /// A tick is due when this much has been counted: see [`Engine::frames_to_tick`].
@@ -161,8 +171,6 @@ struct Voice {
     window_at: u32,
     /// Working out a filter takes a while, so it is kept until the sound changes.
     filter: Filter,
-    /// The loudest it got in the last block, for the meters.
-    peak: f32,
 }
 
 const SILENT: Voice = Voice {
@@ -189,7 +197,6 @@ const SILENT: Voice = Voice {
     window: [[0.0; 2]; 4],
     window_at: NO_WINDOW,
     filter: Filter::NONE,
-    peak: 0.0,
 };
 
 const NO_WINDOW: u32 = u32::MAX;
@@ -639,7 +646,7 @@ impl Voice {
 
     /// Filter, envelope and loudness on sound that was already made.
     fn shape(&mut self, raw: &[[f32; 2]], gain: [f32; 2], out: &mut [[f32; 2]]) {
-        let (mut stage, mut level, mut peak) = (self.stage, self.level, self.peak);
+        let (mut stage, mut level) = (self.stage, self.level);
         let filter = self.filter;
         for (moment, sides) in out.iter_mut().zip(raw) {
             if stage == Stage::Off {
@@ -651,12 +658,10 @@ impl Voice {
                 if filter.kind != NO_FILTER {
                     value = filter.run(&mut self.memory[side], value);
                 }
-                let added = value * level * gain[side];
-                moment[side] += added;
-                peak = peak.max(added.abs());
+                moment[side] += value * level * gain[side];
             }
         }
-        (self.stage, self.level, self.peak) = (stage, level, peak);
+        (self.stage, self.level) = (stage, level);
     }
 
     /// The moments of [`Voice::render`]. It is compiled once for each kind of sample.
@@ -686,7 +691,6 @@ impl Voice {
             u64::MAX
         };
 
-        let mut peak = self.peak;
         for moment in out {
             if stage == Stage::Off {
                 break;
@@ -721,10 +725,8 @@ impl Voice {
                     self.memory[1] = self.memory[0];
                 }
             }
-            let added = [left * level * gain[0], right * level * gain[1]];
-            moment[0] += added[0];
-            moment[1] += added[1];
-            peak = peak.max(added[0].abs()).max(added[1].abs());
+            moment[0] += left * level * gain[0];
+            moment[1] += right * level * gain[1];
             position += step;
             if wraps {
                 while position >= end {
@@ -733,7 +735,6 @@ impl Voice {
             }
         }
         (self.stage, self.level, self.position) = (stage, level, position);
-        self.peak = peak;
         // Not kept up to date at the exact speed, so a glide from there fills it anew.
         let window_at = if EXACT { NO_WINDOW } else { window_at };
         (self.window, self.window_at) = (window, window_at);
@@ -933,6 +934,10 @@ pub struct Engine {
     effects: [[effects::State; 2]; CHAINS],
     /// Where a track with inserts is mixed, before they change it.
     buses: [[[f32; 2]; BLOCK]; TRACKS],
+    /// How loud each meter is, left and right, and for how many blocks the master was
+    /// still too loud.
+    levels: [[f32; 2]; METERS],
+    clipped: u32,
     /// What goes to Out 1 to 3 alone, past the sends and the master's effects.
     direct: [[[f32; 2]; BLOCK]; 3],
     /// A track is sent to Out 1, which then has nothing of the master mix.
@@ -981,6 +986,8 @@ impl Engine {
             counting: 0,
             effects: [[effects::State::NONE; 2]; CHAINS],
             buses: [[[0.0; 2]; BLOCK]; TRACKS],
+            levels: [[0.0; 2]; METERS],
+            clipped: 0,
             direct: [[[0.0; 2]; BLOCK]; 3],
             out_1_alone: false,
             limiters: [Limiter::OPEN; 4],
@@ -1031,6 +1038,8 @@ impl Engine {
             }
             addr_of_mut!((*new).buses).write_bytes(0, 1);
             addr_of_mut!((*new).direct).write_bytes(0, 1);
+            addr_of_mut!((*new).levels).write_bytes(0, 1);
+            addr_of_mut!((*new).clipped).write(0);
             addr_of_mut!((*new).out_1_alone).write(false);
             addr_of_mut!((*new).limiters).write([Limiter::OPEN; 4]);
             addr_of_mut!((*new).master).write(1.0);
@@ -1162,12 +1171,22 @@ impl Engine {
             .count()
     }
 
-    /// How loud a track is right now, 1 being as loud as it can be.
-    pub fn peak(&self, track: usize) -> f32 {
-        self.voices
-            .iter()
-            .filter(|voice| voice.stage != Stage::Off && usize::from(voice.track) == track)
-            .fold(0.0, |loudest, voice| loudest.max(voice.peak))
+    /// How loud a meter is, left and right, 1 being as loud as it can be. Those of the
+    /// tracks are numbered as they are, after their inserts and volume.
+    pub fn level(&self, meter: usize) -> [f32; 2] {
+        self.levels[meter]
+    }
+
+    /// The master mix was too loud just now, and had to be turned down.
+    pub fn clipping(&self) -> bool {
+        self.clipped > 0
+    }
+
+    fn fall(&mut self) {
+        for side in self.levels.iter_mut().flatten() {
+            *side *= FALL;
+        }
+        self.clipped = self.clipped.saturating_sub(1);
     }
 
     /// Ticks played since [`Engine::play`].
@@ -1499,7 +1518,6 @@ impl Engine {
             window: [[0.0; 2]; 4],
             window_at: NO_WINDOW,
             filter: Filter::NONE,
-            peak: 0.0,
         };
         // Without a note to come from, there is no speed to start at but its own.
         voice.glide_to(step, of.glide);
@@ -1701,9 +1719,10 @@ impl Engine {
         self.direct = [[[0.0; 2]; BLOCK]; 3];
         let tracks = &source.project.tracks;
         self.out_1_alone = tracks.iter().any(|track| track.output == OUT_1);
-        self.voices.iter_mut().for_each(|voice| voice.peak = 0.0);
+        self.fall();
         self.start_waiting(source);
-        // Tracks with an effect or a send are mixed apart from the others, a bit each.
+        // Each track that sounds, or whose effects may, is mixed apart from the others
+        // first, a bit each.
         let mut apart = 0u32;
         for (track, chain) in source.project.inserts[..TRACKS].iter().enumerate() {
             let changed = chain
@@ -1734,16 +1753,11 @@ impl Engine {
             for (number, voice) in self.voices.iter_mut().enumerate() {
                 if voice.stage != Stage::Off {
                     let track = usize::from(voice.track);
-                    let into = if apart & (1 << track) != 0 {
-                        &mut self.buses[track]
-                    } else {
-                        mix_of(
-                            &mut self.block,
-                            &mut self.direct,
-                            &source.project.tracks[track],
-                        )
-                    };
-                    let out = &mut into[done..done + now];
+                    if apart & (1 << track) == 0 {
+                        apart |= 1 << track;
+                        self.buses[track] = [[0.0; 2]; BLOCK];
+                    }
+                    let out = &mut self.buses[track][done..done + now];
                     if is_made(source.project.tracks[track].kind) {
                         voice.render_made(source, &mut self.made, number, out);
                         if voice.stage == Stage::Off {
@@ -1791,6 +1805,7 @@ impl Engine {
                 continue;
             }
             self.run_chain(project, track);
+            meter(&mut self.levels[track], &self.buses[track], 1.0);
             let goes = &project.tracks[track];
             if goes.output == MAIN {
                 self.returns.take(project, track, &self.buses[track]);
@@ -1802,9 +1817,18 @@ impl Engine {
             }
         }
         let line = delay_line(&mut self.delays, effects::DELAY_LINES - 1);
-        self.returns
-            .give(project, &mut self.block, line, self.room.as_deref_mut());
+        let room = self.room.as_deref_mut();
+        let back = self.returns.give(project, &mut self.block, line, room);
+        for (place, back) in [REVERB_METER, DELAY_METER].into_iter().zip(back) {
+            for side in &mut self.levels[place] {
+                *side = side.max(back);
+            }
+        }
         self.run_chain(project, TRACKS);
+        let raw = meter(&mut self.levels[MASTER_METER], &self.block, self.master);
+        if raw > 1.0 {
+            self.clipped = CLIP_SHOWN;
+        }
     }
 
     fn run_chain(&mut self, project: &Project, place: usize) {
@@ -1886,6 +1910,25 @@ impl Default for Engine {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Raise a meter to the loudest moment of a block, turned by `volume`. Returns how loud that
+/// was before the volume.
+///
+/// Kept out of line, and not told how long a block is: unrolled for all of it, this took
+/// 3 KB of the fast memory, which has none to spare.
+#[inline(never)]
+fn meter(level: &mut [f32; 2], block: &[[f32; 2]], volume: f32) -> f32 {
+    let mut loudest = [0.0_f32; 2];
+    // The compiler works the length out all the same, unless it is hidden.
+    for moment in core::hint::black_box(block) {
+        loudest[0] = loudest[0].max(libm::fabsf(moment[0]));
+        loudest[1] = loudest[1].max(libm::fabsf(moment[1]));
+    }
+    for (level, loudest) in level.iter_mut().zip(loudest) {
+        *level = level.max(loudest * volume);
+    }
+    loudest[0].max(loudest[1])
 }
 
 /// The mix that a track's sound goes into.
