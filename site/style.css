@@ -106,13 +106,25 @@ td { color: var(--dim); }
 .knobs .none span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 /* The bento from above. */
-.bento { padding: 1.2rem; border-radius: 14px; background: #1f2125; max-width: 52rem; }
+.bento { padding: 1.2rem; border-radius: 14px; background: #1f2125; max-width: 40rem; }
 .bento img { border-radius: 4px; margin: .8rem 0; }
 .bento .row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .5rem; justify-items: center; }
 .bento .round i { width: 60%; aspect-ratio: 1; border-radius: 50%; background: #08090b; border: 2px solid #4a4f59; }
-.bento .keys b { width: 100%; padding: .35rem 0; border-radius: 4px; background: #08090b; text-align: center; font-size: clamp(.6rem, 1.9vw, 1rem); }
-.bento .pads { margin-top: .8rem; }
-.bento .pads i { width: 100%; aspect-ratio: 1.25; border-radius: 5px; background: #3a3e46; }
+/* The four arrows are as wide as two pads, the other buttons as one each. */
+.bento .keys { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: repeat(2, auto); gap: 3px; }
+.bento .keys b {
+  grid-column: span 3; display: grid; place-items: center; padding: .7rem 0; border-radius: 4px;
+  background: #0c0d10; font-weight: 500; text-transform: uppercase; font-size: clamp(.55rem, 1.7vw, .95rem);
+}
+.bento .keys .left { grid-area: 1 / 1 / 3 / 3; }
+.bento .keys .up { grid-area: 1 / 3 / 2 / 5; }
+.bento .keys .down { grid-area: 2 / 3 / 3 / 5; }
+.bento .keys .right { grid-area: 1 / 5 / 3 / 7; }
+.bento .keys .rec { color: #ff9db5; }
+.bento .keys .play { color: #2fd08a; }
+.bento svg { width: min(1.5rem, 70%); fill: none; stroke: currentColor; stroke-width: 2; }
+.bento .pads { margin-top: .8rem; gap: 3px; }
+.bento .pads i { width: 100%; aspect-ratio: 1; border-radius: 3px; background: #cfd3d6; }
 
 @media (max-width: 60rem) {
   .manual { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
