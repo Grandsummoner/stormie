@@ -363,6 +363,7 @@ impl Pc {
         }
         if due(self.reboot_at) {
             sound::stop(time); // or it stays awake in the base
+            app.stay_connected(time);
             unsafe { start::restart() }
         }
     }

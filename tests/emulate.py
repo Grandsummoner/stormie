@@ -631,9 +631,14 @@ class AudioChip:
             battery = (self.meter >> 1) * 1.99 >= 1000
             allowed = CHARGER_SET_UP + (CHARGER_ONCE_BATTERY if battery else [])
             allowed.append(bytes([0x18, self.charger & 0xF0 | 2]))
+            # Taking the request back, only while there is one.
+            if self.charger & 3:
+                allowed.append(bytes([0x18, self.charger & 0xF0]))
             if self.sent not in allowed:
                 self.b.fail(f"writes {self.sent.hex()} to the charger")
             self.charger_writes.append(self.sent)
+            if self.sent[0] == 0x18:
+                self.charger = self.sent[1]
             if self.sent[0] == 0x06:
                 self.usb_limit = self.sent[1:]
             self.flags = 1 << 5
@@ -4241,16 +4246,18 @@ def test_power_off():
                 assert disconnect not in audio.charger_writes, "off without the button"
                 yield from hold_power(b, 2.5)
             else:
+                audio.usb_meter = USB_5V
                 yield from hold_power(b, 2.5)
                 assert "# off" in (yield from ask(b, "sound"))
-                assert disconnect not in audio.charger_writes, (
-                    "the battery was disconnected with a PC connected"
-                )
-                b.usb_died = b.seconds
+                yield from wait_seconds(b, 1)
+                # Asked for already, and it waits for USB power to go.
+                assert audio.charger_writes.count(disconnect) == 1, audio.charger_writes
+                b.usb_died, audio.usb_meter = b.seconds, 0
             since = b.seconds
             while b.seconds < since + 2:
                 yield
-            assert audio.charger_writes.count(disconnect) == 1, audio.charger_writes
+            asked = 1 if unplugged_first else 2
+            assert audio.charger_writes.count(disconnect) == asked, audio.charger_writes
             yield from hold_power(b, 1.2)
             raise AssertionError("the press did not restart")
 
@@ -4259,9 +4266,10 @@ def test_power_off():
     for unplugged_first in (False, True):
         b = Bento(session(unplugged_first), tick=64_000).run()
         check_writes(b, off=True)
+        # Turning on takes the request back.
         assert (
             b.restarted
-            and b.audio_chip.charger_writes[-1] == bytes([0x18, 0x52])
+            and b.audio_chip.charger_writes[-1] == bytes([0x18, 0x50])
             and b.worst_feed < 1
         )
 
@@ -4312,20 +4320,22 @@ def test_off_and_charging():
         yield from wait_seconds(b, 3)
         audio.charger_silent = False
         yield from wait_seconds(b, 15)
-        assert SHIP_MODE not in audio.charger_writes, "disconnected with USB power"
-        assert audio.charger_writes == CHARGER_SET_UP + CHARGER_ONCE_BATTERY, (
-            audio.charger_writes
-        )
+        # Asked for while plugged in, once, so it happens at unplugging even if the meter
+        # keeps its old value from then on (#37).
+        asked = CHARGER_SET_UP + CHARGER_ONCE_BATTERY + [SHIP_MODE]
+        assert audio.charger_writes == asked, audio.charger_writes
+        assert audio.charger & 3 == 2, "nothing waits for unplugging"
         assert b.regs[light] == 0, "something lit the screen"
         audio.usb_meter = 0
         yield from wait_seconds(b, 2)
-        assert audio.charger_writes.count(SHIP_MODE) == 1, "not off after unplugging"
+        assert audio.charger_writes.count(SHIP_MODE) == 2, "not off after unplugging"
         yield from hold_power(b, 1.2)
         raise AssertionError("the press did not restart")
 
     b = woken_bento(session).run()
     check_writes(b, off=True)
     assert b.restarted and b.worst_feed < 1
+    assert b.audio_chip.charger & 3 == 0, "turning on didn't take the request back"
 
 
 def test_usb_limit():
@@ -4420,14 +4430,13 @@ def test_off_on_wall_charger():
         yield from hold_power(b, 2.5)
         yield from wait_seconds(b, 12)
         assert b.regs[TIM8 + 0x38] == 0 and b.regs[BKP0] == SWITCHED_OFF
-        assert SHIP_MODE not in b.audio_chip.charger_writes, (
-            "disconnected with USB power"
-        )
+        assert b.audio_chip.charger_writes.count(SHIP_MODE) == 1, "not asked for"
         yield from hold_power(b, 1.2)
         raise AssertionError("the press did not restart")
 
     b = woken_bento(session, left=1).run()
     check_writes(b, off=True)
+    assert b.audio_chip.charger & 3 == 0, "turning on didn't take the request back"
 
 
 def test_way_out():

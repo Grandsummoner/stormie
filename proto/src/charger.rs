@@ -29,6 +29,23 @@ pub const TWO_BYTES: [(u8, u16); 6] = [
 pub const INPUT_WITH_BATTERY: (u8, u16) = (0x08, 0x0D20);
 pub const CHARGING_ON: (u8, u8) = (0x16, 0xA0);
 
+/// The register for turning off, the only other one that is written. Its low four bits:
+/// `SHIP_MODE` asks the charger to disconnect the battery, at once, or with USB power when
+/// that goes. All four back to 0 takes the request back (allowed on 2026-12-23, and while
+/// plugged in on 2026-12-28, #37).
+pub const BATTERY_SWITCH: u8 = 0x18;
+pub const SHIP_MODE: u8 = 0b0010;
+
+/// What to write there to ask for ship mode, from what is there.
+pub fn ask_ship_mode(old: u8) -> u8 {
+    old & 0xF0 | SHIP_MODE
+}
+
+/// What to write there to take the request back. None if there is none.
+pub fn take_back_ship_mode(old: u8) -> Option<u8> {
+    (old & 0b11 != 0).then_some(old & 0xF0)
+}
+
 pub const STATUS: u8 = 0x1E;
 pub const VOLTAGE: u8 = 0x30;
 /// Allowed on 2026-12-26, only to read.
@@ -119,6 +136,15 @@ mod tests {
         assert_eq!((value(0x04) >> 3) * 10, 4100);
         assert_eq!((value(0x06) >> 4) * 20, 1500);
         assert!(ONE_BYTE.contains(&(0x1A, 0xBD)), "missing sensor counts");
+    }
+
+    #[test]
+    fn ship_mode_is_asked_for_and_taken_back() {
+        assert_eq!(ask_ship_mode(0x54), 0x52);
+        assert_eq!(take_back_ship_mode(0x52), Some(0x50));
+        // Nothing is written if nothing was asked for.
+        assert_eq!(take_back_ship_mode(0x54), None);
+        assert_eq!(take_back_ship_mode(0x50), None);
     }
 
     #[test]

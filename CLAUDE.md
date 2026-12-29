@@ -57,6 +57,9 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
   only the low four bits changed, to `0010` (ship mode), as stock does. Only without a PC
   and without USB power (the USB voltage, since 2026-12-26), and only after the power
   button was held, or after 10 minutes with no PC and nothing pressed or playing.
+  Since 2026-12-28 (#37) it may also be asked for while off with USB power, where it takes
+  effect when that goes. It must then be taken back (the same register, low four bits `0000`)
+  before anything turns the bento on, and at every start.
 - The audio chip shares its two wires (I2C1) with the charger. The user allowed on
   2026-12-22 to send the audio chip its six settings over them, and on 2026-12-28 to change the
   last one from stock's (0x52 = 70, its unused inputs asleep), and to put its outputs to sleep

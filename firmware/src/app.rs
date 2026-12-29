@@ -111,6 +111,8 @@ pub struct App {
 struct Off {
     /// The charger has been told to disconnect the battery.
     charger_told: bool,
+    /// It has been asked to, for when USB power goes (#37).
+    asked_while_powered: bool,
     /// When we last asked the charger whether USB power is there.
     last_asked: u32,
     /// It said no the last time. Only a second no in a row counts.
@@ -650,7 +652,7 @@ impl App {
 
     /// The work of one turn of the main loop.
     pub fn run(&mut self, time: &mut Millis, output: &mut Output, now: u32, pc: bool) {
-        self.run_power(time, output, now, pc);
+        self.run_power(time, output, now);
         if self.off.is_none() {
             self.run_idle(time, output, now, pc);
         }
@@ -769,7 +771,7 @@ impl App {
     /// Hold the power button to turn off. Once off, a short press shows the battery, and
     /// holding it restarts, while it is still down, so that holding on brings up the
     /// bootloader's screen.
-    fn run_power(&mut self, time: &mut Millis, output: &mut Output, now: u32, pc: bool) {
+    fn run_power(&mut self, time: &mut Millis, output: &mut Output, now: u32) {
         let held = self.power.released(power_button_down(), now);
         let long = |ms| ms >= PowerButton::OFF_MS;
         if self.off.is_none() && self.power.down_for(now).is_some_and(long) {
@@ -786,13 +788,14 @@ impl App {
         }
         let down = self.power.down_for(now);
         if down.is_some_and(|ms| ms >= PowerButton::ON_MS) {
+            self.stay_connected(time);
             power::note(Left::On);
             unsafe { start::restart() }
         }
         if held.is_some_and(|ms| ms >= PowerButton::PRESS_MS) {
             self.show_level(time, now);
         }
-        self.stay_off(time, now, pc);
+        self.stay_off(time, now);
     }
 
     /// While off, the charging picture again, with the battery as it is now.
@@ -809,7 +812,7 @@ impl App {
     }
 
     /// Put the charging picture away, and disconnect the battery once USB power is gone.
-    fn stay_off(&mut self, time: &mut Millis, now: u32, pc: bool) {
+    fn stay_off(&mut self, time: &mut Millis, now: u32) {
         let Some(off) = &mut self.off else {
             return;
         };
@@ -820,7 +823,7 @@ impl App {
             off.picture = None;
             screen::set_light(0);
         }
-        if pc || off.charger_told || now.wrapping_sub(off.last_asked) < POWER_ASK_MS {
+        if off.charger_told || now.wrapping_sub(off.last_asked) < POWER_ASK_MS {
             return;
         }
         off.last_asked = now;
@@ -829,10 +832,24 @@ impl App {
         let Some(powered) = charger::usb_power(time) else {
             return;
         };
+        // Already now, so that an almost empty battery that stops the meter can't leave us
+        // on in the dark after unplugging (#37). It takes effect when USB power goes.
+        if powered && !off.asked_while_powered {
+            off.asked_while_powered = charger::disconnect_battery(time).is_ok();
+        }
         if !powered && off.said_no {
             off.charger_told = charger::disconnect_battery(time).is_ok();
         }
         off.said_no = !powered;
+    }
+
+    /// Before a restart while off: take back the request to disconnect the battery, so that
+    /// unplugging later doesn't cut the power of a bento that is on.
+    pub fn stay_connected(&mut self, time: &mut Millis) {
+        if self.off.is_some() {
+            // Without an answer there was none made either, or the next start tries again.
+            let _ = charger::stay_connected(time);
+        }
     }
 
     /// False if there is unsaved work and it couldn't be kept. The screen says meanwhile what
@@ -907,6 +924,7 @@ impl App {
     /// A loaded build is about to start. It must find the second chip running, and not stay
     /// off itself.
     pub fn wake(&mut self, time: &mut Millis) {
+        self.stay_connected(time);
         if self.off.take().is_some() {
             power::note(Left::On);
             controls::release_second_chip(time);

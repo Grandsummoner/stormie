@@ -1,5 +1,6 @@
-//! The battery charger. What goes to it is in `shokado_proto::charger`, plus the one for
-//! power off, and nothing else: the user allowed exactly that on 2026-12-23.
+//! The battery charger. What goes to it is in `shokado_proto::charger`, and nothing else:
+//! the user allowed exactly that on 2026-12-23, and the request for power off and taking it
+//! back on 2026-12-28.
 
 use shokado_proto::charger::*;
 
@@ -14,6 +15,8 @@ pub struct Battery {
 
 /// Stock's way of setting up, with charging off until a battery is seen.
 pub fn set_up(time: &mut Millis) -> Result<(), &'static str> {
+    // Whatever woke us, unplugging must not cut the power now.
+    stay_connected(time)?;
     let charger = Charger::open(time)?;
     for (register, value) in ONE_BYTE {
         charger.write(time, &[register, value])?;
@@ -120,10 +123,20 @@ pub fn registers(time: &mut Millis) -> Result<Registers, &'static str> {
 /// writes it back with only the low four bits changed. With USB power it happens once USB
 /// is unplugged.
 pub fn disconnect_battery(time: &mut Millis) -> Result<(), &'static str> {
-    const REGISTER: u8 = 0x18;
-    const SHIP_MODE: u8 = 0b0010;
     let charger = Charger::open(time)?;
     let mut old = [0];
-    charger.read(time, REGISTER, &mut old)?;
-    charger.write(time, &[REGISTER, old[0] & 0xF0 | SHIP_MODE])
+    charger.read(time, BATTERY_SWITCH, &mut old)?;
+    charger.write(time, &[BATTERY_SWITCH, ask_ship_mode(old[0])])
+}
+
+/// Take that request back, if it is still waiting for USB power to go. Before anything that
+/// starts the bento again.
+pub fn stay_connected(time: &mut Millis) -> Result<(), &'static str> {
+    let charger = Charger::open(time)?;
+    let mut old = [0];
+    charger.read(time, BATTERY_SWITCH, &mut old)?;
+    match take_back_ship_mode(old[0]) {
+        Some(value) => charger.write(time, &[BATTERY_SWITCH, value]),
+        None => Ok(()),
+    }
 }

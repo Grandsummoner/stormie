@@ -123,6 +123,12 @@ starts it asks "Bring it back" or "Throw it away", and keeps the file until the 
 work is saved or thrown away. Only turning off and the USB dev mode do this: Stop and Play, loading a build
 and `screen` still drop unsaved work.
 
+Asking the charger to disconnect the battery while still plugged in (#37, decided by the user on
+2026-12-28, built on 2026-12-29, not tried on the bento): while off with USB power, the bento
+asks for ship mode, which the charger carries out when USB power goes. So an almost empty
+battery can't leave it on in the dark. Turning it on takes the request back, and so does every
+start.
+
 ## Pages
 
 | Button | What it does | Tabs | Screen and touch | Knobs | Pads |
