@@ -2,6 +2,7 @@
 
 use crate::modulation::*;
 use crate::ui::canvas::*;
+use crate::ui::draw::Style;
 use crate::ui::draw::COLUMN;
 use crate::ui::modulate::{LANE, LANE_APART};
 use crate::ui::*;
@@ -80,9 +81,14 @@ impl Ui {
                     canvas.fill(bar, color);
                 }
             }
-            let name = Rect::new(4, rect.y, LANE.x - 8, rect.high);
+            let name = Rect::new(4, rect.y, LANE.x - 8, rect.high / 2);
             let letter = SOURCE_NAMES[LANE_A + n];
             canvas.text(name, letter, Face::S19, DIM, Align::Center);
+            if lane.iter().any(|value| *value != 0) {
+                let clear = Rect::new(8, rect.y + 44, LANE.x - 16, 40);
+                let label = ("Clear", Face::B18);
+                self.push_button(canvas, clear, label, Style::Panel, Tap::ClearLane(n as u8));
+            }
             self.area(rect, Tap::Lane(n as u8));
         }
     }

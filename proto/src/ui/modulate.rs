@@ -151,6 +151,19 @@ impl Ui {
         self.pencil = Some((lane, Some(at as u8)));
     }
 
+    /// Empty the chosen pattern's lane. Once no pattern of the track draws in it, its row
+    /// of the matrix is emptied too, so that a knob can be recorded into it again.
+    fn clear_lane(&mut self, lane: usize, studio: &mut Studio) {
+        let number = studio.engine.pattern(self.track);
+        let track = &mut studio.project.tracks[self.track];
+        track.patterns[number].lanes[lane] = [0; POINTS];
+        let drawn = |pattern: &Pattern| pattern.lanes[lane] != [0; POINTS];
+        if !track.patterns.iter().any(drawn) {
+            track.modulation.amounts[LANE_A + lane] = [0; DESTINATIONS];
+        }
+        self.moving = None;
+    }
+
     pub(super) fn tap_matrix(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {
         match tap {
             Tap::Source(row) => self.mod_row = row,
@@ -158,6 +171,7 @@ impl Ui {
                 self.pencil = Some((lane.into(), None));
                 self.draw_on_lane(at, studio);
             }
+            Tap::ClearLane(lane) => self.clear_lane(lane.into(), studio),
             _ => {}
         }
     }

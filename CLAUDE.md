@@ -209,6 +209,9 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Resampling and the card, same branch | Saving a take stops everything for about as long as it is: 4 s of sound in 4 s, 8 s in 7 to 10 s, 2026-12-29 |
 | Seen once, same branch | 2026-12-29: in the first take of a session a long looped note was let go at the start of bar 2 and came back 1.9 s later. Not seen again in 9 takes. Cause not found |
 | A loop that starts at the first sample of its file | **Clicks** each time round, 2026-12-29: there is nothing before it to blend with, though #67 says every loop is blended. How it should behave isn't decided |
+| The same branch, tried by the user with ears and fingers, build loaded over USB | **Works**, reported 2026-12-29: a real drum loop on Stretch with tempo changes, split pads (#95), keeping what was played with Rec and Play (#89), a knob recorded into a lane (#59, "very subtle"), the drawer opening on undo and redo (#111), Out 1 alone (#118), the progress bar (#106). Drawing a lane with a finger wasn't reported. Rec and Play pressed together ask what to keep, as built |
+| The groovebox's loudness at 10% of the audio chip's full level, it was 2% | **Better**, reported 2026-12-29: "so much better". 2% was too quiet on headphones with every knob at the top. The flashed build still has 2% until it is flashed again |
+| A **Clear** button on the lanes of the LFO tab, and no badge behind "Left pads" and "Right pads" | Seen in pictures over USB, 2026-12-29: Clear empties a drawn lane. Not tried by the user |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.

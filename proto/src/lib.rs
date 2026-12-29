@@ -212,7 +212,7 @@ impl LineParser {
             b"controls" => Some(Command::Controls),
             b"files" => Path::new("").map(Command::Files),
             b"streams" => Path::new("").map(Command::Streams),
-            b"groove" => Some(Command::Groove(beeps::DEFAULT_LOUDNESS)),
+            b"groove" => Some(Command::Groove(beeps::GROOVE_LOUDNESS)),
             b"sound" => Some(Command::Sound(beeps::DEFAULT_LOUDNESS)),
             _ => Some(with_values(line).unwrap_or(Command::Unknown)),
         };
@@ -606,7 +606,7 @@ mod tests {
     fn groove_commands() {
         let path = |path| Path::new(path).unwrap();
         for (line, want) in [
-            ("groove", Command::Groove(beeps::DEFAULT_LOUDNESS)),
+            ("groove", Command::Groove(beeps::GROOVE_LOUDNESS)),
             ("groove 10", Command::Groove(10)),
             (
                 "kit 1 /Kits/My kit",

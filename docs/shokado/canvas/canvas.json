@@ -433,6 +433,14 @@
       "w": 1280,
       "x": 4080,
       "y": 880
+    },
+    "Lfo.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: LFO",
+      "w": 1280,
+      "x": 10880,
+      "y": 4000
     }
   },
   "createdOnFiles": {
@@ -571,7 +579,8 @@
     "WavetableKnobs.dc.html",
     "InstMenu.dc.html",
     "SystemAsk.dc.html",
-    "Ready.dc.html"
+    "Ready.dc.html",
+    "Lfo.dc.html"
   ],
   "pages": [],
   "title": "Shokado design A"

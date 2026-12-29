@@ -465,7 +465,7 @@ impl Ui {
             Tap::Question(edit) => self.question = Some(edit),
             Tap::Jam => self.toggle_jam(studio),
             Tap::Fill => studio.engine.filling = !studio.engine.filling,
-            Tap::Source(_) | Tap::Lane(_) => self.tap_matrix(tap, at, studio),
+            Tap::Source(_) | Tap::Lane(_) | Tap::ClearLane(_) => self.tap_matrix(tap, at, studio),
             Tap::Dismiss => self.question = None,
             Tap::Key(_)
             | Tap::KeySpace

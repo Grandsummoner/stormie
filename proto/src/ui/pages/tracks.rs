@@ -112,7 +112,12 @@ impl Ui {
         canvas.text(at, name.as_str(), Face::B31, INK, Align::Left);
         let at = Rect::new(x + 12, 66, 136, 22);
         canvas.text(at, kind, Face::M17, DIM, Align::Left);
-        if chords::plays_arp(track) {
+        // Split pads are named where this badge goes.
+        let split = self
+            .right_track()
+            .is_some_and(|right| number == right || number == self.track);
+        if split {
+        } else if chords::plays_arp(track) {
             draw_badge(canvas, x + 100, 67, "ARP");
         } else if chords::plays_chords(track) {
             draw_badge(canvas, x + 100, 67, "CHORD");

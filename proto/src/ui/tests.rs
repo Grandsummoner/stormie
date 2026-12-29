@@ -1999,6 +1999,30 @@ fn a_finger_draws_a_lane() {
 }
 
 #[test]
+fn a_lane_is_cleared_and_its_row_with_the_last_drawing() {
+    let mut setup = on_tab(LFO_TAB);
+    setup.project.tracks[0].modulation.amounts[LANE_A][CUTOFF] = 100;
+    setup.project.tracks[0].patterns[0].lanes[0][3] = 50;
+    setup.project.tracks[0].patterns[1].lanes[0][3] = 50;
+    setup.draw();
+    setup.tap(Tap::ClearLane(0));
+    let track = &setup.project.tracks[0];
+    assert_eq!(track.patterns[0].lanes[0][3], 0);
+    assert_eq!(
+        track.modulation.amounts[LANE_A][CUTOFF], 100,
+        "B draws in it"
+    );
+    setup.project.tracks[0].patterns[1].lanes[0][3] = 0;
+    setup.project.tracks[0].patterns[0].lanes[0][3] = 50;
+    setup.draw();
+    setup.tap(Tap::ClearLane(0));
+    assert_eq!(
+        setup.project.tracks[0].modulation.amounts[LANE_A][CUTOFF],
+        0
+    );
+}
+
+#[test]
 fn a_knob_turned_while_recording_goes_into_a_lane() {
     let mut setup = on_tab(FILTER_TAB);
     setup.press(crate::ui::buttons::REC);

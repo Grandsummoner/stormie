@@ -448,6 +448,7 @@ enum Tap {
     Source(u8),
     /// A lane, to draw on.
     Lane(u8),
+    ClearLane(u8),
     /// What a menu asks before doing it.
     Question(Question),
     /// The answer: the number of the button in the question.

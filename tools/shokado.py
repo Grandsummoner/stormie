@@ -34,7 +34,7 @@
                                    the PC as original, check that the bento read it right
   tools/shokado.py groove [percent]
                                    the groovebox: play, record and load while this
-                                   runs. Loudness 1 to 20, default 2. Type:
+                                   runs. Loudness 1 to 20, default 10. Type:
                                      kit 1 /Kits/My kit    a folder as track 1's drums
                                      keys 2 /Keys/Piano    a folder or file as
                                                            track 2's instrument

@@ -9,6 +9,9 @@ pub type Frame = [i32; OUTPUTS];
 /// Percent of what the audio chip can do.
 pub const LOUDEST: u32 = 20;
 pub const DEFAULT_LOUDNESS: u32 = 2;
+/// The groovebox's, in percent of the audio chip's full level. Its volume knobs turn down
+/// from here. The user chose it on 2026-12-29, as 2 was too quiet on headphones.
+pub const GROOVE_LOUDNESS: u32 = 10;
 
 const PERIOD: usize = 96;
 /// Going up or down takes 10 ms, so it doesn't click.

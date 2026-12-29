@@ -638,6 +638,9 @@ from -100 to 100 for every pair. It is on two more tabs of Inst, after the other
 - **Mod:** the matrix. Tap a row, and knobs 1 to 8 set how much of it goes to each column.
 - **LFO:** knobs 1 to 6 are the two LFOs (shape, rate, free or with the note), 7 and 8 the
   envelope. Below are the chosen pattern's lanes: draw on them with a finger. The middle is 0.
+  A lane with something in it has a **Clear** button under its name (the user asked,
+  2026-12-29). It empties the chosen pattern's lane, and the lane's row of the matrix too once
+  no pattern of the track draws in it, so that a knob can be recorded into it again.
 - **Recording a knob:** while recording and playing, turning cutoff, resonance, pan, volume,
   pitch, a send, the sample start or the wave or grain position writes into a free lane and
   sends it there at 100. The knob's own setting stays. For a moment after the last turn it

@@ -25,6 +25,7 @@ A name ending in `Knobs` is the same screen with the knob drawer open.
 | `NotesDrums`, `NotesKeys` | Seq, for a drum kit and a multisample |
 | `Drums`, `Multisample`, `Sampler`, `Granular`, `Wavetable` | Inst, one per type of instrument |
 | `Envelope`, `Filter`, `InstMenu` | Inst's Envelope and Filter tabs, and its menu |
+| `Lfo` | Inst's LFO tab, with the lanes. The Mod tab isn't drawn yet |
 | `Play*` | Inst's Play tab: chords, voices and glide, and the arpeggiator |
 | `Presets*` | browsing, playing, saving and the menu |
 | `Pads*`, `SystemMenu` | the pads' levels, and the menu that opens them |

@@ -268,7 +268,7 @@ impl App {
             return;
         };
         self.showing_status = false;
-        self.start_groove(beeps::DEFAULT_LOUDNESS, time, output, now);
+        self.start_groove(beeps::GROOVE_LOUDNESS, time, output, now);
         match &mut self.groove {
             Some(groove) => {
                 groove.already_down(down);
