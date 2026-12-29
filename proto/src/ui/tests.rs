@@ -1183,6 +1183,26 @@ fn a_compressors_key_goes_through_tracks_and_pads() {
 }
 
 #[test]
+fn resampling_is_chosen_and_armed() {
+    let mut setup = Setup::new();
+    let memory = Box::leak(vec![0; 64].into_boxed_slice());
+    setup.engine.take.set_memory(memory);
+    setup.press(buttons::PROJ);
+    for tap in [
+        Tap::Menu,
+        Tap::Resample,
+        Tap::ResampleFrom,
+        Tap::ResampleLength,
+        Tap::Record,
+    ] {
+        setup.draw();
+        setup.tap(tap);
+    }
+    assert_eq!(setup.engine.take.state(), crate::resample::State::Armed);
+    assert_eq!(setup.engine.take.track(), Some(0));
+}
+
+#[test]
 fn every_tab_has_an_icon_of_its_own() {
     let mut setup = Setup::new();
     for page in [Page::Inst, Page::Mixer, Page::Fx, Page::Proj] {

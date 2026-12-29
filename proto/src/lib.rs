@@ -34,6 +34,7 @@ pub mod note_timing;
 pub mod preset;
 pub mod project;
 pub mod project_file;
+pub mod resample;
 pub mod reverb;
 pub mod sample;
 pub mod second_chip;

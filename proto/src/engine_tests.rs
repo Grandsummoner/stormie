@@ -936,6 +936,47 @@ fn a_compressor_ducks_to_its_key() {
     }
 }
 
+/// A take of `source`, as long as `bars`, of one steady pad on track 0.
+fn take_of(source: u8, bars: u8, stop_after: Option<usize>) -> (usize, Vec<i16>) {
+    let mut setup = Setup::new();
+    let memory = Box::leak(vec![0; 2 * crate::resample::MOST_FRAMES].into_boxed_slice());
+    // Safe: only read once the engine is done with it.
+    let kept = unsafe { core::slice::from_raw_parts(memory.as_ptr(), memory.len()) };
+    setup.engine.take.set_memory(memory);
+    setup.engine.take.arm(source, bars);
+    assert_eq!(setup.engine.take.finished(), None);
+    setup.engine.play(&setup.project, false);
+    setup.on(FIRST_PAD);
+    match stop_after {
+        Some(moments) => {
+            setup.hear(moments);
+            setup.engine.stop();
+        }
+        None => drop(setup.hear(400_000)),
+    }
+    let frames = setup.engine.take.finished().unwrap_or(0);
+    (frames, kept[..2 * frames].to_vec())
+}
+
+#[test]
+fn a_take_is_as_long_as_its_bars() {
+    // A bar at 120 beats a minute is 2 seconds.
+    for (bars, long) in [(1, 96_000), (2, 192_000)] {
+        let (frames, sound) = take_of(crate::resample::MIX, bars, None);
+        assert_eq!(frames, long);
+        assert!(sound[200] > 1000, "{}", sound[200]);
+    }
+    // Track 1 by itself has the pad, track 2 has nothing.
+    assert!(take_of(1, 1, None).1[200] > 1000);
+    assert!(take_of(2, 1, None).1.iter().all(|value| *value == 0));
+}
+
+#[test]
+fn stopping_ends_a_take() {
+    let (frames, _) = take_of(crate::resample::MIX, 0, Some(5000));
+    assert!((4900..=5100).contains(&frames), "{frames}");
+}
+
 #[test]
 fn a_send_comes_back_after_the_sound_has_gone() {
     let later = |reverb: u8, delay: u8| {

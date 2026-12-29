@@ -507,6 +507,21 @@ loud, so that for example the kick makes room.
 - With a key nothing is made up for: what is ducked comes back to as loud as it was.
 - Attack took the place of the gain knob. A project from before reads its old gain as attack.
 
+## Resample
+
+Decided on 2026-12-28 (#69): record what the bento plays, the whole mix or one track, with
+effects, from the next bar, for 1, 2 or 4 bars or until a press. A WAV in `/record`, which can
+then be loaded onto a pad or a sampler track.
+
+- "Resample" in the menu of the Proj page. It asks what (the whole mix or a track) and how long
+  (1, 2 or 4 bars, or until Stop), then "Start".
+- It records from the next bar, or from Play if the sequencer is stopped. Stop ends it early.
+  The position on the bottom bar is red while it records.
+- The take is then saved as `/record/Take 1.wav`, 2 and so on: 48 kHz, 16 bit, stereo. The
+  screen says "Saving the take..." and stands still meanwhile. At most 30 seconds.
+- A track is heard after its inserts and volume, without the sends and the master's effects.
+  The mix is what the headphones get at full volume, without the metronome.
+
 ## Scenes
 
 Decided on 2026-12-25, so that Scene does more than Launch. Launch is what plays, Scene is how

@@ -137,6 +137,7 @@ impl Ui {
                 ("Save as a copy", Tap::SaveCopy),
                 ("Save as template", Tap::SaveTemplate),
                 ("Rename", Tap::Rename),
+                ("Resample", Tap::Resample),
             ],
             Page::Proj if self.view == View::Project && self.tab() == SYSTEM_TAB => {
                 &[("Pad settings", Tap::ShowPads)]

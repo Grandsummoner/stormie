@@ -23,6 +23,7 @@ mod scenes;
 mod tests;
 mod wave;
 
+use crate::resample;
 use crate::system::{PadLevels, START_LAST};
 use core::fmt::Write;
 use core::mem::MaybeUninit;
@@ -266,6 +267,8 @@ pub enum Request {
     StepBack,
     /// The groovebox just started: open what it is set to open with.
     Start,
+    /// A recording of what was played is finished: save it (#69).
+    SaveTake,
 }
 
 /// What the preset browser wants.
@@ -297,6 +300,8 @@ enum View {
     Load,
     /// The pads' levels, from the System tab.
     Pads,
+    /// Choosing what to record of what is played.
+    Resample,
     /// Asking about unsaved changes, before this.
     Ask(Request),
 }
@@ -369,6 +374,11 @@ enum Tap {
     /// What a compressor listens to: the next track, or the next sound of a kit.
     SideTrack(u8),
     SideSound(u8),
+    /// The page for recording what is played, what and how long there, and go.
+    Resample,
+    ResampleFrom,
+    ResampleLength,
+    Record,
     /// The send delay's ping-pong, and whether its time is a note value.
     SendPingPong,
     SendUnit,
@@ -559,6 +569,10 @@ pub struct Ui {
     pad_at: usize,
     /// Settings of the bento that were changed and not kept yet.
     system_changed: bool,
+    /// What a recording of the output is of, [`crate::resample::MIX`] or a track, and how
+    /// long, a place in [`crate::resample::LENGTHS`].
+    take_source: u8,
+    take_length: usize,
     view: View,
     /// What to do after the request that is waiting.
     then: Option<Request>,
@@ -652,6 +666,8 @@ unsafe fn write_own(at: *mut Ui) {
         mix_row: 0,
         pad_at: 0,
         system_changed: false,
+        take_source: resample::MIX,
+        take_length: 0,
         view: View::Project,
         then: None,
         browser: Browser::EMPTY,

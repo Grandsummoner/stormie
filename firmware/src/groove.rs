@@ -37,7 +37,7 @@ use shokado_proto::project::*;
 use shokado_proto::ui::bento::{self, Hands};
 use shokado_proto::ui::monitor::Measured;
 use shokado_proto::ui::{scale, PresetAsk, Request, Studio, Text as Label, Ui};
-use shokado_proto::{kit, preset, project_file, sample, system, wav, wavetable};
+use shokado_proto::{kit, preset, project_file, resample, sample, system, wav, wavetable};
 
 use crate::card::Card;
 use crate::charger::Battery;
@@ -83,8 +83,12 @@ const UNDO_LOG_BYTES: usize = 4 << 20;
 const UNDO_LOG: u32 = ROOM - UNDO_LOG_BYTES as u32;
 const SHADOW: u32 = UNDO_LOG - (PROJECT_ROOM as u32);
 const PROJECT_ROOM: usize = 0x8_0000;
+/// A recording of what was played, as the WAV file that is saved (#69).
+const TAKE: u32 = SHADOW - TAKE_BYTES as u32;
+const TAKE_BYTES: usize = 0x58_0000;
+const _: () = assert!(resample::HEADER + 4 * resample::MOST_FRAMES <= TAKE_BYTES);
 const _: () = assert!(size_of::<Project>() <= PROJECT_ROOM);
-pub const POOL_LEN: usize = (SHADOW - POOL) as usize / 2;
+pub const POOL_LEN: usize = (TAKE - POOL) as usize / 2;
 
 /// How often the progress bar moves while a project opens.
 const PROGRESS_EVERY_MS: u32 = 200;
@@ -136,6 +140,8 @@ mod engines;
 mod recovery;
 #[path = "startup.rs"]
 mod startup;
+#[path = "take.rs"]
+mod take;
 #[path = "undo.rs"]
 mod undo;
 
@@ -286,6 +292,7 @@ impl Session {
         // Safe: the same goes for this memory.
         let room = unsafe { core::slice::from_raw_parts_mut(ROOM as *mut f32, reverb::MEMORY) };
         engine.set_reverb_memory(room);
+        take::give_memory(engine);
         fast_stack::prepare();
         state.hands = Hands::new();
         bank.fill(SampleInfo::default());
@@ -571,6 +578,9 @@ impl Session {
             self.browser.at = at;
             request = None;
         }
+        if request.is_none() && self.engine.take.state() == resample::State::Done {
+            request = Some(Request::SaveTake);
+        }
         if request.is_none() {
             self.audition(now);
         }
@@ -655,6 +665,7 @@ impl Session {
             Request::Recover => self.recover(time, say),
             Request::SaveTemplate => self.save_template(time, say),
             Request::Start => self.start_up(time, say),
+            Request::SaveTake => self.save_take(time, say),
             Request::ForgetRecovery => self.forget_recovery(time),
         }
     }

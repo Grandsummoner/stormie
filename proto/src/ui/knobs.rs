@@ -310,7 +310,7 @@ impl Ui {
             View::Project => row(&[Tempo, Swing, Root, Scale, Nothing, Nothing, Nothing, Master]),
             View::Load => row(&[Choice]),
             View::Pads => row(&[PadPress, PadRelease]),
-            View::Ask(_) => row(&[]),
+            View::Resample | View::Ask(_) => row(&[]),
         }
     }
 

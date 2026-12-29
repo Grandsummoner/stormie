@@ -3,6 +3,7 @@
 use core::fmt::Write;
 
 use crate::project::Project;
+use crate::resample;
 use crate::system::{START_EMPTY, START_LAST, START_TEMPLATE};
 use crate::ui::canvas::*;
 use crate::ui::draw::{draw_tile, Style, Tile, COLUMN};
@@ -49,6 +50,7 @@ impl Ui {
             View::Project => self.draw_current(canvas, studio),
             View::Load => self.draw_load(canvas),
             View::Pads => self.draw_pads(canvas),
+            View::Resample => self.draw_resample(canvas),
             View::Ask(_) => {
                 self.draw_current(canvas, studio);
                 let name = self.shown_project();
@@ -185,6 +187,44 @@ impl Ui {
         self.push_button(canvas, cancel, label, Style::Plain, Tap::Done);
         let load = Rect::new(1124, 390, 152, 46);
         self.push_button(canvas, load, ("Load", Face::S22), Style::Main, Tap::Load);
+    }
+
+    /// What to record of what is played, and for how long.
+    fn draw_resample(&mut self, canvas: &mut Canvas) {
+        let at = Rect::new(16, 10, 800, 46);
+        canvas.text(at, "Resample", Face::B41, TEXT, Align::Left);
+        let from = match self.take_source {
+            resample::MIX => text(format_args!("The whole mix")),
+            track => text(format_args!("Track {track}")),
+        };
+        let length = match resample::LENGTHS[self.take_length] {
+            0 => text(format_args!("Until Stop")),
+            1 => text(format_args!("1 bar")),
+            bars => text(format_args!("{bars} bars")),
+        };
+        for (row, (name, value, tap)) in [
+            ("Record", from, Tap::ResampleFrom),
+            ("Length", length, Tap::ResampleLength),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 90 + row as i32 * 84;
+            let at = Rect::new(24, y, 200, 72);
+            canvas.text(at, name, Face::B26, DIM, Align::Left);
+            let button = Rect::new(240, y, 560, 72);
+            let label = (value.as_str(), Face::S22);
+            self.push_button(canvas, button, label, Style::Plain, tap);
+        }
+        let note = "From the start of a bar. It is saved in the card's folder \"record\".";
+        let at = Rect::new(24, 280, 1200, 32);
+        canvas.text(at, note, Face::S22, DIM, Align::Left);
+        let cancel = Rect::new(964, 390, 152, 46);
+        let label = ("Cancel", Face::S22);
+        self.push_button(canvas, cancel, label, Style::Plain, Tap::Done);
+        let go = Rect::new(1124, 390, 152, 46);
+        let label = ("Start", Face::S22);
+        self.push_button(canvas, go, label, Style::Main, Tap::Record);
     }
 
     /// The 16 pads as they lie on the bento, with what each reads, to find the noisy ones.

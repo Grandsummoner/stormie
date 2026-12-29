@@ -3,6 +3,7 @@
 use super::buttons::{DOWN, LEFT, PLAY, REC, RIGHT, STOP, UP};
 use super::pages::arrange;
 use super::*;
+use crate::resample;
 use crate::sidechain;
 use crate::system::PadLevels;
 use crate::{effects, instrument, slices};
@@ -396,6 +397,7 @@ impl Ui {
             | Tap::PingPong(_)
             | Tap::SideTrack(_)
             | Tap::SideSound(_) => self.tap_effect(tap, studio.project),
+            Tap::Record => self.record_take(studio),
             Tap::Scene(_)
             | Tap::SaveScene
             | Tap::OverwriteScene
@@ -466,6 +468,30 @@ impl Ui {
         }
     }
 
+    /// The page for recording what is played (#69), and its two choices.
+    fn choose_take(&mut self, tap: Tap) {
+        match tap {
+            Tap::ResampleFrom => self.take_source = (self.take_source + 1) % (TRACKS as u8 + 1),
+            Tap::ResampleLength => {
+                self.take_length = (self.take_length + 1) % resample::LENGTHS.len();
+            }
+            _ => self.view = View::Resample,
+        }
+    }
+
+    fn record_take(&mut self, studio: &mut Studio) {
+        let bars = resample::LENGTHS[self.take_length];
+        studio.engine.take.arm(self.take_source, bars);
+        self.view = View::Project;
+        if studio.engine.take.state() != resample::State::Armed {
+            self.say("No memory to record into");
+        } else if studio.engine.playing() {
+            self.say("Records from the next bar");
+        } else {
+            self.say("Records from Play");
+        }
+    }
+
     fn tap_effect(&mut self, tap: Tap, project: &mut Project) {
         if let Tap::SideTrack(n) | Tap::SideSound(n) = tap {
             self.insert = usize::from(n);
@@ -525,6 +551,7 @@ impl Ui {
             Tap::SaveCopy => self.request = Some(Request::SaveCopy),
             Tap::Rename => self.say("Typing names isn't designed yet"),
             Tap::Done => self.view = View::Project,
+            Tap::Resample | Tap::ResampleFrom | Tap::ResampleLength => self.choose_take(tap),
             Tap::ResetMonitor => self.extras.monitor.reset(),
             Tap::ShowPads => {
                 self.view = View::Pads;

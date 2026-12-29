@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use minifb::{Window, WindowOptions};
+use shokado_proto::resample;
 use shokado_proto::ui::canvas::Canvas;
 use shokado_proto::ui::{buttons, Request, Ui, HEIGHT, WIDTH};
 
@@ -78,6 +79,11 @@ fn serve(request: Request, ui: &mut Ui, machine: &mut Machine) {
             "New project".to_string()
         }
         Request::SaveSystem => "Pad settings are only kept on the bento".to_string(),
+        Request::SaveTake => match machine.save_take() {
+            Some(Ok(message)) => message,
+            Some(Err(why)) => format!("Not saved: {why}"),
+            None => return,
+        },
         // The PC never turns off with unsaved work.
         Request::Recover | Request::ForgetRecovery | Request::Start => return,
         Request::SaveTemplate => "Templates are only kept on the bento".to_string(),
@@ -127,6 +133,9 @@ fn run(machine: Arc<Mutex<Machine>>, mut ui: Ui) -> Result<(), minifb::Error> {
             hands.apply(&window, &mut ui, &mut machine, &mut panel);
             if let Some(request) = ui.take_request() {
                 serve(request, &mut ui, &mut machine);
+            }
+            if machine.engine.take.state() == resample::State::Done {
+                serve(Request::SaveTake, &mut ui, &mut machine);
             }
             machine.follow_history(&mut ui);
             machine.serve_presets(&mut ui);

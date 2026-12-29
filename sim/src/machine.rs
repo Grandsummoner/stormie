@@ -1,6 +1,7 @@
 //! What the bento has in its memory: the project, the samples and the engine.
 
 use shokado_proto::effects;
+use shokado_proto::resample;
 use shokado_proto::reverb;
 use std::collections::HashMap;
 use std::io;
@@ -17,6 +18,7 @@ use shokado_proto::{instrument, kit, project_file, sample, slices, wav};
 use crate::library::{Library, Part, Preset, Source};
 
 const PROJECTS: &str = "target/sim-projects";
+const TAKES: &str = "target/sim-record";
 /// Room for the undo history.
 const UNDO_BYTES: usize = 4 << 20;
 
@@ -50,6 +52,8 @@ pub struct Machine {
     history: History,
     /// What Random picks from.
     tables: Box<Tables>,
+    /// The engine's recording of what is played.
+    take: &'static [i16],
 }
 
 /// A preset that is on a track to be listened to, and what was there.
@@ -98,10 +102,16 @@ impl Machine {
         engine.set_loudness(20);
         engine.set_reverb_memory(Box::leak(vec![0.0; reverb::MEMORY].into_boxed_slice()));
         engine.set_delay_memory(Box::leak(vec![0; effects::MEMORY].into_boxed_slice()));
+        let take = vec![0; 2 * resample::MOST_FRAMES].into_boxed_slice();
+        let take: &'static mut [i16] = Box::leak(take);
+        // Safe: the engine writes it, and this only reads it once the engine is done.
+        let kept = unsafe { core::slice::from_raw_parts(take.as_ptr(), take.len()) };
+        engine.take.set_memory(take);
         let shadow = Box::leak(vec![0; size_of::<Project>()].into_boxed_slice());
         let log = Box::leak(vec![0; UNDO_BYTES].into_boxed_slice());
         let history = History::new(shadow, log, &project);
         Self {
+            take: kept,
             history,
             engine,
             project,
@@ -273,6 +283,26 @@ impl Machine {
         }
         let changed = self.text(ui).map_or(true, |text| text != self.saved);
         ui.set_project(self.current.as_deref().unwrap_or(""), changed);
+    }
+
+    /// Save a finished recording of what was played, as the bento does (#69).
+    pub fn save_take(&mut self) -> Option<io::Result<String>> {
+        let frames = self.engine.take.finished()?;
+        let write = || {
+            let folder = TAKES;
+            std::fs::create_dir_all(folder)?;
+            let names = std::fs::read_dir(folder)?.filter_map(Result::ok);
+            let last = names
+                .filter_map(|file| resample::number_of(&file.file_name().to_string_lossy()))
+                .max();
+            let path = format!("{folder}/Take {}.wav", last.unwrap_or(0) + 1);
+            let mut file = resample::wav_header(frames).to_vec();
+            let sound = self.take.iter().take(2 * frames);
+            file.extend(sound.flat_map(|value| value.to_le_bytes()));
+            std::fs::write(&path, file)?;
+            Ok(format!("Saved as {path}"))
+        };
+        Some(write())
     }
 
     /// Save under the project's name, or with `copy` or no name yet, under a new one.

@@ -11,6 +11,7 @@ use crate::effects::{self, CHAINS};
 use crate::granular::{Buffer, Clouds};
 use crate::limiter::Limiter;
 use crate::project::*;
+use crate::resample::Take;
 use crate::sends::Returns;
 use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
@@ -929,6 +930,8 @@ pub struct Engine {
     sweep: effects::State,
     /// What the compressors with a sidechain listen to.
     keys: Keys,
+    /// The recording of what is played (#69).
+    pub take: Take,
     /// Which of the sounds that take turns was last played, for each track and pad (#67).
     turns: [[u16; PADS]; TRACKS],
     block: [[f32; 2]; BLOCK],
@@ -1000,6 +1003,7 @@ impl Engine {
             part_start: 0,
             sweep: effects::State::NONE,
             keys: Keys::NONE,
+            take: Take::NONE,
             turns: [[u16::MAX; PADS]; TRACKS],
             block: [[0.0; 2]; BLOCK],
             block_at: BLOCK,
@@ -1054,6 +1058,7 @@ impl Engine {
             addr_of_mut!((*new).part_start).write(0);
             addr_of_mut!((*new).sweep).write(effects::State::NONE);
             addr_of_mut!((*new).keys).write(Keys::NONE);
+            addr_of_mut!((*new).take).write(Take::NONE);
             addr_of_mut!((*new).turns).write([[u16::MAX; PADS]; TRACKS]);
             addr_of_mut!((*new).block).write_bytes(0, 1);
             addr_of_mut!((*new).block_at).write(BLOCK);
@@ -1378,6 +1383,7 @@ impl Engine {
     }
 
     pub fn stop(&mut self) {
+        self.take.stop();
         self.playing = false;
         self.counting = 0;
         self.scene_next = None;
@@ -1838,6 +1844,13 @@ impl Engine {
                 self.buses[track] = [[0.0; 2]; BLOCK];
             }
         }
+        // A track that is recorded by itself is mixed apart too.
+        if let Some(track) = self.take.track() {
+            if apart & (1 << track) == 0 {
+                apart |= 1 << track;
+                self.buses[track] = [[0.0; 2]; BLOCK];
+            }
+        }
         while done < BLOCK {
             let mut now = BLOCK - done;
             if self.playing || self.arps_run() {
@@ -1846,6 +1859,7 @@ impl Engine {
                     let tick = self.arp_tick();
                     self.pass_tick(source.project);
                     if self.playing {
+                        self.take.tick(self.tick, done);
                         self.run_tick(source);
                     } else {
                         self.idle = self.idle.wrapping_add(1);
@@ -1863,6 +1877,7 @@ impl Engine {
         }
         self.run_effects(source, apart);
         self.limit();
+        self.record_take();
     }
 
     /// Add every voice that sounds to its track, `now` moments from `done` on. Returns the
@@ -1900,6 +1915,21 @@ impl Engine {
             }
         }
         apart
+    }
+
+    /// What this block adds to a take: what the headphones get at full volume, or a track.
+    fn record_take(&mut self) {
+        let track = self.take.track();
+        // Out of the engine for a moment, so that it can be given the engine's mix.
+        let mut take = core::mem::replace(&mut self.take, Take::NONE);
+        take.block(BLOCK, |at| match track {
+            Some(track) => self.buses[track][at].map(soft),
+            None => {
+                let turned = self.limiters[0].at((at + 1) as f32 / BLOCK as f32);
+                self.everything(at).map(|value| soft(value * turned))
+            }
+        });
+        self.take = take;
     }
 
     /// See how loud this block of each mix is.

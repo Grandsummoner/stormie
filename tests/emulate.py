@@ -2741,6 +2741,31 @@ def test_streaming():
         card.writable = False
         yield from play(0, 1.0, plain)
 
+        # A bar of what is played is recorded and saved as a WAV (#69): Proj, its menu,
+        # Resample, Start, then Play.
+        yield from answer("press proj", b"# press ok")
+        for spot in ("1252 460", "1090 402", "1200 413"):
+            yield from wait(0.3)
+            yield from answer(f"tap {spot}", b"# tap ok")
+        card.writable = True
+        yield from answer("press play", b"# press ok")
+        chip.set(pads={0: 40000})
+        text = yield from receive_text(b, b"# groove take: ")
+        while not text.endswith("\r\n"):
+            text += yield from receive_text(b, b"\r\n")
+        card.writable = False
+        chip.set()
+        assert "96000 moments saved" in text, text
+        yield from answer("press stop", b"# press ok")
+        image = exfat_image.Image.__new__(exfat_image.Image)
+        image.data = b"".join(
+            card.blocks[2048 + n] for n in range(len(disk.data) // 512)
+        )
+        image.check()
+        header = b"data" + struct.pack("<I", 96_000 * 4)
+        sound = image.data[image.data.index(header) + 8 :][: 96_000 * 4]
+        assert any(sound[:20_000]), "nothing was recorded"
+
         # A loop whose markers are behind the samples, held longer than the file is.
         assert "track 2 has 1 sounds" in (yield from answer("keys 2 /Keys"))
         # Right to the next track, then an octave up to the sample's note: Up.
@@ -3025,7 +3050,7 @@ def test_groove():
 
         def menu(row):
             yield from tap(1252, 460)
-            yield from tap(1090, 122 + row * 56)
+            yield from tap(1090, 66 + row * 56)
 
         yield from press(14)  # Stop
         yield from press(7)  # Proj
@@ -3033,10 +3058,10 @@ def test_groove():
         card.writable = True
         yield from tap(1252, 460)
         assert "saved /Projects/my SONG.shk" in (
-            yield from tapped(1090, 234, "# groove ok: saved")
+            yield from tapped(1090, 178, "# groove ok: saved")
         )
         yield from tap(1252, 460)
-        yield from tap(1090, 290)  # Save as a copy, which asks for a name
+        yield from tap(1090, 234)  # Save as a copy, which asks for a name
         yield from tapped(*done, "my SONG 1.shk")
         yield from wait(0.5)
         card.writable = False
@@ -3688,7 +3713,7 @@ def test_start_up():
         yield from wait(2.5)
         yield from tap(1252, 460)
         card.writable = True
-        b.touch_chip.touch((0, 346, 1279 - 1090))
+        b.touch_chip.touch((0, 290, 1279 - 1090))
         yield from told("# groove ok: saved /Shokado/template.txt")
         b.touch_chip.touch()
         yield from wait(0.5)
@@ -3717,7 +3742,7 @@ def test_start_up():
         yield from wait(0.5)
         card.writable = True
         yield from tap(1252, 460)
-        yield from tap(1090, 234)  # Save, which asks for a name
+        yield from tap(1090, 178)  # Save, which asks for a name
         yield from wait(0.5)
         b.touch_chip.touch((0, 433, 1279 - 1150))  # the keyboard's Save
         text = yield from told(".shk, ")
