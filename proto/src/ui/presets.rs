@@ -195,7 +195,8 @@ impl Ui {
         let came_up = shown && !self.browser.shown;
         self.browser.shown = shown;
         if !shown {
-            self.browser.sample_for = None;
+            // A question about a pad that was left open goes with it.
+            (self.browser.sample_for, self.browser.occupied) = (None, false);
         }
         came_up
     }
@@ -225,6 +226,11 @@ impl Ui {
         } else if browser.at < browser.count && browser.entries[browser.at].1 == Entry::Folder {
             self.ask(PresetAsk::Into(browser.at));
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn asks_about_pad(&self) -> bool {
+        self.browser.occupied
     }
 
     /// "Load" for a single sample onto a pad of a kit that has a sound: ask first.

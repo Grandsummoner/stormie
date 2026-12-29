@@ -474,6 +474,13 @@ fn a_single_sample_is_picked_in_the_browser() {
     assert!(setup.ui.picks_samples(), "the program still has to do it");
     assert_eq!(setup.ui.take_request(), None);
     assert!(!setup.ui.picks_samples(), "back on the sound");
+    // Leaving the page with the question open drops it.
+    setup.tap(Tap::LoadSample);
+    setup.tap(Tap::Ask(PresetAsk::Load));
+    setup.ui.take_request();
+    setup.press(buttons::TRACKS);
+    setup.ui.take_request();
+    assert!(!setup.ui.asks_about_pad());
 }
 
 #[test]
