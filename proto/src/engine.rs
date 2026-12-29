@@ -299,6 +299,11 @@ struct Playing<'a> {
     fade: u32,
 }
 
+/// Every loop is blended over at least this many moments, 2 ms, which takes a click away
+/// without doing anything else to the sound (#67). A very short loop only over an eighth of
+/// itself, as it may be a single wave.
+const LEAST_FADE: u32 = 96;
+
 /// How many moments at the end of a loop are blended into what leads up to it. Only as much
 /// as there is before the loop to blend with.
 fn fade_length(slot: &Slot, looping: bool, from: u32, to: u32) -> u32 {
@@ -306,7 +311,9 @@ fn fade_length(slot: &Slot, looping: bool, from: u32, to: u32) -> u32 {
         return 0;
     }
     let wanted = u64::from(to - from) * u64::from(slot.loop_fade.min(100)) / 100;
-    (wanted as u32).min(from)
+    (wanted as u32)
+        .max(LEAST_FADE.min((to - from) / 8))
+        .min(from)
 }
 
 impl<'a> Playing<'a> {

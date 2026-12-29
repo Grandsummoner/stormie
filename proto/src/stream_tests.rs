@@ -180,7 +180,14 @@ fn loops() {
         // one what is before the loop's start. Anywhere else they are the same.
         let step = f64::from(2.0f32.powf(7.0 / 12.0));
         for (moment, (want, heard)) in expected.chunks(2).zip(got.chunks(2)).enumerate() {
-            if want != heard {
+            // Behind the head, the blend of the loop's seam is made when reading, and
+            // rounded to 16 bits there.
+            let rounded = from > HEAD
+                && want
+                    .iter()
+                    .zip(heard)
+                    .all(|(one, other)| one.abs_diff(*other) <= 1 << 16);
+            if want != heard && !rounded {
                 let at = (moment as f64 * step) as u32;
                 let behind_seam = in_file(at, true, from, to) - from;
                 assert!(

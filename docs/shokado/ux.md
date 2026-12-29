@@ -194,6 +194,13 @@ hits are. The screen shows 16 of them at a time, those around the chosen one, an
 says which one that is of how many. Playing a note, or touching it under the zones, chooses
 the zone that plays it, so that is also how to get to the other 16s.
 
+Loop crossfade (#67, decided by the user on 2026-12-27, built on 2026-12-29, not tried on the
+bento). Every loop is blended over at least 2 ms, which takes a click away without doing
+anything else. While the chosen sound loops, a knob sets "Loop fade", in percent of the loop: on
+a kit the eighth, on a multisample the eighth in place of Resonance (which is on the Filter tab),
+on a sampler the fifth in place of Pan. Which knob, and the 2 ms, were Claude's choice.
+Round-robin, the other half of #67, isn't built.
+
 ## Envelope and Filter
 
 A screen each since 2026-12-28 (#120, #121), as the user asked. Before, these tabs of Inst showed

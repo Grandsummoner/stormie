@@ -30,7 +30,7 @@ Used by a pad, and by a multisample as a whole.
 | `envelope` | `attack_ms`, `decay_ms`, `sustain` (percent), `release_ms` | 0, 0, 100, 10 |
 | `filter` | `type` (`lowpass`, `highpass`, `bandpass`), `cutoff_hz`, `resonance` (0 to 100) | none |
 | `drive` | 0 to 100. Skipped, Shokado has no drive yet | 0 |
-| `loop_fade` | 0 to 100: percent of the loop whose end is crossfaded into what leads up to its start | 0 |
+| `loop_fade` | 0 to 100: percent of the loop whose end is crossfaded into what leads up to its start. At least 2 ms, or an eighth of a shorter loop, is always blended | 0 |
 
 A part of a file, for pads and zones: `start` and `end` in sample frames (the whole file if
 left out), and `loop` as `[first frame, frame behind the last]`.

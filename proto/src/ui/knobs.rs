@@ -27,6 +27,8 @@ pub(super) enum Setting {
     SoundPan,
     /// Sounds of a kit with the same number cut each other off.
     Choke,
+    /// How much of a loop is blended into what leads up to it.
+    LoopFade,
     Attack,
     Decay,
     Sustain,
@@ -159,6 +161,16 @@ pub(super) fn time_amount(ms: u16) -> u8 {
 }
 
 impl Ui {
+    /// For a knob that is about the loop, while the chosen sound has one.
+    fn if_it_loops(&self, project: &Project, looped: Setting, otherwise: Setting) -> Setting {
+        let slot = &project.tracks[self.track].slots[self.chosen_sound()];
+        if slot.mode == LOOP {
+            looped
+        } else {
+            otherwise
+        }
+    }
+
     /// The settings of the current page, from left to right.
     pub(super) fn settings(&self, project: &Project) -> [Setting; 8] {
         use Setting::*;
@@ -224,16 +236,33 @@ impl Ui {
     fn sample_settings(&self, project: &Project) -> [Setting; 8] {
         use Setting::*;
         match self.look(project, self.track) {
-            Look::Kit => [Start, End, Pitch, Fine, Gain, SoundPan, Choke, Nothing],
+            Look::Kit => [
+                Start,
+                End,
+                Pitch,
+                Fine,
+                Gain,
+                SoundPan,
+                Choke,
+                self.if_it_loops(project, LoopFade, Nothing),
+            ],
+            // Its resonance is on the Filter tab too.
             Look::Multisample => [
-                Pitch, Fine, Gain, SoundPan, Attack, Release, Cutoff, Resonance,
+                Pitch,
+                Fine,
+                Gain,
+                SoundPan,
+                Attack,
+                Release,
+                Cutoff,
+                self.if_it_loops(project, LoopFade, Resonance),
             ],
             Look::Sampler => [
                 Start,
                 End,
                 Pitch,
                 Gain,
-                SoundPan,
+                self.if_it_loops(project, LoopFade, SoundPan),
                 Own(SLICE_COUNT as u8),
                 LoopStart,
                 LoopEnd,
@@ -371,8 +400,8 @@ impl Ui {
             Start | End | LoopStart | LoopEnd => self.trim(setting, steps, studio),
             Own(n) => self.turn_own(n, steps, studio),
             Detune | Octave => self.turn_tuning(setting, steps, project),
-            Pitch | Fine | Gain | SoundPan | Choke | Attack | Decay | Sustain | Release
-            | FilterKind | Cutoff | Resonance => self.turn_sound(setting, steps, project),
+            Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
+            | Release | FilterKind | Cutoff | Resonance => self.turn_sound(setting, steps, project),
             Velocity | Length | Chance => {
                 let number = studio.engine.pattern(self.track);
                 let pattern = &mut project.tracks[self.track].patterns[number];
@@ -643,7 +672,8 @@ impl Ui {
         use Setting::*;
         let chosen = usize::from(self.chosen[self.track]);
         let track = &mut project.tracks[self.track];
-        let one = matches!(setting, Pitch | Fine | Gain | SoundPan) && track.kind == SAMPLER;
+        let one =
+            matches!(setting, Pitch | Fine | Gain | SoundPan | LoopFade) && track.kind == SAMPLER;
         let keys = track.kind != DRUMS && !one;
         for (number, slot) in track.slots.iter_mut().enumerate() {
             if (!keys && number != chosen) || slot.sample == 0 {
@@ -656,6 +686,7 @@ impl Ui {
                 Gain => slot.volume = add(slot.volume.into(), 2, 0, 200) as u8,
                 SoundPan => slot.pan = add(slot.pan.into(), 4, -100, 100) as i8,
                 Choke => slot.choke = add(slot.choke.into(), 1, 0, CHOKE_GROUPS) as u8,
+                LoopFade => slot.loop_fade = add(slot.loop_fade.into(), 2, 0, 100) as u8,
                 Attack => slot.attack = longer(slot.attack, steps),
                 Decay => slot.decay = longer(slot.decay, steps),
                 Sustain => slot.sustain = add(slot.sustain.into(), 2, 0, 100) as u8,
@@ -676,8 +707,8 @@ impl Ui {
                 self.show_track(setting, n, project)
             }
             Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
-            Pitch | Fine | Gain | SoundPan | Choke | Attack | Decay | Sustain | Release
-            | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
+            Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
+            | Release | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
             Velocity => number("Velocity", self.velocity.into(), 127),
             Length => self.show_length(studio),
             Chance => percent("Chance", self.chance),
@@ -1056,6 +1087,7 @@ impl Ui {
             ),
             Gain => ("Gain", decibels(slot.volume), slot.volume / 2),
             SoundPan => ("Pan", pan(slot.pan), (i16::from(slot.pan) / 2 + 50) as u8),
+            LoopFade => percent("Loop fade", slot.loop_fade),
             Choke => {
                 let shown = match slot.choke {
                     0 => text(format_args!("Off")),

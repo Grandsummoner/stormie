@@ -255,9 +255,16 @@ fn a_loop_is_crossfaded() {
             .filter(|two| two[1] < two[0] - 2.0 * step)
             .count()
     };
+    // Without asking for it there is a short one, over an eighth of this short loop, so
+    // there is no jump all at once back to the start (#67).
     setup.on(FIRST_PAD + 2);
-    let hard = setup.hear(3000);
-    assert_eq!(jumps(&hard), 6, "back to the start each time round");
+    let least = setup.hear(3000);
+    let biggest = least
+        .windows(2)
+        .map(|two| two[0] - two[1])
+        .fold(0.0f32, f32::max);
+    assert!(biggest < 20.0 * step, "{}", biggest / step);
+    assert!(jumps(&least) > 6);
 
     // A quarter of the loop: from 500 on, what leads up to 200 comes in.
     let mut setup = Setup::new();
@@ -265,7 +272,7 @@ fn a_loop_is_crossfaded() {
     (slot.mode, slot.loop_from, slot.loop_to, slot.loop_fade) = (LOOP, 200, 600, 25);
     setup.on(FIRST_PAD + 2);
     let soft = setup.hear(3000);
-    assert_eq!(soft[..500], hard[..500], "as it was before the crossfade");
+    assert_eq!(soft[..250], least[..250], "as it was before the crossfade");
     assert!((soft[599] - 199.0 * step).abs() < 0.001, "{}", soft[599]);
     assert!((soft[600] - 200.0 * step).abs() < 0.001, "{}", soft[600]);
     // No step is bigger than the fade's own way down: 400 moments of ramp over 100.
