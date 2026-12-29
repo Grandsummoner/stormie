@@ -1,3 +1,18 @@
+/* What the engine does only now and then, at a button or a new part of the song: from the
+   ordinary memory, to leave the fast one to what runs for every sound. These lines come first,
+   so they take the functions before the wildcard below does. */
+  .seldom : {
+    *(.text.*13shokado_proto6engine*6Engine4play*)
+    *(.text.*13shokado_proto6engine*6Engine4stop*)
+    *(.text.*13shokado_proto6engine*6Engine3cut*)
+    *(.text.*13shokado_proto6engine*6Engine9cut_track*)
+    *(.text.*13shokado_proto6engine*6Engine7silence*)
+    *(.text.*13shokado_proto6engine*6Engine11queue_scene*)
+    *(.text.*13shokado_proto6engine*6Engine10start_part*)
+    *(.text.*13shokado_proto6engine*6Engine6coming*)
+    *(.text.*13shokado_proto6engine*6Engine4need*)
+  } > CODE
+
 /* Code that runs from the fast memory next to the processor (ITCM): a build loaded over USB
    only, so that there is more room for one, and the sound is quicker (#78). load.rs copies
    it there. The second core can't reach it, tools/image.py checks that it doesn't try. */
