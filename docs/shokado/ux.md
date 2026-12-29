@@ -160,6 +160,11 @@ sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried
   colour with grip lines, a line in that colour goes down the roll at the end, and the length
   is always written beside it, or at the right edge of the ruler when the end is off the
   screen. Claude's choice of those proposed, not tried on the bento.
+- A pattern is up to 32 bars and holds 512 notes (#100, decided by the user on 2026-12-28,
+  built on 2026-12-29, not tried on the bento). Knob 3 zooms out to 8 and 16 bars. While a
+  finger holds the end's handle, knob 6 sets the length, by as much as the grid: Claude's
+  choice, as all eight knobs of Seq are taken. A project with longer patterns or more notes
+  opens in an older build cut short, or not at all.
 - Left and Right step through the bars. Up and Down jump an octave, or on a kit a page of
   sounds.
 - Swing is only on Proj.

@@ -7,6 +7,6 @@ mod inst;
 mod mix;
 mod play;
 mod project;
-mod seq;
+pub(super) mod seq;
 mod shape;
 mod tracks;

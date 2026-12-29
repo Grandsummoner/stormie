@@ -282,7 +282,7 @@ impl Ui {
 }
 
 /// A pattern's length as a musician says it, such as "7 bars 3 beats". A step is a 16th.
-fn length_words(steps: u16) -> Text {
+pub(in crate::ui) fn length_words(steps: u16) -> Text {
     let mut words = Text::EMPTY;
     let parts = [
         (steps / 16, "bar", "bars"),

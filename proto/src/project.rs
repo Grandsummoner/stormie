@@ -10,7 +10,7 @@ pub const PADS: usize = 16;
 pub const SOUNDS: usize = 256;
 pub const PATTERNS: usize = 8;
 /// Notes in one pattern.
-pub const NOTES: usize = 256;
+pub const NOTES: usize = 512;
 pub const SCENES: usize = 16;
 pub const SONG: usize = 32;
 /// Different sample files in a project.
@@ -25,7 +25,7 @@ pub const STEP: u32 = BEAT / 4;
 /// Four beats.
 pub const BAR: u32 = 16 * STEP;
 /// Steps in the longest pattern.
-pub const STEPS: u32 = 64;
+pub const STEPS: u32 = 512;
 
 /// Play to the end, whether the pad is still held or not.
 pub const ONE_SHOT: u8 = 0;
@@ -214,7 +214,7 @@ pub struct Note {
 #[derive(Debug)]
 #[repr(C)]
 pub struct Pattern {
-    /// 1 to 64.
+    /// 1 to [`STEPS`].
     pub steps: u16,
     pub count: u16,
     pub notes: [Note; NOTES],

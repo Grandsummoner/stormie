@@ -16,11 +16,13 @@ pub(super) const GRIDS: [(&str, u32); 4] = [
     ("1/32", STEP / 2),
 ];
 /// How much time is on the screen.
-pub(super) const SPANS: [(&str, u32); 4] = [
+pub(super) const SPANS: [(&str, u32); 6] = [
     ("1/2 bar", BAR / 2),
     ("1 bar", BAR),
     ("2 bars", 2 * BAR),
     ("4 bars", 4 * BAR),
+    ("8 bars", 8 * BAR),
+    ("16 bars", 16 * BAR),
 ];
 /// How many rows are on the screen.
 pub(super) const ROW_COUNTS: [u8; 4] = [8, 10, 12, 14];
@@ -561,9 +563,25 @@ impl Ui {
         self.selection.clear();
     }
 
+    /// The length knob while a finger holds the pattern's end: by as much as the grid.
+    fn turn_end(&mut self, steps: i32, pattern: &mut Pattern) {
+        let by = (self.grid_ticks() / STEP).max(1) as i32;
+        let now = i32::from(pattern.steps);
+        pattern.steps = turned(now, steps, by, 1, STEPS as i32) as u16;
+    }
+
+    /// Is a finger on the handle of the pattern's end?
+    pub(super) fn holds_the_end(&self) -> bool {
+        self.page == Page::Seq && self.press.is_some_and(|press| press.drags_the_end())
+    }
+
     /// Velocity, length and chance of the selected note. Velocity and chance are also what
     /// new notes get.
     pub(super) fn turn_note(&mut self, setting: Setting, steps: i32, pattern: &mut Pattern) {
+        if setting == Setting::Length && self.holds_the_end() {
+            self.turn_end(steps, pattern);
+            return;
+        }
         let hidden = |(start, _): (u16, u8)| u32::from(start) >= pattern.ticks();
         if self.note.is_some_and(hidden) {
             self.note = None;

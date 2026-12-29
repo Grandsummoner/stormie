@@ -13,9 +13,9 @@ use super::*;
 
 /// The wavetables on the card and the sounds before the last ones, behind a track's own
 /// sounds.
-const TABLES: u32 = 0xC470_4000;
+const TABLES: u32 = 0xC493_4000;
 const _: () = assert!(OWN_SLOTS as usize + size_of::<[Slot; SOUNDS]>() <= TABLES as usize);
-const _: () = assert!(TABLES as usize + size_of::<Tables>() <= screen::SECOND_PICTURE as usize);
+const _: () = assert!(TABLES as usize + size_of::<Tables>() <= stream::START as usize);
 /// Enough of a file to hold everything before its samples.
 const START_BLOCKS: usize = 16;
 /// A wavetable in more pieces on the card than this isn't loaded.

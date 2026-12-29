@@ -510,6 +510,22 @@ fn a_kits_choke_group_is_set_on_its_inst_page() {
 }
 
 #[test]
+fn a_pattern_is_made_longer_by_the_knob_while_its_end_is_held() {
+    let mut setup = Setup::new();
+    setup.press(SEQ);
+    setup.draw();
+    // The end of a bar is at the right edge of the ruler.
+    setup.with(|ui, studio| ui.touch_down(1270, 12, studio));
+    let mut turn = |steps| {
+        setup.with(|ui, studio| ui.knob(5, steps, studio));
+        setup.project.tracks[0].patterns[0].steps
+    };
+    assert_eq!(turn(1), 17, "by the grid, a sixteenth");
+    assert_eq!(turn(1000), 512, "32 bars at most");
+    assert_eq!(turn(-1000), 1);
+}
+
+#[test]
 fn the_songs_loop_is_set_by_its_knobs() {
     let mut setup = Setup::new();
     setup.project.song_len = 4;

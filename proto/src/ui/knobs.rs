@@ -1,5 +1,6 @@
 //! What the eight knobs change on each page, and how their values are shown.
 
+use super::pages::seq::length_words;
 use super::roll;
 use super::*;
 use crate::chords::*;
@@ -760,6 +761,11 @@ impl Ui {
     fn show_length(&self, studio: &Studio) -> (&'static str, Text, u8) {
         let number = studio.engine.pattern(self.track);
         let pattern = &studio.project.tracks[self.track].patterns[number];
+        if self.holds_the_end() {
+            let words = length_words(pattern.steps);
+            let amount = (u32::from(pattern.steps) * 100 / STEPS).min(100) as u8;
+            return ("Pattern", words, amount);
+        }
         let Some(note) = self.selected(pattern) else {
             return ("Length", text(format_args!("-")), 0);
         };

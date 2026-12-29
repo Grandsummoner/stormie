@@ -31,7 +31,7 @@ pub type Error = &'static str;
 const DAMAGED: Error = "the project file looks damaged";
 
 /// Room that is enough to write any project.
-pub const TEXT_MAX: usize = 2 << 20;
+pub const TEXT_MAX: usize = 0x2F_0000;
 
 /// The lines of a track's own settings.
 fn write_track(number: usize, track: &Track, to: &mut impl Write) -> fmt::Result {

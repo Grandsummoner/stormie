@@ -11,9 +11,10 @@
 //! | C4480000 - C449FFFF  | file names while loading               |
 //! | C44A0000 - C44BFFFF  | the folder in the preset browser       |
 //! | C44C0000 - C44FFFFF  | where each sample is, the bank         |
-//! | C4500000 - C46FFFFF  | the project or a preset as text        |
-//! | C4700000 - C4703FFF  | a track's sounds while another is tried |
-//! | C4704000 - C470FFFF  | what Random picks from, see engines.rs |
+//! | C4500000 - C47EFFFF  | the project or a preset as text        |
+//! | C4800000 - C492BFFF  | the second picture                     |
+//! | C4930000 - C4933FFF  | a track's sounds while another is tried |
+//! | C4934000 - C493FFFF  | what Random picks from, see engines.rs |
 //! | C4A00000 - C4DFFFFF  | streaming, see stream.rs               |
 //! | C4E00000 -           | samples, or only the start of long ones|
 //! | to C7FFFFFF, 7 MB    | the reverb, and the delays' echoes     |
@@ -52,10 +53,9 @@ use crate::{blitter, cache, fast_stack, screen, sdram, watchdog};
 
 const TEXT: u32 = 0xC450_0000;
 /// A track's own sounds, while the pads try a preset in their place.
-const OWN_SLOTS: u32 = 0xC470_0000;
+const OWN_SLOTS: u32 = 0xC493_0000;
 const _: () = assert!(TEXT as usize + project_file::TEXT_MAX <= OWN_SLOTS as usize);
-const _: () =
-    assert!(OWN_SLOTS as usize + size_of::<[Slot; SOUNDS]>() <= screen::SECOND_PICTURE as usize);
+const _: () = assert!(screen::SECOND_PICTURE + screen::PICTURE_BYTES <= OWN_SLOTS);
 /// Lists of file names while loading, which the stack has no room for.
 const SCRATCH: u32 = 0xC448_0000;
 /// The open folder of the preset browser.
