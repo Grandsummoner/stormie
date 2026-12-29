@@ -111,6 +111,9 @@ fn write_track(
         track.pan,
         track.mute != 0
     )?;
+    if track.fault != 0 {
+        write!(to, ", \"fault\": {}", track.fault)?;
+    }
     if project.solo >> number & 1 != 0 {
         to.write_str(", \"solo\": true")?;
     }

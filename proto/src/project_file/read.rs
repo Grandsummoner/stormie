@@ -130,6 +130,7 @@ fn track(project: &mut Project, json: &mut Json) -> Result<(), Error> {
             "gain_db" => track.volume = preset::volume(json.number()?),
             "pan" => track.pan = int(json)?,
             "mute" => track.mute = u8::from(json.boolean()?),
+            "fault" => track.fault = int::<u8>(json)?.min(100),
             "solo" => project.solo |= u8::from(json.boolean()?) << number,
             "priority" => track.priority = word(json, &PRIORITIES)?,
             "output" => track.output = word(json, &OUTPUTS)?,

@@ -26,7 +26,7 @@ impl Ui {
             turned(now.into(), steps, by, low.into(), high.into()) as u8
         };
         match setting {
-            Setting::Strikes => glitch.repeats = step(glitch.repeats, 1, 1, MOST_REPEATS),
+            Setting::Strikes => glitch.repeats = step(glitch.repeats, 1, CUT, MOST_REPEATS),
             Setting::Spacing => glitch.spacing = step(glitch.spacing, 1, EVEN, SLOWER),
             Setting::Fade => glitch.level = step(glitch.level, 1, SAME, SOFTER),
             Setting::Into => glitch.start = step(glitch.start, 5, 0, MOST_START),
@@ -64,7 +64,10 @@ impl Ui {
         };
         let (value, amount) = match setting {
             Setting::Strikes => (
-                text(format_args!("{}", glitch.repeats)),
+                match glitch.repeats {
+                    CUT => text(format_args!("Cut off")),
+                    times => text(format_args!("{times}")),
+                },
                 u32::from(glitch.repeats) * 100 / u32::from(MOST_REPEATS),
             ),
             Setting::Spacing => (

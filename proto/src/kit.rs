@@ -71,7 +71,8 @@ pub fn zones(slots: &mut [Slot; SOUNDS]) {
         (slot.low, slot.high) = (1, 0); // none
     }
     let used = &mut used[..count];
-    used.sort_unstable_by_key(|n| (slots[usize::from(*n)].root, *n));
+    let place = |n: u8| (slots[usize::from(n)].root, n);
+    crate::sort::by(used, |left, right| place(*left) < place(*right));
     let mut last: Option<usize> = None;
     for n in used.iter().copied().map(usize::from) {
         let root = slots[n].root;

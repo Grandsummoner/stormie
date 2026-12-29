@@ -1826,6 +1826,19 @@ fn a_glitched_note_starts_later_in_its_sound_or_plays_backwards() {
 }
 
 #[test]
+fn a_note_that_is_cut_off_stops_a_quarter_of_the_way() {
+    let cut = Glitch {
+        repeats: crate::glitch::CUT,
+        ..Glitch::NONE
+    };
+    // A sound that plays to its end otherwise.
+    let (setup, out) = glitched(0, cut, 4 * SIXTEENTH);
+    assert!(out[SIXTEENTH / 2] > 0.0);
+    assert!(out[SIXTEENTH + 1000..].iter().all(|x| *x == 0.0));
+    assert_eq!(setup.sounding(), 0);
+}
+
+#[test]
 fn a_glitched_note_falls_in_pitch() {
     let drop = Glitch {
         drop: -12,

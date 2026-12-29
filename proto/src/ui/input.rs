@@ -445,7 +445,7 @@ impl Ui {
             | Tap::PingPong(_)
             | Tap::SideTrack(_)
             | Tap::SideSound(_) => self.tap_effect(tap, studio.project),
-            Tap::Record => self.record_take(studio),
+            Tap::Record | Tap::Stems => self.tap_take(tap, studio),
             Tap::Scene(_)
             | Tap::SaveScene
             | Tap::OverwriteScene
@@ -466,6 +466,7 @@ impl Ui {
             Tap::Question(edit) => self.question = Some(edit),
             Tap::Jam => self.toggle_jam(studio),
             Tap::Fill => studio.engine.filling = !studio.engine.filling,
+            Tap::KeepFaults => self.keep_faults(studio),
             Tap::Source(_) | Tap::Lane(_) | Tap::ClearLane(_) => self.tap_matrix(tap, at, studio),
             Tap::Dismiss => self.question = None,
             Tap::Key(_)
@@ -528,6 +529,44 @@ impl Ui {
             }
             _ => self.view = View::Resample,
         }
+    }
+
+    /// Write the accidents of the time round that is playing, or played last, into the
+    /// pattern, and turn the knob off, so that what was heard stays (#97).
+    fn keep_faults(&mut self, studio: &mut Studio) {
+        let round = studio.engine.round(studio.project, self.track, 0);
+        let pattern = studio.engine.pattern(self.track);
+        let track = &mut studio.project.tracks[self.track];
+        if track.fault == 0 {
+            self.say("This track has no faults: see Mixer");
+            return;
+        }
+        let (changed, left_out) = crate::fault::keep(track, self.track, pattern, round);
+        track.fault = 0;
+        let message = match left_out {
+            0 => text(format_args!("Kept {changed} notes. Fault is off")),
+            _ => text(format_args!(
+                "Kept {changed}, too many kinds for {left_out}"
+            )),
+        };
+        self.say(message.as_str());
+    }
+
+    /// "Start" and "Export stems" of the Resample screen.
+    fn tap_take(&mut self, tap: Tap, studio: &mut Studio) {
+        if tap == Tap::Stems {
+            self.ask_for_stems(studio);
+        } else {
+            self.record_take(studio);
+        }
+    }
+
+    fn ask_for_stems(&mut self, studio: &mut Studio) {
+        if studio.engine.playing() {
+            self.say("Stop playing first");
+            return;
+        }
+        (self.view, self.request) = (View::Project, Some(Request::ExportStems));
     }
 
     fn record_take(&mut self, studio: &mut Studio) {
@@ -598,6 +637,8 @@ impl Ui {
             }
             Tap::Load if self.project_count > 0 => self.leave_for(Request::Open(self.project_at)),
             Tap::New => self.leave_for(Request::New),
+            Tap::Idea if self.idea => self.request = Some(Request::Idea),
+            Tap::Idea => self.leave_for(Request::Idea),
             Tap::Save => self.request = Some(Request::Save),
             Tap::SaveCopy => self.request = Some(Request::SaveCopy),
             Tap::Rename => self.say("Typing names isn't designed yet"),

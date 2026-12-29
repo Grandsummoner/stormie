@@ -118,6 +118,7 @@ impl Ui {
                 ("Quantize", Tap::Question(Question::Quantize)),
                 ("Humanize", Tap::Question(Question::Humanize)),
                 ("Play direction", Tap::Question(Question::Direction)),
+                ("Keep faults", Tap::KeepFaults),
             ],
             Page::Launch if jamming => &[
                 ("End jam", Tap::Jam),

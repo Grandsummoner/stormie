@@ -55,7 +55,8 @@ impl Starts {
             }
             before = [before[1], before[2], loud];
         }
-        starts.found[..starts.count].sort_unstable_by_key(|start| start.1);
+        let found = &mut starts.found[..starts.count];
+        crate::sort::by(found, |left, right| left.1 < right.1);
         starts
     }
 

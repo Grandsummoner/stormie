@@ -338,7 +338,9 @@ impl Shelf {
                 return Ok(false);
             }
         }
-        self.entries[..self.count].sort_unstable_by(before);
+        crate::sort::by(&mut self.entries[..self.count], |left, right| {
+            before(left, right) == Ordering::Less
+        });
         Ok(true)
     }
 
@@ -419,8 +421,9 @@ impl Shelf {
     }
 
     fn sort_beside(&mut self, open: &str) {
-        self.beside[..self.beside_count]
-            .sort_unstable_by(|left, right| kit::order(left.as_str(), right.as_str()));
+        crate::sort::by(&mut self.beside[..self.beside_count], |left, right| {
+            kit::order(left.as_str(), right.as_str()) == Ordering::Less
+        });
         let here = self.beside[..self.beside_count]
             .iter()
             .position(|name| name.as_str().eq_ignore_ascii_case(open));

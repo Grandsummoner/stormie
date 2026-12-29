@@ -79,6 +79,10 @@ fn serve(request: Request, ui: &mut Ui, machine: &mut Machine) {
             "New project".to_string()
         }
         Request::SaveSystem => "Pad settings are only kept on the bento".to_string(),
+        Request::Idea => "Random ideas are only made on the bento".to_string(),
+        Request::ExportStems | Request::NextStem => {
+            "Stems are only exported on the bento".to_string()
+        }
         Request::SaveTake => match machine.save_take() {
             Some(Ok(message)) => message,
             Some(Err(why)) => format!("Not saved: {why}"),

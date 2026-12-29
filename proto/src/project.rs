@@ -394,6 +394,8 @@ pub struct Track {
     pub volume: u8,
     pub pan: i8,
     pub mute: u8,
+    /// How broken the machine is, in percent (#97), see [`crate::fault`].
+    pub fault: u8,
     /// How a track of keys takes more notes than one: `POLY`, `MONO` or `LEGATO`.
     pub voicing: u8,
     /// Which voices go first when there are too many: `NORMAL`, `HIGH_PRIORITY` or
@@ -417,7 +419,7 @@ pub struct Track {
 impl Track {
     pub fn clear(&mut self) {
         (self.kind, self.volume, self.pan, self.mute) = (DRUMS, 100, 0, 0);
-        (self.voicing, self.priority, self.glide) = (POLY, NORMAL, 0);
+        (self.fault, self.voicing, self.priority, self.glide) = (0, POLY, NORMAL, 0);
         self.output = MAIN;
         (self.own, self.play) = ([0; OWN], Play::OFF);
         self.modulation = Modulation::NONE;

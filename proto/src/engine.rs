@@ -8,7 +8,8 @@ use crate::beeps::{LOUDEST, RATE};
 use crate::chords::{self, Arp};
 use crate::click;
 use crate::effects::{self, CHAINS};
-use crate::glitch::{Glitch, MOST_START};
+use crate::fault;
+use crate::glitch::{Glitch, CUT, MOST_START};
 use crate::granular::{Buffer, Clouds};
 use crate::instrument::{FIRST_WAVE, POSITION, SECOND_WAVE};
 use crate::limiter::Limiter;
@@ -621,6 +622,19 @@ impl Voice {
         } else {
             let octaves = libm::log2f(target as f32 / self.step as f32);
             self.slide = octaves / (f32::from(ms) * 48.0);
+        }
+    }
+
+    /// What a glitch does to a note of this length once it has started, but for where it
+    /// starts and its repeats.
+    fn glitched(&mut self, glitch: Glitch, ticks: u32, tempo: u16) {
+        if glitch.drop != 0 {
+            self.fall_by(glitch.drop, ticks, tempo);
+        }
+        // Cut off dead, also a sound that would play to its end.
+        if glitch.repeats == CUT && ticks > 0 {
+            (self.held, self.ticks) = (true, (ticks / 4).max(3));
+            self.release = curve(0);
         }
     }
 
@@ -1862,15 +1876,13 @@ impl Engine {
         };
         // Without a note to come from, there is no speed to start at but its own.
         voice.glide_to(step, of.glide);
-        if glitch.drop != 0 {
-            voice.fall_by(glitch.drop, struck.ticks, source.project.tempo);
-        }
         // Sounds that play to the end don't care about being let go. Those that we make have
         // no end.
         if slot.mode == ONE_SHOT && !is_made(of.kind) {
             voice.held = false;
             voice.ticks = 0;
         }
+        voice.glitched(glitch, struck.ticks, source.project.tempo);
     }
 
     /// Cut off what a sound of this choke group cuts off.
@@ -2105,14 +2117,17 @@ impl Engine {
                     }
                     // A note that hasn't ended yet runs into this one.
                     let over = self.lead(number).is_some_and(|n| self.voices[n].ticks > 0);
+                    let accident = fault::of(track, number, rounds, note);
+                    let (key, glitch) =
+                        accident.map_or((note.key, pattern.glitch(note)), |it| (it.key, it.glitch));
                     let struck = Struck {
-                        key: note.key,
+                        key,
                         by: note.key,
                         velocity: note.velocity,
                         ticks: u32::from(note.length).max(1),
                         over,
                         together: 1,
-                        glitch: pattern.glitch(note),
+                        glitch,
                     };
                     self.strike_note(source, number, struck);
                 }

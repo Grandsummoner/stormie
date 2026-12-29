@@ -3,6 +3,8 @@
 
 /// How many different glitches the notes of one pattern can have.
 pub const GLITCHES: usize = 15;
+/// Repeats of a note that is cut off dead after a quarter of its length.
+pub const CUT: u8 = 0;
 /// The most times a note is struck.
 pub const MOST_REPEATS: u8 = 16;
 /// The furthest the pitch goes, in semitones.
@@ -22,7 +24,7 @@ pub const SOFTER: u8 = 2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct Glitch {
-    /// Times it is struck, 1 is once.
+    /// Times it is struck, 1 is once, or [`CUT`].
     pub repeats: u8,
     pub spacing: u8,
     pub level: u8,
@@ -45,13 +47,13 @@ impl Glitch {
 
     /// Whether it changes anything. Spacing and level say nothing about a note struck once.
     pub fn is_none(&self) -> bool {
-        self.repeats <= 1 && self.start == 0 && self.backwards == 0 && self.drop == 0
+        self.repeats == 1 && self.start == 0 && self.backwards == 0 && self.drop == 0
     }
 
     /// Kept within what the knobs can set.
     pub fn fitted(self) -> Self {
         Self {
-            repeats: self.repeats.clamp(1, MOST_REPEATS),
+            repeats: self.repeats.min(MOST_REPEATS),
             spacing: self.spacing.min(SLOWER),
             level: self.level.min(SOFTER),
             start: self.start.min(MOST_START),

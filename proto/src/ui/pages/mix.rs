@@ -16,8 +16,8 @@ impl Ui {
             }
             // What the knobs turn.
             let row = match self.mix_row {
-                0 => Rect::new(2, 42, 1276, 193),
-                n => Rect::new(2, 238 + i32::from(n - 1) * 29, 1276, 30),
+                0 => Rect::new(2, 42, 1276, 164),
+                n => Rect::new(2, 209 + i32::from(n - 1) * 29, 1276, 30),
             };
             canvas.outline(row, 8, WHITE, 2);
         } else {
@@ -38,15 +38,15 @@ impl Ui {
         let name = self.track_name(studio.project, number);
         canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
         let volume = f32::from(track.volume) / 200.0;
-        meter(canvas, Rect::new(x + 64, 46, 24, 184), volume, color);
+        meter(canvas, Rect::new(x + 64, 46, 24, 155), volume, color);
         // What is heard of the track, beside what its volume is set to.
         for (left, level) in [114, 126].into_iter().zip(studio.engine.level(number)) {
-            let bar = Rect::new(x + left, 46, 8, 184);
+            let bar = Rect::new(x + left, 46, 8, 155);
             meter(canvas, bar, shown_level(level), color);
         }
-        let cap = 46 + 184 - 184 * i32::from(track.volume.min(200)) / 200;
+        let cap = 46 + 155 - 155 * i32::from(track.volume.min(200)) / 200;
         canvas.round(Rect::new(x + 46, cap - 3, 60, 7), 3, WHITE);
-        self.area(Rect::new(x, 44, 152, 190), Tap::MixRow(0));
+        self.area(Rect::new(x, 44, 152, 161), Tap::MixRow(0));
         self.draw_strip_values(canvas, studio, number, x);
         let mute = Rect::new(x + 8, 330, 136, 50);
         let muted = self.muted >> number & 1 != 0;
@@ -77,9 +77,10 @@ impl Ui {
                 "Delay",
                 text(format_args!("{}", studio.project.sends.delay[number])),
             ),
+            ("Fault", text(format_args!("{}", track.fault))),
         ];
         for (n, (label, value)) in rows.into_iter().enumerate() {
-            let rect = Rect::new(x + 8, 240 + n as i32 * 29, 136, 26);
+            let rect = Rect::new(x + 8, 211 + n as i32 * 29, 136, 26);
             canvas.round(rect, 4, SOFT);
             let inner = Rect::new(rect.x + 6, rect.y, rect.wide - 12, rect.high);
             canvas.text(inner, label, Face::M17, DIM, Align::Left);

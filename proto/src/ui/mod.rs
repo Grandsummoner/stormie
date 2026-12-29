@@ -281,6 +281,12 @@ pub enum Request {
     Start,
     /// A recording of what was played is finished: save it (#69).
     SaveTake,
+    /// Write each track that plays as a WAV of its own (#70).
+    ExportStems,
+    /// A new project with a few tracks made up (#88).
+    Idea,
+    /// The next of them.
+    NextStem,
 }
 
 /// What the preset browser wants.
@@ -393,6 +399,11 @@ enum Tap {
     ResampleFrom,
     ResampleLength,
     Record,
+    Stems,
+    /// Keep what the Fault knob did.
+    KeepFaults,
+    /// Make up a new groove (#88).
+    Idea,
     /// The send delay's ping-pong, and whether its time is a note value.
     SendPingPong,
     SendUnit,
@@ -631,6 +642,8 @@ pub struct Ui {
     /// The open project, and whether it differs from the saved one.
     project_name: Text,
     changed: bool,
+    /// The project is a random idea that nothing was done to since it was made.
+    idea: bool,
     /// What the meters on the Tracks page show, falling slowly.
     message: Text,
     message_until: u32,
@@ -733,6 +746,7 @@ unsafe fn write_own(at: *mut Ui) {
         zoom: zoom::Zoom::NONE,
         project_name: Text::EMPTY,
         changed: false,
+        idea: false,
         message: Text::EMPTY,
         message_until: 0,
         missing: None,
@@ -898,6 +912,12 @@ impl Ui {
     pub fn set_project(&mut self, name: &str, changed: bool) {
         self.project_name = text(format_args!("{name}"));
         self.changed = changed;
+    }
+
+    /// The project is a random idea as it was made: another may take its place without
+    /// asking.
+    pub fn set_idea(&mut self, untouched: bool) {
+        self.idea = untouched;
     }
 
     /// Have the program around the screens open what it is set to start with.

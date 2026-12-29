@@ -2,7 +2,7 @@
 
 use core::fmt::Write;
 
-use crate::glitch::Glitch;
+use crate::glitch::{Glitch, CUT};
 use crate::ui::canvas::*;
 use crate::ui::draw::Style;
 use crate::ui::knobs::note_name;
@@ -303,8 +303,8 @@ fn draw_glitch(canvas: &mut Canvas, bar: Rect, glitch: &Glitch) {
         let at = glitch.time(n, bar.wide.max(0) as u32) as i32;
         canvas.fill(Rect::new(bar.x + at - 1, bar.y, 2, bar.high), INK);
     }
-    // Backwards, started late, or falling or rising: a stripe along the top.
-    if glitch.backwards != 0 || glitch.start > 0 || glitch.drop != 0 {
+    // Backwards, started late, cut off, or falling or rising: a stripe along the top.
+    if glitch.repeats == CUT || glitch.backwards != 0 || glitch.start > 0 || glitch.drop != 0 {
         canvas.fill(Rect::new(bar.x + 2, bar.y, bar.wide - 4, 4), WHITE);
     }
 }

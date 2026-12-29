@@ -77,6 +77,7 @@ pub(super) enum Setting {
     PadPress,
     PadRelease,
     TrackDelay(u8),
+    TrackFault(u8),
     /// What the two sends come back as: reverb, then delay.
     Return(u8),
     Root,
@@ -219,7 +220,8 @@ impl Ui {
                 0 => TrackVolume,
                 1 => TrackPan,
                 2 => TrackSend,
-                _ => TrackDelay,
+                3 => TrackDelay,
+                _ => TrackFault,
             }),
             (Page::Mixer, _) => row(&[
                 Return(0),
@@ -414,17 +416,8 @@ impl Ui {
         }
         let project = &mut *studio.project;
         match setting {
-            TrackVolume(n) => {
-                let volume = &mut project.tracks[usize::from(n)].volume;
-                *volume = turned((*volume).into(), steps, 2, 0, 200) as u8;
-            }
-            TrackPan(n) => {
-                let pan = &mut project.tracks[usize::from(n)].pan;
-                *pan = turned((*pan).into(), steps, 4, -100, 100) as i8;
-            }
-            TrackDelay(n) => {
-                let send = &mut project.sends.delay[usize::from(n)];
-                *send = turned((*send).into(), steps, 2, 0, 100) as u8;
+            TrackVolume(_) | TrackPan(_) | TrackSend(_) | TrackDelay(_) | TrackFault(_) => {
+                turn_track(setting, steps, project)
             }
             Return(n) => turn_return(&mut project.sends, usize::from(n), steps),
             SceneWhen | SceneWith | SceneOver | SceneKeeps(_) => {
@@ -440,10 +433,6 @@ impl Ui {
             Choice => self.pick_project(steps as isize),
             Folder => self.browse(steps as isize),
             InFolder => self.highlight(steps as isize),
-            TrackSend(n) => {
-                let send = &mut project.sends.reverb[usize::from(n)];
-                *send = turned((*send).into(), steps, 2, 0, 100) as u8;
-            }
             Start | End | LoopStart | LoopEnd => self.trim(setting, steps, studio),
             Own(n) => self.turn_own(n, steps, studio),
             Detune | Octave => self.turn_tuning(setting, steps, project),
@@ -785,7 +774,7 @@ impl Ui {
         use Setting::*;
         let project = &*studio.project;
         let (name, value, amount) = match setting {
-            TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) => {
+            TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) | TrackFault(n) => {
                 self.show_track(setting, n, project)
             }
             Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
@@ -867,7 +856,7 @@ impl Ui {
         };
         Shown {
             name: match setting {
-                TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) => {
+                TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) | TrackFault(n) => {
                     self.track_name(project, usize::from(n))
                 }
                 // Say which note a finger is on.
@@ -1154,6 +1143,10 @@ impl Ui {
                 let send = project.sends.reverb[usize::from(n)];
                 ("", text(format_args!("{send} %")), send)
             }
+            Setting::TrackFault(_) => {
+                let fault = project.tracks[usize::from(n)].fault;
+                ("", text(format_args!("{fault} %")), fault)
+            }
             Setting::TrackDelay(_) => {
                 let send = project.sends.delay[usize::from(n)];
                 ("", text(format_args!("{send} %")), send)
@@ -1231,6 +1224,25 @@ fn turn_loop(setting: Setting, steps: i32, project: &mut Project) {
     } else {
         let to = turned(to, steps, 1, from + 1, len);
         project.song_to = if to == len { 0 } else { to as u8 };
+    }
+}
+
+/// What the Mixer's knobs turn of one track.
+fn turn_track(setting: Setting, steps: i32, project: &mut Project) {
+    use Setting::*;
+    let (TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) | TrackFault(n)) = setting
+    else {
+        return;
+    };
+    let number = usize::from(n);
+    let (track, sends) = (&mut project.tracks[number], &mut project.sends);
+    let percent = |value: u8| turned(value.into(), steps, 2, 0, 100) as u8;
+    match setting {
+        TrackVolume(_) => track.volume = turned(track.volume.into(), steps, 2, 0, 200) as u8,
+        TrackPan(_) => track.pan = turned(track.pan.into(), steps, 4, -100, 100) as i8,
+        TrackSend(_) => sends.reverb[number] = percent(sends.reverb[number]),
+        TrackDelay(_) => sends.delay[number] = percent(sends.delay[number]),
+        _ => track.fault = percent(track.fault),
     }
 }
 

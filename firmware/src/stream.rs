@@ -197,6 +197,11 @@ impl Stream {
         reading
     }
 
+    /// A read is under way: `feed` has more to do.
+    pub fn busy(&self) -> bool {
+        self.job.is_some()
+    }
+
     /// Have the card ready, so that the first read doesn't have to wait for it.
     pub fn start_card(&mut self, time: &mut Millis) -> Result<(), &'static str> {
         if self.card.is_none() {

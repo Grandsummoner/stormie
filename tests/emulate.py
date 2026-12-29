@@ -2757,6 +2757,32 @@ def test_streaming():
         chip.set()
         assert "96000 moments saved" in text, text
         yield from answer("press stop", b"# press ok")
+
+        # A note is recorded into track 1, and each track with notes is exported as a
+        # file of its own (#70).
+        # The pads of Proj play nothing, those of Tracks do. The pad that was held must
+        # have been seen to be let go first.
+        yield from wait(0.3)
+        for button in ("tracks", "rec", "play"):
+            yield from answer(f"press {button}", b"# press ok")
+        chip.set(pads={0: 40000})
+        yield from wait(0.3)
+        chip.set()
+        yield from answer("press stop", b"# press ok")
+        yield from answer("press proj", b"# press ok")
+        for spot in ("1252 460", "1090 402"):
+            yield from wait(0.3)
+            yield from answer(f"tap {spot}", b"# tap ok")
+        yield from wait(0.3)
+        card.writable = True
+        yield from answer("tap 124 413", b"# tap ok")
+        text = yield from receive_text(b, b"# groove stem: ")
+        while not text.endswith("moments\r\n"):
+            text += yield from receive_text(b, b"\r\n")
+        yield from wait(0.3)
+        card.writable = False
+        assert "track 1, 96000 moments" in text, text
+
         yield from answer("press tracks", b"# press ok")
         image = exfat_image.Image.__new__(exfat_image.Image)
         image.data = b"".join(
@@ -2766,6 +2792,8 @@ def test_streaming():
         header = b"data" + struct.pack("<I", 96_000 * 4)
         sound = image.data[image.data.index(header) + 8 :][: 96_000 * 4]
         assert any(sound[:20_000]), "nothing was recorded"
+        stem = image.data[image.data.rindex(header) + 8 :][: 96_000 * 4]
+        assert image.data.count(header) == 2 and any(stem), "no stem was written"
 
         # A loop whose markers are behind the samples, held longer than the file is.
         assert "track 2 has 1 sounds" in (yield from answer("keys 2 /Keys"))
@@ -2795,7 +2823,7 @@ def test_streaming():
             b.take_in(b.ep_in)
             yield
 
-    b = Bento(session, tick=8_000).run()
+    b = Bento(session, tick=8_000).run(limit=1800)
     check_writes(b)
     assert b.restarted and b.worst_feed < 1
 
@@ -2829,6 +2857,19 @@ def wave_file(samples, rate=48000, loop=None, loop_behind=False):
     data = struct.pack("<4sI", b"data", len(data)) + data
     body = b"WAVE" + fmt + (data + smpl if loop_behind else smpl + data)
     return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+def project_in(card, preset=None):
+    """The first project file among the card's bytes, or the first whose track 1 has this
+    preset."""
+    at = card.find(b'{\n"shokado": "project"')
+    while at >= 0:
+        text = card[at : at + 200_000].decode(errors="replace")
+        project = json.JSONDecoder().raw_decode(text)[0]
+        if preset in (None, project["tracks"][0].get("preset")):
+            return project
+        at = card.find(b'{\n"shokado": "project"', at + 1)
+    raise AssertionError("no such project on the card")
 
 
 def test_groove():
@@ -3147,14 +3188,22 @@ def test_groove():
         assert "# groove ok: saved" in (yield from answer("save From presets"))
         card.writable = False
         saved = b"".join(card.blocks[2048 + n] for n in range(len(disk.data) // 512))
-        assert b"track 0 kind=0" in saved, saved
-        assert b"track 1 kind=1 volume=100 pan=0 mute=0 voicing=1 glide=0" in saved
-        assert b"slot 0 2 sample=1 " in saved, "a kit's pad is where the preset says"
-        assert re.search(
-            rb"slot 1 0 sample=\d+ tune=0 start=0 end=4000 from=100 to=3000 [^\n]*softest=1 hardest=80 mode=2 ",
-            saved,
-        )
-        assert re.search(rb"slot 1 1 [^\n]*softest=81 hardest=127 mode=2 ", saved)
+        kit, keys = project_in(saved, "/Presets/Kit.json")["tracks"][:2]
+        assert kit["type"] == "drumkit", kit
+        assert (keys["type"], keys["gain_db"], keys["pan"], keys["mute"]) == (
+            "multisample",
+            0,
+            0,
+            False,
+        ), keys
+        sound = keys["sound"]
+        assert (sound["voicing"], sound["glide_ms"]) == ("mono", 0), sound
+        pads = [(part["slot"], part["sample"]) for part in kit["sound"]["pads"]]
+        assert pads[0][0] == 3 and pads[0][1], "a kit's pad is where the preset says"
+        soft, hard = sound["zones"]
+        assert (soft["velocities"], soft["mode"]) == ([1, 80], "loop"), soft
+        assert (soft["end"], soft["loop"]) == (4000, [100, 3000]), soft
+        assert (hard["velocities"], hard["mode"]) == ([81, 127], "loop"), hard
 
         # The preset browser: Inst, then on through its tabs. Into a folder, out and in
         # again, then choose the kit there and load it. Out of the top one goes nowhere.
@@ -3255,6 +3304,76 @@ def test_groove():
     assert b.restarted and b.worst_feed < 1
 
 
+def test_idea():
+    """A random idea (#88): presets from the card are loaded and music is made up for them.
+    Another takes its place without a question, as long as nothing was done to it."""
+    disk = exfat_image.Image()
+    presets = disk.folder(disk.root, "Presets")
+    kits = disk.folder(presets, "Kits")
+    disk.file(disk.root, "Kick.wav", wave_file([9000] * 4000))
+    disk.file(disk.root, "Tone C3.wav", wave_file([6000, -6000] * 12000))
+    kit = {
+        "shokado": "drumkit",
+        "version": 1,
+        "pads": [{"pad": 1, "sample": "/Kick.wav"}],
+    }
+    keys = {
+        "shokado": "multisample",
+        "version": 1,
+        "zones": [{"sample": "/Tone C3.wav", "root": 60}],
+    }
+    disk.file(kits, "Small.json", json.dumps(kit).encode())
+    disk.file(presets, "Tone.json", json.dumps(keys).encode())
+    disk.check()
+
+    def session(b):
+        card = b.card
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
+
+        def line_with(want):
+            text = yield from receive_text(b, want)
+            while not text.endswith("\r\n"):
+                text += yield from receive_text(b, b"\r\n")
+            return text
+
+        def answer(line, want=b"# groove ok"):
+            yield from send(b, line.encode() + b"\n")
+            return (yield from line_with(want))
+
+        def wait(seconds):
+            end = b.seconds + seconds
+            while b.seconds < end:
+                b.take_in(b.ep_in)
+                yield
+
+        yield from greet(b)
+        b.sound = b.screen = True
+        yield from answer("groove 10", b"# sound started")
+        yield from answer("press proj", b"# press ok")
+        yield from wait(0.5)
+        for _ in range(2):
+            text = yield from answer("tap 882 167", b"# groove ok: an idea")
+            assert "track 4 has 1 sounds" in text, text
+            yield from wait(1.0)
+        start = len(b.audio_chip.heard)
+        yield from answer("press play", b"# press ok")
+        yield from wait(2.5)
+        assert any(moment[0] for moment in b.audio_chip.heard[start:]), "silence"
+        yield from send(b, b"reboot\n")
+        for _ in range(100000):
+            b.take_in(b.ep_in)
+            yield
+
+    b = Bento(session, tick=32_000).run()
+    check_writes(b)
+    assert b.restarted
+
+
 def test_engines():
     """A sampler, a granular and a wavetable track: loaded, played, made at random out of the
     card's wavetables, one step back, saved and opened."""
@@ -3351,7 +3470,7 @@ def test_engines():
             card.blocks[2048 + n] for n in range(len(disk.data) // 512)
         )
         image.check()
-        assert b"track 2 kind=4" in image.data
+        assert project_in(image.data)["tracks"][2]["type"] == "wavetable"
         text = yield from answer("open All")
         assert "opened All.shk, 3 samples, 0 missing" in text, text
         for pad in (0, 7):

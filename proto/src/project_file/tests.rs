@@ -84,6 +84,7 @@ fn there_and_back() {
     let track = &mut project.tracks[7];
     (track.kind, track.volume, track.pan, track.mute) = (KEYS, 80, -100, 1);
     track.priority = crate::project::LOW_PRIORITY;
+    track.fault = 45;
     (track.voicing, track.glide) = (LEGATO, 120);
     track.preset = SamplePath::new("/Presets/My own/Soft keys.json").unwrap();
     track.play = Play {

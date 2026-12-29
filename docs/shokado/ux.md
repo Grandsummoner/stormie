@@ -592,6 +592,72 @@ then be loaded onto a pad or a sampler track.
 - A track is heard after its inserts and volume, without the sends and the master's effects.
   The mix is what the headphones get at full volume, without the metronome.
 
+## Stems
+
+(#70) Each track that plays, as a WAV of its own, to carry into another program. Built on
+2026-12-29, not tried on the bento.
+
+- "Export stems" on the Resample screen, with the sequencer stopped.
+- A file for each track that isn't muted (or, with a solo, that is soloed) and has notes in
+  the pattern that Play would play. All are as long as the longest of these patterns, once
+  round, at most 30 seconds.
+- In `/record/Stems 1`, 2 and so on: `Track 1.wav` for track 1, 48 kHz, 16 bit, stereo.
+- The bento makes them one by one, faster than they would play, and saves each: most of the
+  time goes into writing the card, about as long as each file is. Play, pressed between two
+  of them, stops the export.
+
+Claude's choices: the current patterns and not scenes or the whole song, as the card is too
+slow to write for long songs. Like Resample on a track: after its inserts, volume and pan,
+without the sends and the master's effects, with no tail after the end. Faster than real
+time and silent.
+
+## Fault
+
+(#97) How broken the machine is, per track: a fourth row under each track on the Mixer, 0 to
+100 %. Built on 2026-12-29, not tried on the bento.
+
+- At 0 nothing happens. As it goes up, more of the pattern's notes have an accident: they are
+  struck 2 to 8 times, start from the middle of their sound, play backwards, fall an octave,
+  are cut off dead after a quarter of their length, or play the wrong sound (another pad of a
+  kit, an octave up or down on a track of keys).
+- Each time round the pattern has other accidents. Playing from the start again has the same
+  ones.
+- "Keep faults" in the menu of Seq writes those of this time round (or of the last, when
+  stopped) into the current track's pattern, as ordinary glitched notes and other keys, and
+  turns Fault off. Undo takes the notes back, not the knob.
+
+Claude's choices: the percentage is the chance that a note has an accident, all kinds alike
+and no choosing between them. Pads played by hand and tracks with the arpeggiator have none,
+nor does a note that has a glitch of its own. "Cut off" is also a glitch that can be set by
+hand: the Repeats knob turned down below 1. An export to Bitwig (#1) isn't built, so nothing
+is decided for it.
+
+## Random idea
+
+(#88) One press makes a new groove, to start from or to play over. Built on 2026-12-29, not
+tried on the bento.
+
+- "Random idea" on the Project tab of Proj, between Scale and Volume. It asks about unsaved
+  changes like "New project". Pressed again before anything is done to the idea, it makes
+  another without asking.
+- Drums on track 1, bass on 2, chords on 3, a lead on 4, from presets on the card. Then Play.
+- It is an ordinary project: edit it, play over it, save it.
+
+Claude's choices:
+
+- **Presets.** Any in `/Presets`: a drum kit for the drums, multisamples for the rest. A
+  preset whose path says what it is for (kit, drum, perc; bass, 808; pad, chord, string,
+  piano, organ, keys; lead, pluck, synth, bell, mallet, guitar) goes to that part first.
+  Files over 24 KB, so with very many zones, are left out, as they take long to load. A
+  part without a preset stays empty.
+- **Music.** 78 to 132 BPM, sometimes with swing. Any root, any of the five scales. Four bars
+  with a chord in each, the bass under them in an even rhythm of 3 to 7 hits. Kick in an
+  even rhythm of 3 to 5, snare on 2 and 4, hats of 6 to 12, a fourth sound here and there.
+  The lead's pattern is 1 to 3 bars long, so that it drifts against the rest, and some of its
+  notes only play sometimes. Kit sounds are told apart by their files' names.
+- **Not built:** keeping some tracks while the others are drawn again, going back to the
+  idea before, drones and jingles, and a seed number.
+
 ## Variation in patterns
 
 (#71) A pattern doesn't have to be the same every time round.
@@ -632,6 +698,8 @@ for them, as they would cover it (found on the bento on 2026-12-29, zoomed out t
 - A long sample that streams from the card starts no further in than what is in memory, and
   only plays forwards. Granular and wavetable sounds have repeats and pitch drop only.
 - Notes of a track with the arpeggiator don't glitch.
+- Repeats turned down below 1 is "Cut off": the note is cut dead after a quarter of its
+  length (#97).
 
 ## Modulation
 

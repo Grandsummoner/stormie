@@ -168,6 +168,7 @@ can come from anywhere. Tracks, patterns, scenes and slots count from 1, as on t
 ```
 
 **A track.** `type` is one of the presets' types. `solo` is there if it was soloed.
+`fault` is how broken the machine is, 1 to 100, and isn't there at 0.
 `priority` is `normal`, `high` or `low`, `output` is `main`, `out1`, `out2` or `out3`.
 `play`, where chords or the arpeggiator are set: `chords`, `arp`, `hold`, `chord`,
 `inversion`, `mode`, `rate`, `strum`, `octaves`, `gate`.
@@ -185,7 +186,7 @@ each, and `amounts`, a `source` from 1 with `to`, one number for each of the 8 d
 
 **A pattern** has `steps`, `direction` (0 forwards, 1 backwards, 2 both ways), `notes`, and
 where it has them `lanes` (`lane` 1 or 2, with 128 `values`) and `glitches` (`number`,
-`repeats`, `spacing`, `level`, `into`, `back`, `drop`). A note is `[start, length, key,
+`repeats` (0 is "cut off"), `spacing`, `level`, `into`, `back`, `drop`). A note is `[start, length, key,
 velocity, chance]`, start and length in ticks, 96 to a quarter note. Two more may follow: when
 it plays (0 is by its chance), and the number of its glitch. A note's `key` is 36 for pad 1 up
 to 51 for pad 16, and on up to 99 for a sampler's slice 64.

@@ -140,6 +140,8 @@ struct Scratch {
 mod audition;
 #[path = "engines.rs"]
 mod engines;
+#[path = "idea.rs"]
+mod idea;
 #[path = "recovery.rs"]
 mod recovery;
 #[path = "startup.rs"]
@@ -168,6 +170,8 @@ pub struct Session {
     /// When the reading of a folder began.
     folder_since: u32,
     trying: audition::Audition,
+    /// Stems that are still to be exported.
+    stems: Option<take::Stems>,
     history: History,
     /// The settings file was read, or there is none: we may write it without being asked.
     settings_read: bool,
@@ -189,6 +193,9 @@ struct Changes {
     /// Kept work was brought back and isn't saved yet: it differs from the card, and the
     /// recovery file holds it until it is saved.
     recovered: bool,
+    /// The project is a random idea (#88), and whether nothing was done to it since.
+    idea: bool,
+    untouched: bool,
 }
 
 impl Changes {
@@ -200,7 +207,9 @@ impl Changes {
         }
         self.at += CHECK;
         if self.at >= words {
-            self.changed = *self.saved.get_or_insert(self.sum) != self.sum || self.recovered;
+            let same = *self.saved.get_or_insert(self.sum) == self.sum;
+            self.changed = !same || self.recovered || self.idea;
+            self.untouched = self.idea && same;
             (self.at, self.sum) = (0, 0);
         }
     }
@@ -338,6 +347,7 @@ impl Session {
             browser: Browser::NEW,
             folder_since: 0,
             trying: audition::Audition::default(),
+            stems: None,
             history,
             settings_read: false,
             gaps_before,
@@ -401,6 +411,7 @@ impl Session {
         let _ = name.write_str(self.screens.project_name());
         self.screens
             .set_project(name.as_str(), self.changes.changed);
+        self.screens.set_idea(self.changes.untouched);
         let mut studio = Studio {
             engine: self.engine,
             project: self.project,
@@ -588,6 +599,9 @@ impl Session {
         if request.is_none() && self.engine.take.state() == resample::State::Done {
             request = Some(Request::SaveTake);
         }
+        if request.is_none() && self.stems.is_some() {
+            request = Some(Request::NextStem);
+        }
         request
     }
 
@@ -646,6 +660,7 @@ impl Session {
                 }
                 self.save_showing(time, name.as_str(), say)
             }
+            Request::Idea => self.random_idea(time, say),
             Request::New => {
                 self.forget_sounds();
                 self.project.clear();
@@ -670,6 +685,8 @@ impl Session {
             Request::SaveTemplate => self.save_template(time, say),
             Request::Start => self.start_up(time, say),
             Request::SaveTake => self.save_take(time, say),
+            Request::ExportStems => self.export_stems(time),
+            Request::NextStem => self.next_stem(time, say),
             Request::ForgetRecovery => self.forget_recovery(time),
         }
     }

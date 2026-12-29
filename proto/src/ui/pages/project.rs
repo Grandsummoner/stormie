@@ -120,6 +120,10 @@ impl Ui {
         let at = Rect::new(16, 56, 600, 26);
         canvas.text(at, state, Face::S19, color, Align::Left);
         self.draw_tiles(canvas, studio);
+        // Between the key and the volume, where no tile is.
+        let idea = Rect::new(648, 92, 468, 150);
+        let label = ("Random idea", Face::B26);
+        self.push_button(canvas, idea, label, Style::Panel, Tap::Idea);
         draw_scale(canvas, studio.project);
         self.draw_facts(canvas, studio);
     }
@@ -219,6 +223,13 @@ impl Ui {
         let note = "From the start of a bar. It is saved in the card's folder \"record\".";
         let at = Rect::new(24, 280, 1200, 32);
         canvas.text(at, note, Face::S22, DIM, Align::Left);
+        let note =
+            "Stems: a file for each track, of the patterns that Play would play, once round.";
+        let at = Rect::new(24, 316, 1200, 32);
+        canvas.text(at, note, Face::S22, DIM, Align::Left);
+        let stems = Rect::new(4, 390, 240, 46);
+        let label = ("Export stems", Face::S22);
+        self.push_button(canvas, stems, label, Style::Plain, Tap::Stems);
         let cancel = Rect::new(964, 390, 152, 46);
         let label = ("Cancel", Face::S22);
         self.push_button(canvas, cancel, label, Style::Plain, Tap::Done);

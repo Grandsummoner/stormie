@@ -217,6 +217,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | The pop when the sound starts (#98), test builds loaded over USB, none of it committed | **Not fixed**, parked 2026-12-29. After the outputs slept, waking them popped. 0x41 = 87 (sleep at the middle level) didn't reliably cure it, and a start without the sleep popped too |
 | `bento1.bin` of `main` (b86f19f, with the night/2026-12-29 branch), put on the card over USB and flashed with REC, our `bento2.bin` as before | **Works**, 2026-12-29: runs from flash, flash as built, bootloader and calibration areas unchanged. It is installed now |
 | Load sample with Replace, Resample onto a pad, Glitch, fills and times round and play direction, choke groups, undo of a recording with an early note, the master's effects on Sends, flashed build | **Work**, tried by the user, 2026-12-29. Also found: solo silences a preview (#142), and the sound stutters when moving on while a preview plays (#143) |
+| Built on 2026-12-29 with the user away, for #142, #143, #128, #107, #127, #33, #70, #97 and #88: previews heard despite solo, no stutter when moving on from one, volumes saved, long folders read in parts, waveform zoom, projects as JSON, stem export, the Fault knob and the random idea | **Not tried on a bento**, only in the tests and the emulator. Projects saved before no longer open |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -360,7 +361,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   draws them a strip at a time into a hidden picture, then swaps.
   `engines.rs`, a part of it, makes sampler, granular and wavetable tracks, and Random.
   `audition.rs`, another, is the preset browser's work on a track: a preset on trial, whose
-  track's own sounds are kept aside, and "Save here".
+  track's own sounds are kept aside, and "Save here". `idea.rs`, another, looks through the
+  presets and loads them for a random idea.
 - `firmware/src/recovery.rs`, a part of groove.rs: unsaved work is kept in
   `/Shokado/recovery.json` before turning off (#46), and offered back when the groovebox next
   starts. An empty file keeps nothing, as we can't delete files.
@@ -412,6 +414,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   `limiter.rs` (turns a too loud mix down), `chords.rs` (chords and the arpeggiator, `engine/play.rs` puts them between keys and voices),
   `instrument.rs` (what `Track.own` holds, per kind of track), `granular.rs`, `wavetable.rs`,
   `slices.rs` (cutting a sample), `tables.rs` (the card's wavetables, for Random),
+  `fault.rs` (the Fault knob, #97), `idea.rs` (the random idea, #88), `sort.rs` (instead of
+  the library's sort, which costs several KB for every kind of list),
   `preset.rs` (preset files, `docs/shokado/formats.md`) with `json.rs`, `browse.rs` (the
   preset browser's folders),
   `exfat/write.rs` (saving), `system.rs` (the bento's own settings, `system.json`).
@@ -568,7 +572,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   The emulator tests fail if less than 4 KB stays untouched. Saving a project goes deepest,
   about 10 KB.
 - The flash slot holds 128 KB, and the build is 118 KB since the sound engine (60 KB before
-  it). It only matters for flashing. Builds loaded over USB can be 192 KB. Step 5 replaces
+  it). It only matters for flashing. Builds loaded over USB can be 448 KB (`memory-ram.x`), and on
+  2026-12-29 this one had only 9 KB to spare. Step 5 replaces
   all of stock and has far more room.
 - Speed of the engine, counted in the emulator on 2026-12-23: about 640,000 instructions per
   fill for 16 transposed stereo notes. `groove` turns the instruction cache on, the data cache

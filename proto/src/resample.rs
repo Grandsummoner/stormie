@@ -2,7 +2,7 @@
 //! the start of a bar, into memory. The program around the engine saves it as a WAV file.
 
 use crate::beeps::RATE;
-use crate::project::{BAR, TRACKS};
+use crate::project::{Project, BAR, TRACKS};
 
 /// The whole mix. A track is its number plus one.
 pub const MIX: u8 = 0;
@@ -37,7 +37,8 @@ pub enum State {
 pub struct Take {
     state: State,
     source: u8,
-    bars: u8,
+    /// How long the take is to be, in ticks. 0 is until the sequencer stops.
+    ticks: u32,
     /// Ticks still to record, the last one among them.
     left: u32,
     /// The moments of the block being made that belong to the take.
@@ -51,7 +52,7 @@ impl Take {
     pub const NONE: Self = Self {
         state: State::Off,
         source: MIX,
-        bars: 1,
+        ticks: BAR,
         left: 0,
         begin: 0,
         until: usize::MAX,
@@ -70,9 +71,14 @@ impl Take {
 
     /// Record at the next bar. A take that wasn't saved yet is lost.
     pub fn arm(&mut self, source: u8, bars: u8) {
+        self.arm_ticks(source, u32::from(bars) * BAR);
+    }
+
+    /// The same for a length that needn't be whole bars.
+    pub fn arm_ticks(&mut self, source: u8, ticks: u32) {
         if self.memory.is_some() {
             (self.state, self.frames) = (State::Armed, 0);
-            (self.source, self.bars) = (source.min(TRACKS as u8), bars);
+            (self.source, self.ticks) = (source.min(TRACKS as u8), ticks);
         }
     }
 
@@ -88,9 +94,9 @@ impl Take {
             State::Armed if tick.is_multiple_of(BAR) => {
                 self.state = State::Recording;
                 (self.begin, self.until) = (at, usize::MAX);
-                self.left = match self.bars {
+                self.left = match self.ticks {
                     0 => u32::MAX,
-                    bars => u32::from(bars) * BAR - 1,
+                    ticks => ticks - 1,
                 };
             }
             State::Recording if self.left == 0 => self.until = self.until.min(at),
@@ -142,6 +148,28 @@ impl Take {
     }
 }
 
+/// The folders that stems are exported to are numbered like the takes: `Stems 1`.
+pub fn stems_number(name: &str) -> Option<u32> {
+    let (start, number) = name.split_at_checked(6)?;
+    let ours = start.eq_ignore_ascii_case("stems ");
+    ours.then(|| number.parse().ok()).flatten()
+}
+
+/// Which tracks get a stem of their own, a bit each, and how long the stems are in ticks:
+/// those that aren't muted and have notes in the pattern that Play would play, once round
+/// the longest of these.
+pub fn stems(project: &Project, pattern_of: impl Fn(usize) -> usize) -> (u8, u32) {
+    let (mut tracks, mut ticks) = (0, 0);
+    for (number, track) in project.tracks.iter().enumerate() {
+        let pattern = &track.patterns[pattern_of(number)];
+        if track.mute == 0 && !pattern.notes().is_empty() {
+            tracks |= 1 << number;
+            ticks = ticks.max(pattern.ticks());
+        }
+    }
+    (tracks, ticks)
+}
+
 /// What goes before `frames` moments of 16 bit stereo to make them a WAV file.
 pub fn wav_header(frames: usize) -> [u8; HEADER] {
     let data = (frames * 4) as u32;
@@ -178,6 +206,28 @@ mod tests {
         for other in ["Take.wav", "Take 1.txt", "Kick.wav", "Tak", "Take x.wav"] {
             assert_eq!(number_of(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn stems_are_of_what_plays() {
+        let mut project = crate::project::boxed();
+        let note = crate::project::Note {
+            start: 0,
+            length: 24,
+            key: 36,
+            velocity: 100,
+            chance: 100,
+            extra: 0,
+        };
+        for (track, pattern, steps) in [(0, 0, 16), (1, 1, 48), (2, 0, 64), (3, 2, 512)] {
+            project.tracks[track].patterns[pattern].steps = steps;
+            assert!(project.tracks[track].patterns[pattern].add(note));
+        }
+        project.tracks[2].mute = 1;
+        let patterns = [0, 1, 0, 0, 0, 0, 0, 0];
+        assert_eq!(stems(&project, |track| patterns[track]), (0b11, 48 * 24));
+        assert_eq!(stems_number("Stems 12"), Some(12));
+        assert_eq!(stems_number("Take 1.wav"), None);
     }
 
     #[test]
