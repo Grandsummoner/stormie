@@ -345,6 +345,13 @@ to choose it, knobs 1 and 2 set the levels. ☰ has Reset all pads. Leaving the 
 changes in `/Shokado/system.json` on the card, which is read when the groovebox starts. Drawn
 in the canvas as `SystemMenu`, `Pads` and `PadsMenu`.
 
+## Pad lights
+
+"Pad lights" goes from 5 to 100 %. Below 25 % a lit pad used to go dark (#144), as the second
+chip shows 16 steps of each colour. Since 2026-12-29 (not tried on the bento) a lit pad keeps at
+least one step there, and a bright one two. So the lowest settings look much alike, and colours
+are coarser. Claude's choice.
+
 ## Voices
 
 Decided on 2026-12-27. A multisample is played in one of three ways, chosen on Inst's Play tab,

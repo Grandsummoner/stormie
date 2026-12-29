@@ -141,15 +141,80 @@ fn light(pixel: u16) -> u32 {
     (red << 3 | red >> 2) << 16 | (green << 2 | green >> 4) << 8 | (blue << 3 | blue >> 2)
 }
 
+/// Below this setting the second chip would turn lit pads off (#144).
+const DIMMED_BELOW: u32 = 25;
+
+/// A pad's colour, dimmed to a low `percent`, on the 16 steps that the second chip shows.
+/// It rounds down, so here the steps are chosen instead: a lit pad keeps at least one,
+/// and a bright one two, so that it still differs from a dim one. The other channels keep
+/// their share of the brightest one.
+fn dimmed(color: u32, percent: u32) -> u32 {
+    let [_, red, green, blue] = color.to_be_bytes().map(u32::from);
+    let top = red.max(green).max(blue);
+    if top == 0 || percent == 0 {
+        return 0;
+    }
+    let least = if top < 128 { 1 } else { 2 };
+    let step = (top * percent / 1600).max(least);
+    let [red, green, blue] = [red, green, blue].map(|part| (part * step + top / 2) / top * 16);
+    red << 16 | green << 8 | blue
+}
+
 /// What the screens want lit, as a message for the second chip takes it.
 pub fn lights(lit: &Lit, percent: u8) -> Lights {
     let mut buttons = 0;
     for (n, on) in lit.buttons.iter().enumerate() {
         buttons |= u16::from(*on) << n;
     }
+    let percent = u32::from(percent.min(100));
+    let low = percent < DIMMED_BELOW;
     Lights {
-        brightness: u32::from(percent.min(100)) * 10,
+        // Low down the colours are dimmed here, and the second chip shows them as they are.
+        brightness: if low { 1000 } else { percent * 10 },
         buttons,
-        pads: core::array::from_fn(|n| light(lit.pads[n])),
+        pads: core::array::from_fn(|n| {
+            let color = light(lit.pads[n]);
+            if low {
+                dimmed(color, percent)
+            } else {
+                color
+            }
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controls::parse_lights;
+
+    /// The steps of red, green and blue that the second chip shows for a pad.
+    fn shown(pixel: u16, percent: u8) -> [u8; 3] {
+        let mut lit = Lit {
+            buttons: [false; 16],
+            pads: [0; 16],
+        };
+        lit.pads[3] = pixel;
+        let (lamps, _) = parse_lights(&lights(&lit, percent).message()).unwrap();
+        lamps.pads[3]
+    }
+
+    #[test]
+    fn a_lit_pad_stays_lit_however_low_the_setting() {
+        use crate::ui::canvas::{rgb, WHITE};
+        let (dim, red) = (rgb(0x0030_3846), rgb(0x00FF_5D5A));
+        for percent in 5..=100 {
+            assert_ne!(shown(dim, percent), [0; 3], "dim at {percent}");
+            assert!(shown(red, percent)[0] >= 2, "red at {percent}");
+            assert!(shown(WHITE, percent) > shown(dim, percent), "at {percent}");
+            assert_eq!(shown(0, percent), [0; 3]);
+        }
+        assert_eq!(shown(dim, 5), [1, 1, 1]);
+        assert_eq!(shown(red, 5), [2, 1, 1]);
+        // At full brightness as before.
+        assert_eq!(shown(WHITE, 100), [15; 3]);
+        assert_eq!(shown(red, 100), [15, 5, 5]);
+        assert_eq!(shown(dim, 100), [3, 3, 4]);
+        assert_eq!(shown(WHITE, 0), [0; 3]);
     }
 }
