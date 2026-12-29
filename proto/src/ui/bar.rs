@@ -112,7 +112,13 @@ impl Ui {
             if on {
                 canvas.round(Rect::new(x, BOTTOM + 6, part, 28), 6, WHITE);
                 let label = Rect::new(x + 42, BOTTOM + 6, part - 46, 28);
-                canvas.text(label, name, Face::B18, ink, Align::Left);
+                // The preset browser says when it goes through samples instead (#55).
+                let shown = if name == "Presets" && self.picks_samples() {
+                    "Samples"
+                } else {
+                    name
+                };
+                canvas.text(label, shown, Face::B18, ink, Align::Left);
             } else if !joined {
                 canvas.fill(Rect::new(x, BOTTOM + 10, 1, 20), EDGE);
             }
