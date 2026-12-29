@@ -507,6 +507,22 @@ loud, so that for example the kick makes room.
 - With a key nothing is made up for: what is ducked comes back to as loud as it was.
 - Attack took the place of the gain knob. A project from before reads its old gain as attack.
 
+## Keep what was just played
+
+Decided on 2026-12-28 (#89), with the details left to Claude: what is played on the pads is
+remembered also without Rec, and one press turns it into a pattern.
+
+- Hold Rec and press Play. It asks how much: the last 1, 2 or 4 bars.
+- Only what was played while the sequencer ran is remembered, the newest 256 notes, and not
+  what the sequencer played by itself. Starting to play again forgets the run before, and so
+  does the song going back. It can be kept after Stop too.
+- One track is kept: the chosen one, if it was played in that time, or else the one played
+  last.
+- It goes into the next empty pattern of that track, so nothing is written over, and takes
+  over when the playing one ends.
+- Notes keep their place in the bars, on the grid or as played as for recording.
+- Not built: guessing the tempo of what is played while the sequencer is stopped.
+
 ## Resample
 
 Decided on 2026-12-28 (#69): record what the bento plays, the whole mix or one track, with

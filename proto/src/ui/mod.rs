@@ -15,6 +15,7 @@ mod lights;
 mod looks;
 pub mod monitor;
 mod pages;
+mod played;
 mod presets;
 mod roll;
 pub mod scale;
@@ -445,6 +446,8 @@ struct Pad {
     sounding: Option<(u8, u8)>,
     /// The note it recorded: pattern, start, and the tick at which it went down.
     recorded: Option<(usize, u16, u32)>,
+    /// Where it is remembered among what was played, [`played::Played`].
+    noted: Option<u16>,
 }
 
 impl Pad {
@@ -452,6 +455,7 @@ impl Pad {
         down: false,
         sounding: None,
         recorded: None,
+        noted: None,
     };
 }
 
@@ -480,6 +484,8 @@ const OUTPUT_CHOICES: [(&str, u8); 4] = [
 /// What a menu asks before doing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Question {
+    /// How many bars of what was just played to keep as a pattern.
+    Keep,
     /// Onto the piano roll's grid.
     Quantize,
     /// Loosen timing and velocity.
@@ -569,6 +575,8 @@ pub struct Ui {
     pad_at: usize,
     /// Settings of the bento that were changed and not kept yet.
     system_changed: bool,
+    /// What the pads played since the sequencer started.
+    played: played::Played,
     /// What a recording of the output is of, [`crate::resample::MIX`] or a track, and how
     /// long, a place in [`crate::resample::LENGTHS`].
     take_source: u8,
@@ -666,6 +674,7 @@ unsafe fn write_own(at: *mut Ui) {
         mix_row: 0,
         pad_at: 0,
         system_changed: false,
+        played: played::Played::NONE,
         take_source: resample::MIX,
         take_length: 0,
         view: View::Project,
@@ -924,6 +933,7 @@ impl Ui {
         (self.scene, self.part, self.note) = (0, 0, None);
         (self.roll, self.last_tap) = ([roll::Roll::NEW; TRACKS], None);
         self.playhead = 0;
+        self.played.clear();
         (self.muted, self.soloed) = (0, 0);
         (self.coming, self.song_part) = (None, None);
         self.extras.scene_sounds = [SceneSound::EMPTY; SCENES];

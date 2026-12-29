@@ -1210,6 +1210,31 @@ fn resampling_is_chosen_and_armed() {
 }
 
 #[test]
+fn what_was_just_played_is_kept_as_a_pattern() {
+    let mut setup = Setup::new();
+    setup.press(PLAY);
+    // Half a bar in, a pad for a quarter note, without Rec.
+    setup.hear(48_000);
+    setup.with(|ui, studio| ui.pad(3, 100, studio));
+    setup.hear(24_000);
+    setup.with(|ui, studio| ui.pad(3, 0, studio));
+    setup.hear(48_000);
+    setup.with(|ui, studio| ui.button(crate::ui::buttons::REC, true, studio));
+    setup.press(PLAY);
+    setup.with(|ui, studio| ui.button(crate::ui::buttons::REC, false, studio));
+    assert!(!setup.ui.recording, "Rec was part of the two");
+    setup.draw();
+    setup.tap(Tap::Choose(1));
+    let pattern = &setup.project.tracks[0].patterns[1];
+    assert_eq!((pattern.steps, pattern.count), (32, 1));
+    let note = pattern.notes()[0];
+    assert_eq!((note.start, note.velocity), (8 * STEP as u16, 100));
+    assert_eq!(u32::from(note.length), 4 * STEP);
+    assert_eq!(setup.engine.queued(0), Some(1));
+    assert!(setup.project.tracks[0].patterns[0].count == 0);
+}
+
+#[test]
 fn every_tab_has_an_icon_of_its_own() {
     let mut setup = Setup::new();
     for page in [Page::Inst, Page::Mixer, Page::Fx, Page::Proj] {

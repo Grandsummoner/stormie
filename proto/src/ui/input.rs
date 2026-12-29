@@ -2,6 +2,7 @@
 
 use super::buttons::{DOWN, LEFT, PLAY, REC, RIGHT, STOP, UP};
 use super::pages::arrange;
+use super::played;
 use super::*;
 use crate::resample;
 use crate::sidechain;
@@ -69,10 +70,16 @@ impl Ui {
             }
             UP | DOWN => self.up_down(button == UP, studio),
             LEFT | RIGHT => self.sideways(if button == LEFT { -1 } else { 1 }, studio),
+            // With Rec held: keep what was just played.
+            PLAY if self.rec_held.is_some() => {
+                self.rec_held = Some(true);
+                self.question = Some(Question::Keep);
+            }
             // Acts when it is let go, as it may be half of undo or redo.
             REC => self.rec_held = Some(false),
             PLAY if !studio.engine.playing() && !self.browsing() => {
                 studio.engine.set_click(self.extras.click);
+                self.played.clear();
                 studio.engine.play(studio.project, self.page == Page::Song);
                 if self.recording {
                     studio.engine.count_in();
@@ -91,6 +98,33 @@ impl Ui {
             }
             _ => {}
         }
+    }
+
+    /// The last `bars` bars of what a track played become a pattern of its own, which then
+    /// takes over.
+    pub(super) fn keep_played(&mut self, bars: u32, studio: &mut Studio) {
+        let now = played::now(studio.engine);
+        let Some(track) = self.played.track(now, bars, self.track) else {
+            self.say("Nothing was played while it ran");
+            return;
+        };
+        let playing = studio.engine.pattern(track);
+        let patterns = &mut studio.project.tracks[track].patterns;
+        let Some(number) = played::empty_after(patterns, playing) else {
+            self.say("No empty pattern on that track");
+            return;
+        };
+        let on_grid = self.extras.timing() == Timing::Grid;
+        let what = (now, bars, track);
+        self.played
+            .keep(what, on_grid, studio.project.swing, &mut patterns[number]);
+        studio.engine.queue(track, number);
+        let message = text(format_args!(
+            "Kept as pattern {} of track {}",
+            number + 1,
+            track + 1
+        ));
+        self.say(message.as_str());
     }
 
     fn choose_track(&mut self, track: usize) {
@@ -223,6 +257,10 @@ impl Ui {
             velocity,
         );
         self.pads[pad].sounding = Some((self.track as u8, key));
+        self.pads[pad].noted = studio.engine.playing().then(|| {
+            let now = played::now(studio.engine);
+            self.played.down(now, self.track, key, velocity)
+        });
         if self.recording {
             let went_down = studio.engine.ticks();
             self.pads[pad].recorded = studio
@@ -251,6 +289,10 @@ impl Ui {
             usize::from(track),
             key,
         );
+        let noted = self.pads[pad].noted.take();
+        if let Some(place) = noted.filter(|_| studio.engine.playing()) {
+            self.played.up(place, played::now(studio.engine), key);
+        }
         let recorded = self.pads[pad].recorded.take();
         if let Some((pattern, start, since)) = recorded.filter(|_| studio.engine.playing()) {
             let held = studio.engine.ticks().saturating_sub(since);

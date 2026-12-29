@@ -246,6 +246,11 @@ impl Ui {
         let grid = roll::GRIDS[usize::from(self.grid) % roll::GRIDS.len()].0;
         let (title, line, names) = match question {
             Question::ReplacePattern => return,
+            Question::Keep => (
+                text(format_args!("Keep what you just played")),
+                "The last bars become a pattern of its own.",
+                ["1 bar", "2 bars", "4 bars"],
+            ),
             Question::Quantize => (
                 text(format_args!("Quantize to {grid}")),
                 "How far every note of the pattern moves towards the grid.",

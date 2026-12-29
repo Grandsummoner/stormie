@@ -1687,7 +1687,7 @@ impl Engine {
         let length = pattern.ticks();
         // In the count-in there is nothing before the first step to put it on.
         let place = match timing {
-            Timing::Played if self.counting == 0 => unswung(swinging, position),
+            Timing::Played if self.counting == 0 => swing_back(swinging, position),
             _ => (position + STEP / 2) / STEP * STEP,
         };
         let start = (place % length) as u16;
@@ -2161,7 +2161,7 @@ fn swing(percent: u8, start: u16) -> u32 {
 
 /// Where a note has to start to sound at this tick of its pattern, or as near to it as swing
 /// allows.
-fn unswung(percent: u8, tick: u32) -> u32 {
+pub(crate) fn swing_back(percent: u8, tick: u32) -> u32 {
     let late = swing(percent, tick as u16);
     let into = tick % STEP;
     if into >= late {

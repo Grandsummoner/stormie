@@ -534,6 +534,11 @@ impl Ui {
             self.paste_pattern(studio, true);
             return;
         }
+        if question == Question::Keep {
+            let bars = super::played::BARS[usize::from(choice.min(2))];
+            self.keep_played(bars, studio);
+            return;
+        }
         let grid = self.grid_ticks();
         let number = studio.engine.pattern(self.track);
         let pattern = &mut studio.project.tracks[self.track].patterns[number];
@@ -556,7 +561,7 @@ impl Ui {
                 studio.project.tracks[self.track].output = OUTPUT_CHOICES[choice].1;
                 return;
             }
-            Question::ReplacePattern => {}
+            Question::Keep | Question::ReplacePattern => {}
         }
         // The selected notes may have moved.
         self.note = None;
