@@ -3250,7 +3250,8 @@ def test_groove():
             b.take_in(b.ep_in)
             yield
 
-    b = Bento(session, tick=32_000).run()
+    # Twice the usual limit: it takes ten minutes alone, and longer beside the others.
+    b = Bento(session, tick=32_000).run(limit=1800)
     check_writes(b)
     assert b.restarted and b.worst_feed < 1
 
