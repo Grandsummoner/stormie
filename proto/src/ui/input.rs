@@ -69,7 +69,7 @@ impl Ui {
             LEFT | RIGHT => self.sideways(if button == LEFT { -1 } else { 1 }, studio),
             // Acts when it is let go, as it may be half of undo or redo.
             REC => self.rec_held = Some(false),
-            PLAY if !studio.engine.playing() => {
+            PLAY if !studio.engine.playing() && !self.browsing() => {
                 studio.engine.set_click(self.extras.click);
                 studio.engine.play(studio.project, self.page == Page::Song);
                 if self.recording {

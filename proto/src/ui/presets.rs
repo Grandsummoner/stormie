@@ -153,9 +153,14 @@ impl Ui {
             .into()
     }
 
+    /// Is the preset browser on the screen?
+    pub(super) fn browsing(&self) -> bool {
+        self.page == Page::Inst && self.tab() == PRESETS_TAB
+    }
+
     /// Each time the browser comes up, the folder is read again: the card may be another.
     pub(super) fn presets_came_up(&mut self) -> bool {
-        let shown = self.page == Page::Inst && self.tab() == PRESETS_TAB;
+        let shown = self.browsing();
         let came_up = shown && !self.browser.shown;
         self.browser.shown = shown;
         came_up

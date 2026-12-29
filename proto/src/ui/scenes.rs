@@ -89,6 +89,10 @@ impl Ui {
         let extras = &self.extras;
         studio.engine.set_volumes(extras.master, extras.outputs);
         studio.engine.set_click(self.extras.click);
+        // The pads try presets in the browser, so the song stops there (#81).
+        if self.browsing() && studio.engine.playing() {
+            studio.engine.stop();
+        }
         let waiting = (0..TRACKS).any(|track| studio.engine.queued(track).is_some());
         if !waiting {
             if let Some(scene) = self.coming.take() {

@@ -526,6 +526,22 @@ fn a_pattern_is_made_longer_by_the_knob_while_its_end_is_held() {
 }
 
 #[test]
+fn the_preset_browser_stops_the_song_and_takes_no_play() {
+    let mut setup = Setup::new();
+    setup.press(PLAY);
+    setup.press(buttons::TRACKS);
+    assert!(setup.engine.playing());
+    setup.tap(Tap::Preset(0));
+    setup.with(|ui, studio| ui.follow(studio));
+    assert!(!setup.engine.playing());
+    setup.press(PLAY);
+    assert!(!setup.engine.playing());
+    setup.press(SEQ);
+    setup.press(PLAY);
+    assert!(setup.engine.playing());
+}
+
+#[test]
 fn the_songs_loop_is_set_by_its_knobs() {
     let mut setup = Setup::new();
     setup.project.song_len = 4;

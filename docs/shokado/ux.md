@@ -493,6 +493,8 @@ On the bento, browsing, loading, playing the highlighted preset from the pads an
 
 - The preset is loaded once the highlight has rested for 0.3 s. Of a multisample only the zones
   that the pads reach, until it is loaded.
+- Opening the browser stops the song, and Play does nothing there (#81, decided by the user on
+  2026-12-28, built on 2026-12-29, not tried on the bento).
 - It loads a sample or so at a time, with the screen, the knobs and the pads served in between,
   and stops when the highlight moves on (#107, built on 2026-12-29). Pads whose samples are there
   already play. The rest waits until they are silent, at most 2 s. Opening a folder still
