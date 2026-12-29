@@ -64,7 +64,7 @@ held 2 s turns it off. What wasn't saved is gone.
 ## Saving
 
 Proj, then Save in the menu. A new project gets a name like `Project 1`. The menu has New
-project, Load project, Save and Save as a copy. Projects go to `/Projects/`, one text file each. `save My song` and
+project, Load project, Save and Save as a copy. Projects go to `/Projects/`, one JSON file each ([formats.md](formats.md)). `save My song` and
 `open My song` in the terminal do the same under a name of your choice.
 
 A sample that was moved or renamed since is missing when the project opens. The screen names what

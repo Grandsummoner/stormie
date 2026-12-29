@@ -7,7 +7,7 @@ use shokado_proto::crc32;
 use shokado_proto::system::{START_LAST, START_TEMPLATE};
 
 /// The file of the template. It doesn't end like a project, so it isn't in their list.
-const TEMPLATE: &str = "template.txt";
+const TEMPLATE: &str = "template.json";
 
 impl Session {
     pub fn start_up_next(&mut self) {

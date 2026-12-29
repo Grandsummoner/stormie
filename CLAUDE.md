@@ -362,10 +362,10 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   `audition.rs`, another, is the preset browser's work on a track: a preset on trial, whose
   track's own sounds are kept aside, and "Save here".
 - `firmware/src/recovery.rs`, a part of groove.rs: unsaved work is kept in
-  `/Shokado/recovery.txt` before turning off (#46), and offered back when the groovebox next
+  `/Shokado/recovery.json` before turning off (#46), and offered back when the groovebox next
   starts. An empty file keeps nothing, as we can't delete files.
 - `firmware/src/startup.rs`, a part of groove.rs: what the groovebox opens with (#74), the
-  template (`/Shokado/template.txt`) and the name of the last project in `system.json`.
+  template (`/Shokado/template.json`) and the name of the last project in `system.json`.
   What is being opened is marked in D3 SRAM (`crash.rs`), so that it isn't tried again right
   after a restart it caused.
 - `firmware/src/undo.rs`, a part of groove.rs: undo and redo. `proto/src/history.rs` keeps a
@@ -407,7 +407,7 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   for the card the same way.
 - `proto/`: serial protocol, shared logic that is testable on the PC. `engine.rs` (voices and
   sequencer), `effects.rs` (the inserts), `sends.rs` and `reverb.rs` (the two sends; their and the delays'
-  memory is at the end of the big memory), `project.rs` and `project_file.rs` (the song and its text file), `sample.rs`
+  memory is at the end of the big memory), `project.rs` and `project_file.rs` (the song and its JSON file, `docs/shokado/formats.md`), `sample.rs`
   (conversion to 48 kHz), `kit.rs`,
   `limiter.rs` (turns a too loud mix down), `chords.rs` (chords and the arpeggiator, `engine/play.rs` puts them between keys and voices),
   `instrument.rs` (what `Track.own` holds, per kind of track), `granular.rs`, `wavetable.rs`,

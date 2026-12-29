@@ -154,6 +154,18 @@ impl<'a> Json<'a> {
         Ok(if negative { -value } else { value })
     }
 
+    /// `true` or `false`.
+    pub fn boolean(&mut self) -> Result<bool, Error> {
+        self.peek()?;
+        for (word, value) in [("true", true), ("false", false)] {
+            if self.text[self.at..].starts_with(word.as_bytes()) {
+                self.at += word.len();
+                return Ok(value);
+            }
+        }
+        Err(DAMAGED)
+    }
+
     /// Pass over a value of any kind.
     pub fn skip(&mut self) -> Result<(), Error> {
         let mut depth = 0u32;

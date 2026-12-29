@@ -34,9 +34,11 @@ impl Session {
         let bytes =
             unsafe { core::slice::from_raw_parts_mut(TEXT as *mut u8, project_file::TEXT_MAX) };
         let mut text = Text { bytes, len: 0 };
+        let name = self.screens.project_name();
+        let mut kept = Label::EMPTY;
+        let _ = kept.write_str(name);
         self.screens
-            .write_project(self.project, &mut text)
-            .and_then(|()| project_file::write_kept_name(self.screens.project_name(), &mut text))
+            .write_kept(self.project, Some(kept.as_str()), &mut text)
             .map_err(|_| "the project is too big")?;
         let len = text.len;
         watchdog::feed();
@@ -63,7 +65,8 @@ impl Session {
             }
             if entry.size > 0 {
                 let text = Self::project_text(time, (FOLDER, project_file::RECOVERY))?;
-                self.screens.offer_recovery(project_file::kept_name(text));
+                self.screens
+                    .offer_recovery(project_file::kept_name(text).as_str());
             }
             break;
         }
@@ -81,7 +84,7 @@ impl Session {
         self.draw_all();
         let mut name = Label::EMPTY;
         let text = Self::project_text(time, (FOLDER, project_file::RECOVERY))?;
-        let _ = name.write_str(project_file::kept_name(text));
+        let _ = name.write_str(project_file::kept_name(text).as_str());
         let missing = self.read_project(time, (FOLDER, project_file::RECOVERY), say)?;
         self.opened(name.as_str());
         self.changes.recovered = true;

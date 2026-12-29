@@ -1020,11 +1020,21 @@ impl Ui {
 
     /// The project's file, with the mutes made by hand and, apart from them, the solo.
     pub fn write_project(&self, project: &mut Project, out: &mut impl Write) -> core::fmt::Result {
+        self.write_kept(project, None, out)
+    }
+
+    /// The same for the recovery file, which remembers the name it was open under.
+    pub fn write_kept(
+        &self,
+        project: &mut Project,
+        name: Option<&str>,
+        out: &mut impl Write,
+    ) -> core::fmt::Result {
         for (number, track) in project.tracks.iter_mut().enumerate() {
             track.mute = self.muted >> number & 1;
         }
         let before = core::mem::replace(&mut project.solo, self.soloed);
-        let written = project_file::write(project, out);
+        let written = project_file::write_kept(project, name, out);
         project.solo = before;
         self.apply_mutes(project);
         written

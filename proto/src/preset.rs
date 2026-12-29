@@ -12,7 +12,7 @@ const NEWER: Error = "that is from a newer Shokado";
 const SAMPLE_NAME: usize = SAMPLE_PATH;
 
 /// What each kind of preset is called in its file, and the list of its sounds there.
-const KINDS: [(u8, &str, &str); 5] = [
+pub(crate) const KINDS: [(u8, &str, &str); 5] = [
     (DRUMS, "drumkit", "pads"),
     (KEYS, "multisample", "zones"),
     (SAMPLER, "sampler", "slices"),
@@ -229,7 +229,7 @@ fn settings(json: &mut Json, own: &mut [Option<[u16; OWN]>; KINDS.len()]) -> Res
     })
 }
 
-fn pair(json: &mut Json) -> Result<[f64; 2], Error> {
+pub(crate) fn pair(json: &mut Json) -> Result<[f64; 2], Error> {
     let mut values = [0.0; 2];
     let mut count = 0;
     json.array(|json| {
@@ -246,7 +246,7 @@ fn within(value: f64, low: f64, high: f64) -> f64 {
 }
 
 /// One field of a pad, a zone or a multisample. Fields we don't know are skipped.
-fn setting(json: &mut Json, name: &str, slot: &mut Slot) -> Result<(), Error> {
+pub(crate) fn setting(json: &mut Json, name: &str, slot: &mut Slot) -> Result<(), Error> {
     let byte = |value| within(value, 0.0, 127.0) as u8;
     match name {
         "gain_db" => slot.volume = volume(json.number()?),
@@ -306,7 +306,7 @@ fn filter(json: &mut Json, name: &str, slot: &mut Slot) -> Result<(), Error> {
 }
 
 /// dB as the percent of a sound. 6 dB is the most there is.
-fn volume(db: f64) -> u8 {
+pub(crate) fn volume(db: f64) -> u8 {
     if db <= -96.0 {
         return 0;
     }
@@ -390,7 +390,19 @@ fn within_folder<'a>(path: &'a str, folder: &str) -> &'a str {
 
 /// A number with as many decimals as `ten` has noughts. Writing it as the `f32` it is takes
 /// 11 KB of code more.
-fn decimals(value: f32, ten: u32, to: &mut impl fmt::Write) -> fmt::Result {
+/// The inside of a JSON string.
+pub(crate) fn escaped(text: &str, to: &mut impl fmt::Write) -> fmt::Result {
+    for character in text.chars() {
+        match character {
+            '"' | '\\' => write!(to, "\\{character}")?,
+            control if control < ' ' => to.write_char(' ')?,
+            other => to.write_char(other)?,
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn decimals(value: f32, ten: u32, to: &mut impl fmt::Write) -> fmt::Result {
     let steps = libm::roundf(value * ten as f32) as i32;
     let sign = if steps < 0 { "-" } else { "" };
     let (whole, part) = (steps.unsigned_abs() / ten, steps.unsigned_abs() % ten);
@@ -399,15 +411,14 @@ fn decimals(value: f32, ten: u32, to: &mut impl fmt::Write) -> fmt::Result {
 }
 
 /// The fields of one pad or zone.
-fn part(slot: &Slot, sample: &str, info: &SampleInfo, to: &mut impl fmt::Write) -> fmt::Result {
+pub(crate) fn part(
+    slot: &Slot,
+    sample: &str,
+    info: &SampleInfo,
+    to: &mut impl fmt::Write,
+) -> fmt::Result {
     to.write_str("\"sample\": \"")?;
-    for character in sample.chars() {
-        match character {
-            '"' | '\\' => write!(to, "\\{character}")?,
-            control if control < ' ' => to.write_char(' ')?,
-            other => to.write_char(other)?,
-        }
-    }
+    escaped(sample, to)?;
     let mode = match slot.mode {
         GATE => "gate",
         LOOP => "loop",

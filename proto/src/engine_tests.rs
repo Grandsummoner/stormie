@@ -706,43 +706,52 @@ fn any_numbers_from_a_project_file_can_be_played() {
         // The smallest and largest numbers that fit, and some in between.
         let mut any =
             |most: u64| [0, 1, 2, most / 2, most - 1, most, random(most + 1)][random(7) as usize];
-        let mut text = String::from("shokado 1\n");
-        text += &format!("tempo {}\nswing {}\n", any(65535), any(255));
+        let project = &mut setup.project;
+        project.clear();
+        (project.tempo, project.swing) = (any(65535) as u16, any(255) as u8);
         for n in 0..3 {
-            text += &format!("sample {n} /{n}.wav\n");
+            assert_eq!(project.sample(&format!("/{n}.wav")), Some(n));
         }
-        text += &format!(
-            "track 0 kind={} volume={} pan={} mute=0\n",
-            any(255),
-            any(255),
-            any(127)
-        );
-        for n in 0..3 {
-            text += &format!(
-                "slot 0 {n} sample={} tune={} attack={} decay={} release={} root={} low={} high={} \
-                 mode={} choke={} volume={} pan=-{} sustain={} filter={} cutoff={} resonance={}\n",
-                any(128), any(32767), any(65535), any(65535), any(65535), any(255), any(255),
-                any(255), any(255), any(255), any(255), any(128), any(255), any(255), any(255),
-                any(255),
-            );
+        let track = &mut project.tracks[0];
+        (track.kind, track.volume, track.pan) = (any(255) as u8, any(255) as u8, any(127) as i8);
+        for slot in &mut track.slots[..3] {
+            *slot = Slot {
+                sample: any(128) as u16,
+                tune: any(32767) as i16,
+                attack: any(65535) as u16,
+                decay: any(65535) as u16,
+                release: any(65535) as u16,
+                root: any(255) as u8,
+                low: any(255) as u8,
+                high: any(255) as u8,
+                mode: any(255) as u8,
+                choke: any(255) as u8,
+                volume: any(255) as u8,
+                pan: -(any(127) as i8),
+                sustain: any(255) as u8,
+                filter: any(255) as u8,
+                cutoff: any(255) as u8,
+                resonance: any(255) as u8,
+                ..Slot::EMPTY
+            };
         }
-        text += &format!("pattern 0 0 steps={}\n", any(65535));
+        track.patterns[0].steps = any(65535) as u16;
         for _ in 0..6 {
-            text += &format!(
-                "note 0 0 start={} length={} key={} velocity={} chance={}\n",
-                any(65535),
-                any(65535),
-                any(255),
-                any(255),
-                any(255),
-            );
+            assert!(track.patterns[0].add(Note {
+                start: any(65535) as u16,
+                length: any(65535) as u16,
+                key: any(255) as u8,
+                velocity: any(255) as u8,
+                chance: any(255) as u8,
+                extra: 0,
+            }));
         }
-        text += &format!(
-            "scene 0 0 0 0 0 0 0 0 0\npart 0 scene={} repeats={}\n",
-            any(255),
-            any(255)
-        );
-        crate::project_file::read(&mut setup.project, &text).expect(&text);
+        project.scene_count = 1;
+        project.song_len = 1;
+        project.song[0] = Part {
+            scene: any(255) as u8,
+            repeats: any(255) as u8,
+        };
 
         let song = round % 2 == 0;
         setup.engine.play(&setup.project, song);

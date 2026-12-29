@@ -2983,10 +2983,9 @@ def test_groove():
         image.check()
         assert card.written and min(card.written) >= 2048
         saved = image.data
-        assert b"shokado 1\n" in saved and b"sample 0 /Kits/A/1 kick.wav\n" in saved
-        assert b"note 0 0 start=96 length=24 key=37" in saved or re.search(
-            rb"note 0 0 start=\d+ length=24 key=37", saved
-        )
+        assert b'"shokado": "project"' in saved
+        assert b'"sample": "/Kits/A/1 kick.wav"' in saved
+        assert re.search(rb"\[\d+,24,37,", saved)
         # What was there before is as it was.
         for name, level in levels.items():
             assert wave_file([level] * 4800) in saved, name
@@ -3641,9 +3640,8 @@ def test_start_up():
     disk = exfat_image.Image()
     kit = disk.folder(disk.folder(disk.root, "Kits"), "A")
     disk.file(kit, "1 kick.wav", wave_file([8000] * 4800))
-    disk.file(
-        disk.folder(disk.root, "Projects"), "Bad.shk", b"shokado 1\ntrack nonsense\n"
-    )
+    nonsense = b'{"shokado": "project", "version": 1, "tracks": [nonsense'
+    disk.file(disk.folder(disk.root, "Projects"), "Bad.shk", nonsense)
     disk.check()
 
     def session(b):
@@ -3718,7 +3716,7 @@ def test_start_up():
         yield from tap(1252, 460)
         card.writable = True
         b.touch_chip.touch((0, 290, 1279 - 1090))
-        yield from told("# groove ok: saved /Shokado/template.txt")
+        yield from told("# groove ok: saved /Shokado/template.json")
         b.touch_chip.touch()
         yield from wait(0.5)
         yield from press(7)  # the System page

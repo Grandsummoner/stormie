@@ -2,8 +2,8 @@
 
 JSON files: a preset for each type of instrument, and a project. Version 1, drafted on
 2026-12-27, with the sampler, granular and wavetable since 2026-12-28. Shokado reads the presets, from the screens' preset browser and with `kit`
-and `keys`, and writes them with "Save here". **It doesn't read or write the project file yet**:
-projects are saved as the text of `proto/src/project_file.rs`.
+and `keys`, and writes them with "Save here". Projects are in JSON since 2026-12-29 (#33), not
+tried on a bento yet.
 
 ## All three
 
@@ -119,10 +119,18 @@ A setting that is left out has its usual value.
 
 ## Project
 
+In `/Projects`, ending in `.shk`. Projects saved before 2026-12-29 were in another format and
+don't open any more (the user, 2026-12-27). The template (`/Shokado/template.json`) and the
+unsaved work that is kept (`/Shokado/recovery.json`, which also has `kept_name`, the name it
+was open under) are projects too.
+
 A track holds its own copy of its sound, so changing a preset doesn't change old songs.
 `preset` only says where it came from. Sample paths are full ones, as the sounds of a project
-can come from anywhere. Tracks, patterns and scenes count from 1, as on the screens. A note is
-`[start, length, key, velocity, chance]`, start and length in ticks, 96 to a quarter note.
+can come from anywhere. Tracks, patterns, scenes and slots count from 1, as on the screens.
+
+`shokado` and `version` come first. In a track, `track` comes first and `type` before
+`sound`, and everywhere else the field that says which thing it is (`slot`, `pattern`,
+`scene`, `lane`, `source`) comes before the rest.
 
 ```json
 {
@@ -130,26 +138,68 @@ can come from anywhere. Tracks, patterns and scenes count from 1, as on the scre
   "version": 1,
   "tempo": 120.0,
   "swing": 50,
+  "key": {"root": 0, "scale": 0},
   "tracks": [
     {
       "track": 1,
       "type": "drumkit",
-      "gain_db": 0,
+      "gain_db": 0.000,
       "pan": 0,
       "mute": false,
+      "priority": "normal",
+      "output": "main",
+      "sends": {"reverb": 0, "delay": 0},
       "preset": "/Presets/Mine.json",
-      "sound": {"pads": [{"pad": 9, "sample": "/Kits/Mine/kick.wav"}]},
-      "patterns": [{"pattern": 1, "steps": 16, "notes": [[0, 24, 44, 100, 100]]}]
+      "sound": {
+        "voicing": "poly",
+        "glide_ms": 0,
+        "pads": [{"slot": 9, "pad": 9, "sample": "/Kits/Mine/kick.wav"}]
+      },
+      "patterns": [{"pattern": 1, "steps": 16, "direction": 0, "notes": [[0, 24, 44, 100, 100]]}]
     }
   ],
   "scenes": [{"scene": 1, "patterns": [1, 1, 1, 1, 1, 1, 1, 1]}],
-  "song": [{"scene": 1, "repeats": 4}]
+  "mixes": [],
+  "song": [{"scene": 1, "repeats": 4}],
+  "loop": [1, 0],
+  "inserts": [],
+  "returns": {"level": 70, "size": 60, "tone": 45, "echo": 60, "time": 7, "feedback": 35, "ping_pong": false}
 }
 ```
 
-`type` is one of the presets' types, and `sound` holds what a preset of
-that type holds, without its first two fields. A note's `key` is 36 for pad 1 up to 51 for
-pad 16, and on up to 99 for a sampler's slice 64. Track and scene names, effects and the rest of #33 are not in it yet.
+**A track.** `type` is one of the presets' types. `solo` is there if it was soloed.
+`priority` is `normal`, `high` or `low`, `output` is `main`, `out1`, `out2` or `out3`.
+`play`, where chords or the arpeggiator are set: `chords`, `arp`, `hold`, `chord`,
+`inversion`, `mode`, `rate`, `strum`, `octaves`, `gate`.
+
+**Its sound** is what a preset of that type holds (`voicing`, `glide_ms`, `settings` and the
+list under its name), with these differences:
+
+- Every sound has all of its own settings, and `slot`, its place among the track's 256. A
+  kit's also say which `pad`.
+- `start`, `end` and `loop` count moments of the sample as Shokado plays it: the file's frames,
+  but at 48 kHz for a file with a higher rate. So they are kept when a sample is missing.
+
+**Modulation**, where there is any: `attack`, `decay`, `lfos` as `[shape, rate, restart]` for
+each, and `amounts`, a `source` from 1 with `to`, one number for each of the 8 destinations.
+
+**A pattern** has `steps`, `direction` (0 forwards, 1 backwards, 2 both ways), `notes`, and
+where it has them `lanes` (`lane` 1 or 2, with 128 `values`) and `glitches` (`number`,
+`repeats`, `spacing`, `level`, `into`, `back`, `drop`). A note is `[start, length, key,
+velocity, chance]`, start and length in ticks, 96 to a quarter note. Two more may follow: when
+it plays (0 is by its chance), and the number of its glitch. A note's `key` is 36 for pad 1 up
+to 51 for pad 16, and on up to 99 for a sampler's slice 64.
+
+**Scenes and song.** `mixes` has the mix that a scene remembers: `scene`, `saved`, `muted` (a
+bit for each track), `keeps`, `when`, `with`, `over`, `fill`, and `volume` and `pan` for the 8
+tracks. `loop` is the first and the last part that the song repeats, a last of 0 being the
+song's end.
+
+**Effects.** `inserts` lists them: `track` (9 is the master) and `insert` with `slot` (1 or 2),
+`effect` (its name, as on the screen), `on`, four `settings`, `ping_pong` and `sidechain`.
+`returns` is what the two sends are set to.
+
+Track and scene names aren't saved yet.
 
 ## Loading
 
@@ -163,7 +213,6 @@ The preset browser on the bento (Inst, Presets) finds these files too.
 | In the format | Today |
 |---|---|
 | Any number of zones | 256 sounds a track, 1024 samples a project |
-| Project files in JSON | not read yet: projects are saved in Shokado's own text format |
 | `gain_db` above 6 | 6 dB is the most |
 | `voices` above 1, `velocity`, `drive` | skipped |
 
