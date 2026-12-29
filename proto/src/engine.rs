@@ -13,6 +13,7 @@ use crate::limiter::Limiter;
 use crate::project::*;
 use crate::sends::Returns;
 use crate::stream::{in_file, Need, Streamed, RING};
+use crate::transition::{self, Coming, Way};
 use crate::wavetable::{self, Oscillators};
 
 /// Sounds at once. More than [`MOST`] fade the oldest out, and the spare ones leave room
@@ -887,6 +888,18 @@ impl Lane {
 mod play;
 use play::{Waiting, WAITING};
 
+/// The part of the song after this one.
+fn next_part(project: &Project, part: usize) -> usize {
+    let (from, to) = project.song_loop();
+    // Started behind the loop, it goes on to the song's end first.
+    let over = part + 1 == to || part + 1 >= usize::from(project.song_len);
+    if over {
+        from
+    } else {
+        part + 1
+    }
+}
+
 /// Where the chance of notes starts, and how loud it is before it is told.
 const SEED: u32 = 0x2545_F491;
 const QUIET: u32 = 5;
@@ -899,6 +912,12 @@ pub struct Engine {
     arps: [Arp; TRACKS],
     waiting: [Option<Waiting>; WAITING],
     lanes: [Lane; TRACKS],
+    /// The scene that was asked for and when, until its patterns have started. And when the
+    /// song's part began.
+    scene_next: Option<(u8, u32)>,
+    part_start: u32,
+    /// What the sweep's filter remembers.
+    sweep: effects::State,
     block: [[f32; 2]; BLOCK],
     block_at: usize,
     playing: bool,
@@ -964,6 +983,9 @@ impl Engine {
             arps: [Arp::NONE; TRACKS],
             waiting: [None; WAITING],
             lanes: [Lane::FIRST; TRACKS],
+            scene_next: None,
+            part_start: 0,
+            sweep: effects::State::NONE,
             block: [[0.0; 2]; BLOCK],
             block_at: BLOCK,
             playing: false,
@@ -1013,6 +1035,9 @@ impl Engine {
             addr_of_mut!((*new).arps).write([Arp::NONE; TRACKS]);
             addr_of_mut!((*new).waiting).write([None; WAITING]);
             addr_of_mut!((*new).lanes).write([Lane::FIRST; TRACKS]);
+            addr_of_mut!((*new).scene_next).write(None);
+            addr_of_mut!((*new).part_start).write(0);
+            addr_of_mut!((*new).sweep).write(effects::State::NONE);
             addr_of_mut!((*new).block).write_bytes(0, 1);
             addr_of_mut!((*new).block_at).write(BLOCK);
             addr_of_mut!((*new).playing).write(false);
@@ -1215,6 +1240,8 @@ impl Engine {
     /// Change the pattern: now when stopped, otherwise when the one playing ends.
     pub fn queue(&mut self, track: usize, pattern: usize) {
         if pattern < PATTERNS {
+            // A single pattern is not a change of scene.
+            self.scene_next = None;
             let lane = &mut self.lanes[track];
             if self.playing {
                 (lane.next, lane.soon) = (Some(pattern as u8), false);
@@ -1229,7 +1256,51 @@ impl Engine {
             for (track, pattern) in patterns.iter().enumerate() {
                 self.queue(track, usize::from(*pattern));
             }
+            if self.playing {
+                self.scene_next = Some((scene as u8, self.tick));
+            }
         }
+    }
+
+    /// The change of scene that is ahead, if one is.
+    fn coming(&self, project: &Project) -> Option<Coming> {
+        if let Some(part) = self.song {
+            let scene = project.song[next_part(project, part)].scene;
+            return Some(Coming {
+                scene: usize::from(scene),
+                end: self.part_end,
+                known: self.part_start,
+            });
+        }
+        let (scene, known) = self.scene_next?;
+        // When the last of the tracks has changed.
+        let end = self
+            .lanes
+            .iter()
+            .zip(&project.tracks)
+            .filter(|(lane, _)| lane.next.is_some())
+            .map(|(lane, track)| {
+                if lane.soon {
+                    return self.tick.next_multiple_of(BAR);
+                }
+                let long = track.patterns[usize::from(lane.pattern)].ticks().max(1);
+                let played = self.tick.saturating_sub(lane.origin);
+                lane.origin + played.div_ceil(long).max(1) * long
+            })
+            .max()?;
+        Some(Coming {
+            scene: usize::from(scene),
+            end,
+            known,
+        })
+    }
+
+    /// What is heard of a change of scene at this tick.
+    fn way(&self, project: &Project, tick: u32) -> Option<Way> {
+        if !self.playing || self.counting > 0 {
+            return None;
+        }
+        self.coming(project)?.way(project, tick)
     }
 
     /// What waits for its pattern to end starts at the next bar instead.
@@ -1243,6 +1314,7 @@ impl Engine {
     pub fn play(&mut self, project: &Project, song: bool) {
         (self.playing, self.tick, self.heard) = (true, 0, [None; HEARD]);
         self.counting = 0;
+        self.scene_next = None;
         // The first tick is right now.
         self.count = TICK;
         for lane in &mut self.lanes {
@@ -1291,6 +1363,7 @@ impl Engine {
     pub fn stop(&mut self) {
         self.playing = false;
         self.counting = 0;
+        self.scene_next = None;
         self.block_at = BLOCK;
         self.arps = [Arp::NONE; TRACKS];
         self.waiting = [None; WAITING];
@@ -1348,6 +1421,7 @@ impl Engine {
             (lane.pattern, lane.next, lane.origin) = (pattern as u8, None, self.tick);
             longest = longest.max(track.patterns[pattern].ticks());
         }
+        self.part_start = self.tick;
         self.part_end = self.tick + longest * u32::from(repeats.max(1));
     }
 
@@ -1657,12 +1731,14 @@ impl Engine {
         }
         if let Some(part) = self.song {
             if tick >= self.part_end {
-                let (from, to) = project.song_loop();
-                // Started behind the loop, it goes on to the song's end first.
-                let over = part + 1 == to || part + 1 >= usize::from(project.song_len);
-                self.start_part(project, if over { from } else { part + 1 });
+                self.start_part(project, next_part(project, part));
             }
         }
+        // Looked at before the lanes move on.
+        let fill = match self.way(project, tick) {
+            Some(Way::Fill { track, pattern, at }) => Some((track, pattern, at)),
+            _ => None,
+        };
         for (number, track) in project.tracks.iter().enumerate() {
             let lane = &mut self.lanes[number];
             let mut pattern = &track.patterns[usize::from(lane.pattern)];
@@ -1676,7 +1752,14 @@ impl Engine {
                     pattern = &track.patterns[usize::from(next)];
                 }
             }
-            let now = tick - lane.origin;
+            let mut now = tick - lane.origin;
+            // A drum fill, unless the track is in the new scene already.
+            let filled = fill.filter(|(drums, ..)| *drums == number);
+            if let Some((_, instead, at)) = filled {
+                if self.song.is_some() || lane.next.is_some() {
+                    (pattern, now) = (&track.patterns[instead], at);
+                }
+            }
             for note in pattern.notes() {
                 // Notes after the end of a shortened pattern wait there.
                 if u32::from(note.start) >= pattern.ticks() {
@@ -1799,6 +1882,7 @@ impl Engine {
     /// its effects forget.
     fn run_effects(&mut self, source: &Source, apart: u32) {
         let project = source.project;
+        let way = self.way(project, self.tick.saturating_sub(1));
         for track in 0..TRACKS {
             if apart & (1 << track) == 0 {
                 self.effects[track] = [effects::State::NONE; 2];
@@ -1809,6 +1893,10 @@ impl Engine {
             let goes = &project.tracks[track];
             if goes.output == MAIN {
                 self.returns.take(project, track, &self.buses[track]);
+                if let Some(Way::Echo(share)) = way {
+                    self.returns
+                        .throw(transition::thrown(share), &self.buses[track]);
+                }
             }
             let mix = mix_of(&mut self.block, &mut self.direct, goes);
             for (out, added) in mix.iter_mut().zip(&self.buses[track]) {
@@ -1825,9 +1913,21 @@ impl Engine {
             }
         }
         self.run_chain(project, TRACKS);
+        self.run_sweep(project);
         let raw = meter(&mut self.levels[MASTER_METER], &self.block, self.master);
         if raw > 1.0 {
             self.clipped = CLIP_SHOWN;
+        }
+    }
+
+    /// The sweep on the whole mix, on the way into a scene that asks for one.
+    fn run_sweep(&mut self, project: &Project) {
+        match self.way(project, self.tick.saturating_sub(1)) {
+            Some(Way::Sweep(share)) => {
+                let filter = transition::sweep(share);
+                self.sweep.run(filter, project.tempo, &mut self.block, None);
+            }
+            _ => self.sweep = effects::State::NONE,
         }
     }
 

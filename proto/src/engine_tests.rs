@@ -1,7 +1,8 @@
 use super::*;
 use crate::click;
 use crate::project::boxed;
-use crate::{instrument, slices};
+use crate::transition::{Coming, Way};
+use crate::{instrument, slices, transition};
 
 const HIGH: i16 = 16384;
 
@@ -1500,4 +1501,96 @@ fn many_loud_notes_are_turned_down_and_not_bent() {
     assert!(mix > 1.5, "{mix}");
     let turned = mix * setup.engine.limiters[0].at(1.0);
     assert!((turned - crate::limiter::LOUDEST).abs() < 0.001);
+}
+
+/// A song of one bar of one scene, then one of another that comes in with this.
+fn two_parts(transition: u8) -> Setup {
+    let mut setup = Setup::new();
+    let project = &mut setup.project;
+    project.scene_count = 2;
+    project.scenes[1] = [1; TRACKS];
+    project.mixes[1].transition = transition;
+    project.song_len = 2;
+    project.song[0] = Part {
+        scene: 0,
+        repeats: 1,
+    };
+    project.song[1] = Part {
+        scene: 1,
+        repeats: 1,
+    };
+    setup
+}
+
+/// Ticks that go by in so many moments at the tempo of a new project.
+fn moments(project: &Project, ticks: u32) -> usize {
+    (u64::from(ticks) * u64::from(RATE) * 600 / (u64::from(project.tempo) * u64::from(BEAT)))
+        as usize
+}
+
+#[test]
+fn a_drum_fill_leads_into_its_scene() {
+    let mut setup = two_parts(transition::FILL);
+    setup.project.mixes[1].fill = 2;
+    setup.project.mixes[1].length = 0; // half a bar
+                                       // The fill is a pattern of a bar with the short sound on its last step.
+    setup.note(2, 15, FIRST_PAD + 1);
+    setup.engine.play(&setup.project, true);
+    let bar = moments(&setup.project, BAR);
+    let step = moments(&setup.project, STEP);
+    let first = setup.hear(bar);
+    let loud = |heard: &[f32]| heard.iter().position(|value| *value > 0.25);
+    let at = loud(&first).expect("no fill");
+    assert!(at.abs_diff(bar - step) < 2 * BLOCK, "{at}");
+    // In the new scene nothing is played.
+    let second = setup.hear(bar);
+    assert_eq!(loud(&second[2 * BLOCK..]), None);
+}
+
+#[test]
+fn the_ways_in_are_heard_only_on_the_way() {
+    let project = two_parts(transition::SWEEP).project;
+    let coming = Coming {
+        scene: 1,
+        end: 2 * BAR,
+        known: 0,
+    };
+    assert_eq!(coming.way(&project, BAR - 1), None);
+    assert!(matches!(coming.way(&project, BAR), Some(Way::Sweep(_))));
+    assert_eq!(coming.way(&project, 2 * BAR - 1), Some(Way::Sweep(1.0)));
+    assert_eq!(coming.way(&project, 2 * BAR), None);
+    // Asked for late, it takes what there is.
+    let late = Coming {
+        known: 2 * BAR - 10,
+        ..coming
+    };
+    assert_eq!(late.way(&project, 2 * BAR - 11), None);
+    assert!(late.way(&project, 2 * BAR - 10).is_some());
+}
+
+#[test]
+fn the_sweep_takes_the_low_end_and_the_echo_rings_on() {
+    let loudness = |transition| {
+        let mut setup = two_parts(transition);
+        setup.project.mixes[1].length = 1;
+        let mut memory = vec![0i16; effects::MEMORY].into_boxed_slice();
+        memory.fill(0);
+        setup.engine.set_delay_memory(Box::leak(memory));
+        setup.engine.play(&setup.project, true);
+        // A long steady value: all low end.
+        setup.on(FIRST_PAD);
+        let bar = moments(&setup.project, BAR);
+        let before = setup.hear(bar - 4 * BLOCK);
+        let level = |heard: &[f32]| heard.iter().map(|value| value.abs()).sum::<f32>();
+        let late = level(&before[before.len() - 2000..]);
+        setup.hear(8 * BLOCK);
+        setup.engine.cut_track(0);
+        (late, level(&setup.hear(bar / 2)))
+    };
+    let (plain, after) = loudness(transition::NOTHING);
+    assert!(plain > 900.0 && after < 1.0, "{plain} {after}");
+    let (swept, _) = loudness(transition::SWEEP);
+    assert!(swept < plain / 4.0, "{swept} {plain}");
+    let (_, rings) = loudness(transition::ECHO);
+    assert!(rings > 100.0, "{rings}");
 }

@@ -451,8 +451,11 @@ pub struct SceneMix {
     pub keeps: u8,
     /// 0 at the pattern's end, 1 at the next bar.
     pub comes_in: u8,
-    /// What is heard on the way in. Nothing plays it yet.
+    /// What is heard on the way in, see [`crate::transition`].
     pub transition: u8,
+    /// Over how long, and the pattern of the drum track that is the fill.
+    pub length: u8,
+    pub fill: u8,
     pub volume: [u8; TRACKS],
     pub pan: [i8; TRACKS],
 }
@@ -464,6 +467,8 @@ impl SceneMix {
         keeps: 0b111,
         comes_in: 0,
         transition: 0,
+        length: 1,
+        fill: 1,
         volume: [100; TRACKS],
         pan: [0; TRACKS],
     };

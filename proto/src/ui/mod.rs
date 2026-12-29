@@ -39,7 +39,7 @@ pub use lights::Lit;
 use looks::Look;
 use presets::Browser;
 pub use presets::{Entry, Listing, Trial, BESIDE, ENTRIES};
-pub use scenes::{SceneSound, COMES_IN, TRANSITIONS};
+pub use scenes::{SceneSound, COMES_IN};
 
 pub const WIDTH: usize = 1280;
 pub const HEIGHT: usize = 480;

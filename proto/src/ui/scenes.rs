@@ -1,14 +1,51 @@
 //! A scene is more than its patterns: it can remember how the mix sounds, and says how it
-//! comes in. The transitions make no sound yet, and the effects' part isn't saved in the project.
+//! comes in. The effects' part of the mix isn't saved in the project.
 
 use super::canvas::*;
 use super::draw::Style;
 use super::*;
+use crate::transition;
 
 /// When a scene starts.
 pub const COMES_IN: [&str; 2] = ["Pattern end", "Next bar"];
-/// What is heard on the way into it.
-pub const TRANSITIONS: [&str; 4] = ["Nothing", "Filter sweep", "Drum fill", "Echo tail"];
+/// What can be heard on the way into it, in the order the knob goes: then a drum fill out of
+/// each of the drum track's patterns.
+pub(super) const WITH: [u8; 3] = [transition::NOTHING, transition::SWEEP, transition::ECHO];
+pub(super) const WITHS: usize = WITH.len() + PATTERNS;
+
+/// The knob's place for what a scene has.
+pub(super) fn with_at(mix: &SceneMix) -> usize {
+    if mix.transition == transition::FILL {
+        return WITH.len() + usize::from(mix.fill).min(PATTERNS - 1);
+    }
+    WITH.iter()
+        .position(|with| *with == mix.transition)
+        .unwrap_or(0)
+}
+
+/// Give a scene what is at this place.
+pub(super) fn set_with(mix: &mut SceneMix, at: usize) {
+    match WITH.get(at) {
+        Some(with) => mix.transition = *with,
+        None => {
+            mix.transition = transition::FILL;
+            mix.fill = (at - WITH.len()).min(PATTERNS - 1) as u8;
+        }
+    }
+}
+
+fn with_name(mix: &SceneMix) -> Text {
+    let name = match mix.transition {
+        transition::SWEEP => "Filter sweep",
+        transition::ECHO => "Echo tail",
+        transition::FILL => {
+            let letter = (b'A' + mix.fill.min(PATTERNS as u8 - 1)) as char;
+            return text(format_args!("Fill {letter}"));
+        }
+        _ => "Nothing",
+    };
+    text(format_args!("{name}"))
+}
 /// What a scene can keep of the sound.
 pub(super) const KEPT: [&str; 3] = ["Mutes", "Levels", "Effects"];
 
@@ -118,22 +155,32 @@ impl Ui {
         }
         let name = self.extras.scene_names[self.scene];
         let mix = studio.project.mixes[self.scene];
+        let with = with_name(&mix);
+        let long = transition::LENGTHS.len();
+        let over = transition::LENGTH_NAMES[usize::from(mix.length).min(long - 1)];
         let choices = [
             (
                 "Comes in",
                 COMES_IN[usize::from(mix.comes_in) % COMES_IN.len()],
+                TEXT,
             ),
+            ("With", with.as_str(), TEXT),
             (
-                "With",
-                TRANSITIONS[usize::from(mix.transition) % TRANSITIONS.len()],
+                "Over",
+                over,
+                if mix.transition == transition::NOTHING {
+                    DIM
+                } else {
+                    TEXT
+                },
             ),
         ];
-        for (column, (title, value)) in choices.into_iter().enumerate() {
+        for (column, (title, value, ink)) in choices.into_iter().enumerate() {
             let rect = Rect::new(column as i32 * 160 + 4, 302, 152, 96);
             canvas.round(rect, 8, PANEL);
             let line = |y, high| Rect::new(rect.x + 12, y, rect.wide - 16, high);
             canvas.text(line(308, 26), title, Face::S19, DIM, Align::Left);
-            canvas.text(line(340, 44), value, Face::B26, TEXT, Align::Left);
+            canvas.text(line(340, 44), value, Face::B26, ink, Align::Left);
         }
         let title = text(format_args!("{} brings back its", name.as_str()));
         let at = Rect::new(492, 274, 440, 26);
@@ -144,13 +191,16 @@ impl Ui {
             let style = Style::on(on, Style::Plain);
             self.push_button(canvas, rect, (label, Face::B26), style, Tap::Keep(n as u8));
         }
-        let note = if mix.saved != 0 {
-            "Transitions make no sound yet"
-        } else {
-            "No mix saved: use the menu"
-        };
-        let at = Rect::new(800, 404, 468, 26);
-        canvas.text(at, note, Face::S19, DIM, Align::Right);
+        if mix.saved == 0 {
+            let at = Rect::new(800, 404, 468, 26);
+            canvas.text(
+                at,
+                "No mix saved: use the menu",
+                Face::S19,
+                DIM,
+                Align::Right,
+            );
+        }
     }
 
     fn draw_scene(&mut self, canvas: &mut Canvas, studio: &Studio, scene: usize, rect: Rect) {
@@ -194,5 +244,26 @@ impl Ui {
 
     pub(super) fn tap_keep(&mut self, what: u8, project: &mut Project) {
         project.mixes[self.scene].keeps ^= 1 << what;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_knob_goes_through_all_the_ways_in() {
+        let mut mix = SceneMix::EMPTY;
+        let mut names = Vec::new();
+        for at in 0..WITHS {
+            set_with(&mut mix, at);
+            assert_eq!(with_at(&mix), at);
+            names.push(with_name(&mix).as_str().to_string());
+        }
+        assert_eq!(
+            names[..4],
+            ["Nothing", "Filter sweep", "Echo tail", "Fill A"]
+        );
+        assert_eq!(names.last().map(String::as_str), Some("Fill H"));
     }
 }

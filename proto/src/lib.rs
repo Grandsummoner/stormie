@@ -43,6 +43,7 @@ pub mod stream;
 pub mod system;
 pub mod tables;
 pub mod temperature;
+pub mod transition;
 pub mod ui;
 pub mod wav;
 pub mod wavetable;

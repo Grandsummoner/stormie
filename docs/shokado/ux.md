@@ -477,6 +477,27 @@ it sounds and how you get there, Song is in what order.
 - On the way in there can be a filter sweep, a drum fill or an echo tail.
 - Saving what is playing as a scene, in the menu, also saves the mix.
 
+The transitions, decided by the user on 2026-12-27 (#52), built on 2026-12-29, not tried on the
+bento:
+
+- They lead up to the new scene, in the last 1/2, 1, 2 or 4 bars before it starts, as the scene
+  says. With less time left, they use what there is.
+- A drum fill is a pattern of the drum track that you write. The scene names which.
+- On the Scene page, knob 1 is "Comes in", knob 2 "With" (nothing, filter sweep, echo tail, fill
+  A to H) and knob 3 "Over".
+- They also happen in the song, before a part whose scene asks for one.
+
+Claude's choices:
+
+- The sweep is a high pass on the master mix that takes the low end away more and more, so that
+  the new scene comes in with all of it. Tracks sent to Out 2 or 3 alone don't get it.
+- The echo tail throws every track of the master mix into the send delay, more and more. It
+  uses the delay's time, feedback and level.
+- The fill is played by the first drum track that has notes in that pattern, and ends where
+  the new scene begins.
+- A new scene has "Nothing", over 1 bar.
+- A pattern picked on the Launch page is not a change of scene, and calls off the transition.
+
 ## Presets
 
 Presets are browsed by the folders on the SD card, without categories or tags. While nothing

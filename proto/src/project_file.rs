@@ -187,8 +187,8 @@ fn write_mix(n: usize, mix: &SceneMix, to: &mut impl Write) -> fmt::Result {
     }
     writeln!(
         to,
-        "mix {n} saved={} muted={} keeps={} when={} with={}",
-        mix.saved, mix.muted, mix.keeps, mix.comes_in, mix.transition
+        "mix {n} saved={} muted={} keeps={} when={} with={} over={} fill={}",
+        mix.saved, mix.muted, mix.keeps, mix.comes_in, mix.transition, mix.length, mix.fill
     )?;
     for (track, (volume, pan)) in mix.volume.iter().zip(mix.pan).enumerate() {
         if (*volume, pan) != (100, 0) {
@@ -487,6 +487,8 @@ fn read_mix(project: &mut Project, mut words: Words) -> Result<(), Error> {
             "keeps" => mix.keeps = fit(value)?,
             "when" => mix.comes_in = fit(value)?,
             "with" => mix.transition = fit(value)?,
+            "over" => mix.length = fit(value)?,
+            "fill" => mix.fill = fit(value)?,
             _ => {}
         }
     }

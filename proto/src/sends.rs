@@ -55,6 +55,16 @@ impl<const N: usize> Returns<N> {
         }
     }
 
+    /// Throw some of a track into the delay, whatever it sends there: a scene's echo tail
+    /// (#52).
+    pub fn throw(&mut self, share: f32, sound: &[[f32; 2]; N]) {
+        self.awake = true;
+        for (delay, moment) in self.delay_in.iter_mut().zip(sound) {
+            delay[0] += moment[0] * share;
+            delay[1] += moment[1] * share;
+        }
+    }
+
     /// Add what comes back to `block`, and forget what was taken for this piece. Returns the
     /// loudest moment of what came back from the reverb and from the delay.
     pub fn give(

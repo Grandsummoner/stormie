@@ -2,12 +2,14 @@
 
 use super::pages::seq::length_words;
 use super::roll;
+use super::scenes::{set_with, with_at, WITHS};
 use super::*;
 use crate::chords::*;
 use crate::effects::{self, Time};
 use crate::engine::SampleInfo;
 use crate::instrument::*;
 use crate::system::{self, PadLevels};
+use crate::transition::LENGTHS;
 use crate::{granular, slices, wavetable};
 
 /// One thing a knob can change.
@@ -67,6 +69,8 @@ pub(super) enum Setting {
     NewKey,
     SceneWhen,
     SceneWith,
+    /// Over how long it is heard.
+    SceneOver,
     /// Number in [`KEPT`].
     SceneKeeps(u8),
     /// Which project to load.
@@ -175,7 +179,7 @@ impl Ui {
             (Page::Scene, _) => row(&[
                 SceneWhen,
                 SceneWith,
-                Nothing,
+                SceneOver,
                 SceneKeeps(0),
                 SceneKeeps(1),
                 SceneKeeps(2),
@@ -347,7 +351,9 @@ impl Ui {
                 *send = turned((*send).into(), steps, 2, 0, 100) as u8;
             }
             Return(n) => turn_return(&mut project.sends, usize::from(n), steps),
-            SceneWhen | SceneWith | SceneKeeps(_) => self.turn_scene(setting, steps, project),
+            SceneWhen | SceneWith | SceneOver | SceneKeeps(_) => {
+                self.turn_scene(setting, steps, project)
+            }
             Root => project.root = turned(project.root.into(), steps, 1, 0, 11) as u8,
             Scale => {
                 let most = SCALES.len() as i32 - 1;
@@ -389,17 +395,7 @@ impl Ui {
                 let repeats = &mut project.song[self.part].repeats;
                 *repeats = turned((*repeats).into(), steps, 1, 1, 99) as u8;
             }
-            LoopFrom | LoopTo => {
-                let (from, to) = project.song_loop();
-                let (from, to) = (from as i32, to as i32);
-                let len = i32::from(project.song_len.max(1));
-                if setting == LoopFrom {
-                    project.song_from = turned(from, steps, 1, 0, to - 1) as u8;
-                } else {
-                    let to = turned(to, steps, 1, from + 1, len);
-                    project.song_to = if to == len { 0 } else { to as u8 };
-                }
-            }
+            LoopFrom | LoopTo => turn_loop(setting, steps, project),
             Effect(n) => {
                 let insert = &mut project.inserts[self.effect_slot()][self.insert];
                 turn_effect(insert, usize::from(n), steps);
@@ -471,8 +467,12 @@ impl Ui {
                 sound.comes_in = turned(sound.comes_in.into(), steps, 1, 0, most) as u8;
             }
             Setting::SceneWith => {
-                let most = TRANSITIONS.len() as i32 - 1;
-                sound.transition = turned(sound.transition.into(), steps, 1, 0, most) as u8;
+                let at = turned(with_at(sound) as i32, steps, 1, 0, WITHS as i32 - 1);
+                set_with(sound, at as usize);
+            }
+            Setting::SceneOver => {
+                let most = LENGTHS.len() as i32 - 1;
+                sound.length = turned(sound.length.into(), steps, 1, 0, most) as u8;
             }
             Setting::SceneKeeps(what) if steps > 0 => sound.keeps |= 1 << what,
             Setting::SceneKeeps(what) => sound.keeps &= !(1 << what),
@@ -729,9 +729,11 @@ impl Ui {
                 ("Playhead", value, bar.min(100) as u8)
             }
             Brightness => percent("Screen", self.extras.brightness),
-            Output(_) | Return(_) | SceneWhen | SceneWith | SceneKeeps(_) | Root | Scale
-            | ClickLevel | CountIn | ClickOut | NewKey | PadLights | PadTouch | PadPress
-            | PadRelease | Curve | Choice | Folder | InFolder => self.show_other(setting, project),
+            Output(_) | Return(_) | SceneWhen | SceneWith | SceneOver | SceneKeeps(_) | Root
+            | Scale | ClickLevel | CountIn | ClickOut | NewKey | PadLights | PadTouch
+            | PadPress | PadRelease | Curve | Choice | Folder | InFolder => {
+                self.show_other(setting, project)
+            }
             ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
                 self.show_play(setting, project)
             }
@@ -960,9 +962,10 @@ impl Ui {
             }
             Setting::Folder => ("Folder", self.browser.folder(), 0),
             Setting::InFolder => ("In it", self.browser.place(), 0),
-            Setting::SceneWhen | Setting::SceneWith | Setting::SceneKeeps(_) => {
-                ("", Text::EMPTY, 0)
-            }
+            Setting::SceneWhen
+            | Setting::SceneWith
+            | Setting::SceneOver
+            | Setting::SceneKeeps(_) => ("", Text::EMPTY, 0),
             Setting::Root => (
                 "Root",
                 note_letter(project.root),
@@ -1083,6 +1086,19 @@ fn turn_effect(insert: &mut Insert, n: usize, steps: i32) {
 }
 
 /// The delay's time is one of the two units, and keeps to it.
+/// Where the song's loop starts and ends.
+fn turn_loop(setting: Setting, steps: i32, project: &mut Project) {
+    let (from, to) = project.song_loop();
+    let (from, to) = (from as i32, to as i32);
+    let len = i32::from(project.song_len.max(1));
+    if setting == Setting::LoopFrom {
+        project.song_from = turned(from, steps, 1, 0, to - 1) as u8;
+    } else {
+        let to = turned(to, steps, 1, from + 1, len);
+        project.song_to = if to == len { 0 } else { to as u8 };
+    }
+}
+
 fn turn_return(sends: &mut Sends, n: usize, steps: i32) {
     let value = &mut sends.returns[n];
     let (by, low, high) = match n {
