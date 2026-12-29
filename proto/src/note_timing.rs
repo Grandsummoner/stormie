@@ -79,7 +79,7 @@ mod tests {
             key,
             velocity,
             chance: 100,
-            when: 0,
+            extra: 0,
         }
     }
 

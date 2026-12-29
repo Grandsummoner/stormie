@@ -14,6 +14,9 @@
 //! slot 0 0 sample=1 root=60 ...
 //! pattern 0 0 steps=16
 //! note 0 0 start=0 length=24 key=36 velocity=127 chance=100
+//! note 0 0 start=24 length=96 key=36 velocity=127 when=2
+//! glitch 0 0 1 repeats=4 drop=-12
+//! glitched 0 0 01
 //! scene 0 0 0 0 0 0 0 0 0
 //! part 0 scene=0 repeats=4
 //! mix 0 saved=1 muted=2 keeps=7 when=1 with=0
@@ -24,6 +27,7 @@
 
 use core::fmt::{self, Write};
 
+use crate::glitch::{Glitch, GLITCHES};
 use crate::instrument;
 use crate::project::*;
 
@@ -89,15 +93,54 @@ fn write_pattern(to: &mut impl Write, of: (usize, usize), pattern: &Pattern) -> 
     for n in pattern.notes() {
         write!(
             to,
-            "note {track} {number} start={} length={} key={} velocity={} chance={}",
-            n.start, n.length, n.key, n.velocity, n.chance
+            "note {track} {number} start={} length={} key={} velocity={}",
+            n.start, n.length, n.key, n.velocity
         )?;
-        if n.when != 0 {
-            write!(to, " when={}", n.when)?;
+        // A note has a chance or a time when it plays, never both.
+        if n.when() == 0 {
+            write!(to, " chance={}", n.chance)?;
+        } else {
+            write!(to, " when={}", n.when())?;
         }
         writeln!(to)?;
     }
-    Ok(())
+    write_glitches(to, of, pattern)
+}
+
+/// The glitches that a pattern's notes have, a line each, and then which note has which:
+/// a hex digit for each note in their order, 0 for none. So the fullest project still fits.
+fn write_glitches(to: &mut impl Write, of: (usize, usize), pattern: &Pattern) -> fmt::Result {
+    let (track, number) = of;
+    let notes = pattern.notes();
+    let Some(last) = notes.iter().rposition(|note| note.glitch_number() != 0) else {
+        return Ok(());
+    };
+    for n in 1..=GLITCHES as u8 {
+        let mut used = notes.iter();
+        let Some(note) = used.find(|note| note.glitch_number() == n) else {
+            continue;
+        };
+        let glitch = pattern.glitch(note);
+        write!(to, "glitch {track} {number} {n} repeats={}", glitch.repeats)?;
+        let values = [
+            ("spacing", i32::from(glitch.spacing)),
+            ("level", glitch.level.into()),
+            ("into", glitch.start.into()),
+            ("back", glitch.backwards.into()),
+            ("drop", glitch.drop.into()),
+        ];
+        for (name, value) in values {
+            if value != 0 {
+                write!(to, " {name}={value}")?;
+            }
+        }
+        writeln!(to)?;
+    }
+    write!(to, "glitched {track} {number} ")?;
+    for note in &notes[..=last] {
+        write!(to, "{:x}", note.glitch_number())?;
+    }
+    writeln!(to)
 }
 
 /// Writes all of the project that isn't as it starts out.
@@ -309,6 +352,8 @@ pub fn read(project: &mut Project, text: &str) -> Result<(), Error> {
             "slot" => read_slot(project, words)?,
             "pattern" => read_pattern(project, words)?,
             "note" => read_note(project, words)?,
+            "glitch" => read_glitch(project, words)?,
+            "glitched" => read_glitched(project, words)?,
             "scene" => read_scene(project, words)?,
             "part" => read_part(project, words)?,
             "loop" => (project.song_from, project.song_to) = (words.number()?, words.number()?),
@@ -455,7 +500,7 @@ fn read_note(project: &mut Project, mut words: Words) -> Result<(), Error> {
         key: FIRST_PAD,
         velocity: 100,
         chance: 100,
-        when: 0,
+        extra: 0,
     };
     for pair in words.values() {
         let (name, value) = pair?;
@@ -465,12 +510,49 @@ fn read_note(project: &mut Project, mut words: Words) -> Result<(), Error> {
             "key" => note.key = fit(value)?,
             "velocity" => note.velocity = fit(value)?,
             "chance" => note.chance = fit(value)?,
-            "when" => note.when = fit(value)?,
+            "when" => note.set_when(fit(value)?),
             _ => {}
         }
     }
     if !pattern.add(note) {
         return Err(DAMAGED);
+    }
+    Ok(())
+}
+
+fn read_glitch(project: &mut Project, mut words: Words) -> Result<(), Error> {
+    let track = words.index(TRACKS)?;
+    let pattern = &mut project.tracks[track].patterns[words.index(PATTERNS)?];
+    let number = words.index(GLITCHES + 1)?;
+    let mut glitch = Glitch::NONE;
+    for pair in words.values() {
+        let (name, value) = pair?;
+        match name {
+            "repeats" => glitch.repeats = fit(value)?,
+            "spacing" => glitch.spacing = fit(value)?,
+            "level" => glitch.level = fit(value)?,
+            "into" => glitch.start = fit(value)?,
+            "back" => glitch.backwards = fit(value)?,
+            "drop" => glitch.drop = fit(value)?,
+            _ => {}
+        }
+    }
+    let place = number.checked_sub(1).ok_or(DAMAGED)?;
+    pattern.glitches[place] = glitch.fitted();
+    Ok(())
+}
+
+/// Which note has which glitch. The notes come before it.
+fn read_glitched(project: &mut Project, mut words: Words) -> Result<(), Error> {
+    let track = words.index(TRACKS)?;
+    let pattern = &mut project.tracks[track].patterns[words.index(PATTERNS)?];
+    let digits = words.0.next().ok_or(DAMAGED)?;
+    if digits.len() > pattern.notes().len() {
+        return Err(DAMAGED);
+    }
+    for (note, digit) in pattern.notes.iter_mut().zip(digits.chars()) {
+        let number = digit.to_digit(16).ok_or(DAMAGED)?;
+        note.set_glitch_number(number as u8);
     }
     Ok(())
 }
@@ -665,9 +747,18 @@ mod tests {
             length: 1,
             key: 127,
             velocity: 1,
-            chance: 50,
-            when: 12,
+            chance: 100,
+            extra: 12,
         });
+        let glitch = Glitch {
+            repeats: 16,
+            spacing: 2,
+            level: 1,
+            start: 95,
+            backwards: 1,
+            drop: -24,
+        };
+        assert!(track.patterns[7].set_glitch(0, glitch));
         // An empty pattern that has a direction is saved too.
         track.patterns[6].direction = 2;
         project.scenes[3] = [7, 0, 0, 0, 0, 0, 0, 7];
@@ -683,8 +774,10 @@ mod tests {
         back.tempo = 1; // must not stay
         read(&mut back, &first).unwrap();
         assert_eq!(text(&back), first);
-        assert_eq!(back.tracks[7].patterns[7].notes()[0].when, 12);
+        assert_eq!(back.tracks[7].patterns[7].notes()[0].when(), 12);
         assert_eq!(back.tracks[7].patterns[6].direction, 2);
+        let pattern = &back.tracks[7].patterns[7];
+        assert_eq!(pattern.glitch(&pattern.notes()[0]), glitch);
         assert_eq!(back.song_loop(), (1, 2));
         assert_eq!(back.tracks[7].slots[15], project.tracks[7].slots[15]);
         assert_eq!(back.samples[1].as_str(), "/Kits/Grüße.wav");
@@ -760,7 +853,7 @@ mod tests {
             key: u8::MAX,
             velocity: u8::MAX,
             chance: u8::MAX,
-            when: 0,
+            extra: 0,
         };
         for track in &mut project.tracks {
             (track.kind, track.volume, track.pan, track.mute) =
@@ -768,7 +861,22 @@ mod tests {
             track.slots = [slot; SOUNDS];
             for pattern in &mut track.patterns {
                 pattern.steps = u16::MAX;
+                pattern.direction = u8::MAX;
                 while pattern.add(note) {}
+                // Every note glitched in every way.
+                let glitch = Glitch {
+                    repeats: 16,
+                    spacing: 2,
+                    level: 2,
+                    start: 95,
+                    backwards: 1,
+                    drop: -24,
+                };
+                assert!(pattern.set_glitch(0, glitch));
+                pattern.glitches = [glitch; GLITCHES];
+                for (at, note) in pattern.notes.iter_mut().enumerate() {
+                    note.set_glitch_number((at % GLITCHES) as u8 + 1);
+                }
             }
         }
         project.scenes = [[u8::MAX; TRACKS]; SCENES];

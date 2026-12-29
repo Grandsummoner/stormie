@@ -1246,7 +1246,7 @@ fn a_jam_becomes_the_song() {
             key: FIRST_PAD,
             velocity: 100,
             chance: 100,
-            when: 0,
+            extra: 0,
         });
     }
     setup.press(buttons::LAUNCH);
@@ -1396,7 +1396,7 @@ fn the_notes_are_quantized_from_the_menu() {
         key: 36,
         velocity: 100,
         chance: 100,
-        when: 0,
+        extra: 0,
     });
     setup.tap(Tap::Menu);
     setup.tap(Tap::Question(Question::Quantize));
@@ -1434,7 +1434,7 @@ fn two_notes_to_select() -> Setup {
             key: FIRST_PAD,
             velocity: 100,
             chance: 100,
-            when: 0,
+            extra: 0,
         });
     }
     setup.tap(Tap::Select);
@@ -1928,4 +1928,31 @@ fn the_chance_knob_goes_on_to_the_times_round_and_a_fill_is_asked_for() {
     setup.tap(Tap::Menu);
     setup.tap(Tap::Fill);
     assert!(setup.engine.filling);
+}
+
+#[test]
+fn the_glitch_tab_changes_the_selected_note() {
+    let mut setup = two_notes_to_select();
+    setup.tap(Tap::Select);
+    setup.press(SEQ);
+    assert_eq!(setup.ui.tabs[Page::Seq as usize], 1);
+    setup.tap(Tap::Grid);
+    setup.ui.note = Some((0, FIRST_PAD));
+    // The first turn only shows what the knobs do.
+    for steps in [1, 3] {
+        setup.with(|ui, studio| ui.knob(2, steps, studio));
+    }
+    let pattern = &setup.project.tracks[0].patterns[0];
+    assert_eq!(pattern.glitch(&pattern.notes()[0]).repeats, 4);
+    assert!(pattern.glitch(&pattern.notes()[1]).is_none());
+    // Copied and pasted with the note.
+    setup.press(SEQ);
+    setup.tap(Tap::Select);
+    let low = 420;
+    setup.drag((160, low - 30), (750, low));
+    setup.tap(Tap::Notes(NoteAction::Duplicate));
+    let pattern = &setup.project.tracks[0].patterns[0];
+    let glitched = pattern.notes().iter();
+    let glitched = glitched.filter(|note| pattern.glitch(note).repeats == 4);
+    assert_eq!(glitched.count(), 2);
 }

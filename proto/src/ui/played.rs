@@ -140,7 +140,7 @@ impl Played {
                     key: hit.key,
                     velocity: hit.velocity,
                     chance: 100,
-                    when: 0,
+                    extra: 0,
                 });
             }
         }

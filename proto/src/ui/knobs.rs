@@ -19,6 +19,13 @@ pub(super) enum Setting {
     TrackVolume(u8),
     TrackPan(u8),
     TrackSend(u8),
+    /// The six of a note's glitch.
+    Strikes,
+    Spacing,
+    Fade,
+    Into,
+    Backwards,
+    Drop,
     Start,
     End,
     Pitch,
@@ -216,6 +223,16 @@ impl Ui {
             (Page::Inst, FILTER_TAB) => row(&[FilterKind, Cutoff, Resonance]),
             (Page::Inst, PLAY_TAB) => self.play_settings(),
             (Page::Inst, _) => row(&[Folder, InFolder]),
+            (Page::Seq, GLITCH_TAB) => [
+                ScrollTime,
+                ScrollPitch,
+                Strikes,
+                Spacing,
+                Fade,
+                Into,
+                Backwards,
+                Drop,
+            ],
             (Page::Seq, _) => [
                 ScrollTime,
                 ScrollPitch,
@@ -406,6 +423,11 @@ impl Ui {
                 let number = studio.engine.pattern(self.track);
                 let pattern = &mut project.tracks[self.track].patterns[number];
                 self.turn_note(setting, steps, pattern);
+            }
+            Strikes | Spacing | Fade | Into | Backwards | Drop => {
+                let number = studio.engine.pattern(self.track);
+                let pattern = &mut project.tracks[self.track].patterns[number];
+                self.turn_glitch(setting, steps, pattern);
             }
             ScrollTime | ScrollPitch | ZoomTime | ZoomPitch => {
                 let number = studio.engine.pattern(self.track);
@@ -712,6 +734,7 @@ impl Ui {
             Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
             Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
             | Release | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
+            Strikes | Spacing | Fade | Into | Backwards | Drop => self.show_glitch(setting, studio),
             Velocity => number("Velocity", self.velocity.into(), 127),
             Length => self.show_length(studio),
             Chance if self.when == when::ALWAYS => percent("Chance", self.chance),
@@ -786,7 +809,9 @@ impl Ui {
                     self.track_name(project, usize::from(n))
                 }
                 // Say which note a finger is on.
-                Velocity | Length | Chance if self.press.is_some() => {
+                Velocity | Length | Chance | Strikes | Spacing | Fade | Into | Backwards | Drop
+                    if self.press.is_some() =>
+                {
                     let note = self.note.map_or(0, |(_, key)| key);
                     text(format_args!("{} {}", note_name(note).as_str(), name))
                 }

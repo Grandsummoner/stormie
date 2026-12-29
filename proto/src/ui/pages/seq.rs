@@ -2,6 +2,7 @@
 
 use core::fmt::Write;
 
+use crate::glitch::Glitch;
 use crate::ui::canvas::*;
 use crate::ui::draw::Style;
 use crate::ui::knobs::note_name;
@@ -273,8 +274,12 @@ impl Ui {
                     room -= 16;
                 }
             }
-            if (note.chance < 100 || note.when != when::ALWAYS) && room >= 36 {
-                let chance = match note.when {
+            let glitch = pattern.glitch(note);
+            if !glitch.is_none() {
+                draw_glitch(canvas, bar, &glitch);
+            }
+            if (note.chance < 100 || note.when() != when::ALWAYS) && room >= 36 {
+                let chance = match note.when() {
                     when::ALWAYS => text(format_args!("{} %", note.chance)),
                     of_round => text(format_args!("{}", when::words(of_round))),
                 };
@@ -282,6 +287,19 @@ impl Ui {
                 canvas.text(at, chance.as_str(), Face::B14, INK, Align::Right);
             }
         }
+    }
+}
+
+/// Over a glitched note: a line where it is struck again, and a mark for the rest, under
+/// its top edge.
+fn draw_glitch(canvas: &mut Canvas, bar: Rect, glitch: &Glitch) {
+    for n in 1..glitch.repeats {
+        let at = glitch.time(n, bar.wide.max(0) as u32) as i32;
+        canvas.fill(Rect::new(bar.x + at - 1, bar.y, 2, bar.high), INK);
+    }
+    // Backwards, started late, or falling or rising: a stripe along the top.
+    if glitch.backwards != 0 || glitch.start > 0 || glitch.drop != 0 {
+        canvas.fill(Rect::new(bar.x + 2, bar.y, bar.wide - 4, 4), WHITE);
     }
 }
 

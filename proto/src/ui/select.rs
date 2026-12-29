@@ -3,6 +3,7 @@
 
 use super::roll::View;
 use super::*;
+use crate::glitch::{Glitch, GLITCHES};
 
 /// The chosen notes of one pattern, and what was copied. The second core draws from a copy of
 /// the screens' state, which has little room, so this is kept small.
@@ -20,6 +21,8 @@ pub(super) struct Selection {
     /// The steps of the pattern that was copied, 0 if only notes were.
     steps: u16,
     direction: u8,
+    /// Of the pattern they are from: the copied notes name them by number.
+    glitches: [Glitch; GLITCHES],
 }
 
 const NO_NOTE: Note = Note {
@@ -28,7 +31,7 @@ const NO_NOTE: Note = Note {
     key: 0,
     velocity: 0,
     chance: 0,
-    when: 0,
+    extra: 0,
 };
 
 /// Write them where they are to be: too big for the stack.
@@ -47,6 +50,7 @@ pub(super) unsafe fn write_new(at: *mut Selection) {
         copied_count: 0,
         steps: 0,
         direction: 0,
+        glitches: [Glitch::NONE; GLITCHES],
     }
 }
 
@@ -121,6 +125,7 @@ impl Selection {
             }
         }
         (self.copied_count, self.steps) = (count, 0);
+        self.glitches = pattern.glitches;
     }
 
     pub(super) fn delete(&mut self, of: (usize, usize), pattern: &mut Pattern) {
@@ -167,7 +172,14 @@ impl Selection {
             let room = ticks - u32::from(note.start);
             note.length = u32::from(note.length).min(room) as u16;
             let place = pattern.notes().len();
+            // Its number is of the list it was copied from.
+            let glitch = match usize::from(note.glitch_number()).checked_sub(1) {
+                Some(number) => self.glitches[number],
+                None => Glitch::NONE,
+            };
+            note.set_glitch_number(0);
             if pattern.add(note) {
+                pattern.set_glitch(place, glitch);
                 self.add(of, place);
             } else {
                 left_out += 1;
@@ -202,7 +214,7 @@ impl Selection {
         let notes = pattern.notes();
         self.copied[..notes.len()].copy_from_slice(notes);
         (self.copied_count, self.steps) = (notes.len(), pattern.steps.max(1));
-        self.direction = pattern.direction;
+        (self.direction, self.glitches) = (pattern.direction, pattern.glitches);
     }
 
     /// Put the copied pattern in place of this one. False if no pattern was copied.
@@ -213,7 +225,7 @@ impl Selection {
         let count = self.copied_count;
         pattern.notes[..count].copy_from_slice(&self.copied[..count]);
         (pattern.steps, pattern.count) = (self.steps, count as u16);
-        pattern.direction = self.direction;
+        (pattern.direction, pattern.glitches) = (self.direction, self.glitches);
         self.clear();
         true
     }

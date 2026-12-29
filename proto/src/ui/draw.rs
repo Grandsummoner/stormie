@@ -207,7 +207,8 @@ impl Ui {
                 continue;
             }
             // The knob turned last, or all that change the note under a finger.
-            let held = self.press.is_some() && self.page == Page::Seq && (4..7).contains(&n);
+            let change_note = if self.tab() == GLITCH_TAB { 2..8 } else { 4..7 };
+            let held = self.press.is_some() && self.page == Page::Seq && change_note.contains(&n);
             let chosen = n == self.drawer_knob || held;
             if chosen {
                 canvas.outline(slot, 8, WHITE, 2);

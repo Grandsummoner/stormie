@@ -138,6 +138,7 @@ impl Ui {
                 ("Monitor", MONITOR_TAB),
             ],
             Page::Fx => &[("Track", 0), ("Master", 1)],
+            Page::Seq => &[("Notes", 0), ("Glitch", GLITCH_TAB)],
             _ => &[],
         }
     }

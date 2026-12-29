@@ -3,6 +3,8 @@
 //! Everything is plain numbers, so a project can live anywhere in memory: fill it with
 //! zeros, then call [`Project::clear`]. It is far too big for the stack.
 
+use crate::glitch::{Glitch, GLITCHES};
+
 pub const TRACKS: usize = 8;
 /// The pads of a drum kit.
 pub const PADS: usize = 16;
@@ -212,8 +214,27 @@ pub struct Note {
     pub velocity: u8,
     /// Percent.
     pub chance: u8,
-    /// Which times round it plays, see [`crate::when`].
-    pub when: u8,
+    /// Which times round it plays, see [`crate::when`], in the lower four bits, and the
+    /// number of its glitch in the pattern's list in the upper four. 0 is none.
+    pub extra: u8,
+}
+
+impl Note {
+    pub fn when(&self) -> u8 {
+        self.extra & 0x0F
+    }
+
+    pub fn set_when(&mut self, when: u8) {
+        self.extra = self.extra & 0xF0 | when & 0x0F;
+    }
+
+    pub fn glitch_number(&self) -> u8 {
+        self.extra >> 4
+    }
+
+    pub fn set_glitch_number(&mut self, number: u8) {
+        self.extra = self.extra & 0x0F | number << 4;
+    }
 }
 
 #[derive(Debug)]
@@ -224,6 +245,8 @@ pub struct Pattern {
     pub count: u16,
     /// Which way round it goes, see [`crate::when`].
     pub direction: u8,
+    /// The glitches that its notes have, see [`Pattern::glitch`].
+    pub glitches: [Glitch; GLITCHES],
     pub notes: [Note; NOTES],
 }
 
@@ -234,6 +257,42 @@ impl Pattern {
 
     pub fn ticks(&self) -> u32 {
         u32::from(self.steps).clamp(1, STEPS) * STEP
+    }
+
+    /// The glitch of one of its notes.
+    pub fn glitch(&self, note: &Note) -> Glitch {
+        match usize::from(note.glitch_number()).checked_sub(1) {
+            Some(n) => self.glitches[n].fitted(),
+            None => Glitch::NONE,
+        }
+    }
+
+    /// Give the note at this place of the list a glitch. False when its notes have as many
+    /// different ones as a pattern holds.
+    pub fn set_glitch(&mut self, place: usize, glitch: Glitch) -> bool {
+        if place >= self.notes().len() {
+            return false;
+        }
+        let number = if glitch.is_none() {
+            0
+        } else {
+            // Which the other notes use.
+            let others = self.notes().iter().enumerate();
+            let used = others
+                .filter(|(at, _)| *at != place)
+                .fold(0u16, |used, (_, note)| used | 1 << note.glitch_number());
+            let is_used = |number: &usize| used & (1 << *number) != 0;
+            let same = (1..=GLITCHES)
+                .find(|number| is_used(number) && self.glitches[number - 1] == glitch);
+            let free = || (1..=GLITCHES).find(|number| !is_used(number));
+            let Some(number) = same.or_else(free) else {
+                return false;
+            };
+            self.glitches[number - 1] = glitch;
+            number as u8
+        };
+        self.notes[place].set_glitch_number(number);
+        true
     }
 
     /// False when the pattern is full.

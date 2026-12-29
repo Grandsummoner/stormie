@@ -284,7 +284,7 @@ impl Ui {
         });
         self.note = Some((note.start, key));
         (self.velocity, self.chance) = (note.velocity, note.chance);
-        self.when = note.when;
+        self.when = note.when();
         let from = view.x(note.start.into());
         let to = view.x(u32::from(note.start) + u32::from(note.length));
         let grip = Grip::Note {
@@ -455,7 +455,7 @@ impl Ui {
             key,
             velocity: self.velocity,
             chance: self.chance,
-            when: self.when,
+            extra: self.when,
         };
         if pattern.add(note) {
             self.note = Some((note.start, key));
@@ -607,7 +607,10 @@ impl Ui {
             Setting::Chance => {
                 (self.chance, self.when) = when::turn(self.chance, self.when, steps);
                 let (chance, when) = (self.chance, self.when);
-                self.change_selected(pattern, |note| (note.chance, note.when) = (chance, when));
+                self.change_selected(pattern, |note| {
+                    note.chance = chance;
+                    note.set_when(when);
+                });
             }
             _ => {
                 let grid = self.grid_ticks() as i32;

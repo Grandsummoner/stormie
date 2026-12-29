@@ -176,7 +176,7 @@ fn a_finger_joins_the_beat_and_a_pattern_starts_its_own() {
         key: 60,
         velocity: 100,
         chance: 100,
-        when: 0,
+        extra: 0,
     };
     let mut arp = Arp::NONE;
     arp.play(&note, 10, 0);

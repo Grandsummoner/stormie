@@ -16,7 +16,7 @@ fn note(start: u16) -> Note {
         key: 36,
         velocity: 100,
         chance: 100,
-        when: 0,
+        extra: 0,
     }
 }
 

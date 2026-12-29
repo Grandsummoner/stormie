@@ -7,9 +7,9 @@ use super::*;
 
 /// Every tab there is, in the order of the icons in tools/icons.py, then those whose icon is
 /// drawn here: the font is in the flashed build, so a new icon in it means flashing.
-pub(super) const TABS: [&str; 14] = [
+pub(super) const TABS: [&str; 16] = [
     "Sample", "Grain", "Envelope", "Filter", "Play", "Presets", "Tracks", "Sends", "Project",
-    "System", "Track", "Master", "Monitor", "Waves",
+    "System", "Track", "Master", "Monitor", "Waves", "Notes", "Glitch",
 ];
 /// The chosen tab shows its name, the others only their icon.
 const CHOSEN_WIDE: i32 = 150;
@@ -31,6 +31,19 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
         // Once up and down.
         for (n, up) in [8, 13, 15, 13, 8, 3, 1, 3, 8].into_iter().enumerate() {
             canvas.fill(Rect::new(x + 1 + n as i32 * 2, y + 16 - up, 2, 4), ink);
+        }
+        return;
+    }
+    if name == "Notes" || name == "Glitch" {
+        // Notes of a piano roll, and one cut into pieces.
+        let bars: &[(i32, i32, i32)] = if name == "Notes" {
+            &[(1, 3, 10), (7, 9, 10), (3, 15, 8)]
+        } else {
+            &[(1, 9, 6), (9, 9, 4), (15, 9, 2), (19, 9, 1)]
+        };
+        for &(right, down, wide) in bars {
+            let high = if name == "Notes" { 3 } else { 6 };
+            canvas.fill(Rect::new(x + right, y + down, wide, high), ink);
         }
         return;
     }

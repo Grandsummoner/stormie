@@ -1,5 +1,6 @@
 use super::*;
 use crate::click;
+use crate::glitch::Glitch;
 use crate::project::boxed;
 use crate::sidechain::code;
 use crate::transition::{Coming, Way};
@@ -134,7 +135,7 @@ impl Setup {
             key,
             velocity: 127,
             chance: 100,
-            when: 0,
+            extra: 0,
         });
     }
 
@@ -457,7 +458,7 @@ fn notes_past_a_shortened_patterns_end_are_silent() {
         key: FIRST_PAD,
         velocity: 127,
         chance: 100,
-        when: 0,
+        extra: 0,
     });
     setup.engine.play(&setup.project, false);
     // Two bars at 120: the note would come round in both.
@@ -870,7 +871,7 @@ fn legato_in_the_sequencer() {
                 key,
                 velocity: 127,
                 chance: 100,
-                when: 0,
+                extra: 0,
             });
         }
         setup.engine.play(&setup.project, false);
@@ -1695,9 +1696,9 @@ fn a_note_plays_its_times_round_and_in_fills() {
     let mut setup = Setup::new();
     setup.note(0, 0, FIRST_PAD + 1);
     // The second of every two.
-    setup.project.tracks[0].patterns[0].notes[0].when = 2;
+    setup.project.tracks[0].patterns[0].notes[0].extra = 2;
     assert_eq!(bars_with_a_note(&mut setup, 4), [1, 3]);
-    setup.project.tracks[0].patterns[0].notes[0].when = when::FILL;
+    setup.project.tracks[0].patterns[0].notes[0].extra = when::FILL;
     assert_eq!(bars_with_a_note(&mut setup, 2), [0; 0]);
     setup.engine.stop();
     setup.engine.play(&setup.project, false);
@@ -1711,7 +1712,7 @@ fn a_note_plays_its_times_round_and_in_fills() {
 fn a_fill_plays_by_itself_before_a_change_of_scene() {
     let mut setup = Setup::new();
     setup.note(0, 0, FIRST_PAD + 1);
-    setup.project.tracks[0].patterns[0].notes[0].when = when::FILL;
+    setup.project.tracks[0].patterns[0].notes[0].extra = when::FILL;
     let pattern = &mut setup.project.tracks[0].patterns[0];
     pattern.steps = 32;
     pattern.notes[0].start = (16 * STEP) as u16;
@@ -1738,4 +1739,81 @@ fn a_pattern_goes_backwards_or_both_ways() {
     assert_eq!(steps_of_the_note(&mut setup), [15, 31, 47]);
     setup.project.tracks[0].patterns[0].direction = when::BOTH_WAYS;
     assert_eq!(steps_of_the_note(&mut setup), [0, 31, 32]);
+}
+
+/// What the sequencer plays of one note of this pad, four steps long, with this glitch.
+fn glitched(pad: u8, glitch: Glitch, moments: usize) -> (Setup, Vec<f32>) {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + pad);
+    let pattern = &mut setup.project.tracks[0].patterns[0];
+    pattern.notes[0].length = 4 * STEP as u16;
+    assert!(pattern.set_glitch(0, glitch));
+    setup.engine.play(&setup.project, false);
+    let out = setup.hear(moments);
+    (setup, out)
+}
+
+/// A sixteenth at 120 BPM.
+const SIXTEENTH: usize = 6000;
+
+#[test]
+fn a_glitched_note_is_struck_again_within_its_length() {
+    let glitch = Glitch {
+        repeats: 4,
+        ..Glitch::NONE
+    };
+    let (_, out) = glitched(1, glitch, 8 * SIXTEENTH);
+    let starts: Vec<usize> = (0..out.len())
+        .filter(|n| out[*n] > 0.25 && (*n == 0 || out[n - 1] <= 0.25))
+        .collect();
+    assert_eq!(starts.len(), 4, "{starts:?}");
+    for (n, start) in starts.into_iter().enumerate() {
+        assert!(start.abs_diff(n * SIXTEENTH) < 100, "{n} at {start}");
+    }
+    // A long sound is cut off by its own repeats, so there is only ever one.
+    let (setup, _) = glitched(0, glitch, 4 * SIXTEENTH - 100);
+    assert_eq!(setup.sounding(), 1);
+}
+
+#[test]
+fn a_glitched_note_starts_later_in_its_sound_or_plays_backwards() {
+    // The ramp: 1000 moments going up to nearly half.
+    let later = Glitch {
+        start: 50,
+        ..Glitch::NONE
+    };
+    let (_, out) = glitched(2, later, 1000);
+    assert!(
+        out[100] > 0.24 && out[600] == 0.0,
+        "{} {}",
+        out[100],
+        out[600]
+    );
+    let backwards = Glitch {
+        backwards: 1,
+        ..Glitch::NONE
+    };
+    let (setup, out) = glitched(2, backwards, 2000);
+    assert!(
+        out[100] > out[700] && out[700] > 0.0,
+        "{} {}",
+        out[100],
+        out[700]
+    );
+    assert!(out[1100..].iter().all(|x| *x == 0.0));
+    assert_eq!(setup.sounding(), 0);
+}
+
+#[test]
+fn a_glitched_note_falls_in_pitch() {
+    let drop = Glitch {
+        drop: -12,
+        ..Glitch::NONE
+    };
+    let (setup, _) = glitched(0, drop, 4 * SIXTEENTH - 1000);
+    let voice = setup.engine.voices.iter().find(|voice| voice.sounds());
+    let step = voice.map_or(0, |voice| voice.step);
+    // Most of the way down to half the speed.
+    assert!(step < (1 << 32) * 6 / 10, "{step}");
+    assert!(step >= 1 << 31, "{step}");
 }

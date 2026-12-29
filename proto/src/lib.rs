@@ -24,6 +24,7 @@ pub mod crash;
 pub mod effects;
 pub mod engine;
 pub mod exfat;
+pub mod glitch;
 pub mod granular;
 pub mod history;
 pub mod instrument;

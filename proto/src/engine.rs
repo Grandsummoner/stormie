@@ -8,6 +8,7 @@ use crate::beeps::{LOUDEST, RATE};
 use crate::chords::{self, Arp};
 use crate::click;
 use crate::effects::{self, CHAINS};
+use crate::glitch::Glitch;
 use crate::granular::{Buffer, Clouds};
 use crate::limiter::Limiter;
 use crate::project::*;
@@ -168,6 +169,8 @@ struct Voice {
     fade: f32,
     sustain: f32,
     loudness: f32,
+    /// Plays its sample from the end to the start.
+    backwards: bool,
     /// The filter's memory for each side.
     memory: [[f32; 2]; 2],
     /// The four moments around `window_at`. The big memory is slow to read, so each
@@ -198,6 +201,7 @@ const SILENT: Voice = Voice {
     fade: 0.0,
     sustain: 0.0,
     loudness: 0.0,
+    backwards: false,
     memory: [[0.0; 2]; 2],
     window: [[0.0; 2]; 4],
     window_at: NO_WINDOW,
@@ -575,6 +579,18 @@ impl Voice {
         }
     }
 
+    /// Move the pitch by this many semitones while a note this long sounds.
+    fn fall_by(&mut self, semitones: i8, ticks: u32, tempo: u16) {
+        let tempo = u32::from(tempo.clamp(200, 3000));
+        let moments = ticks.max(1) as f32 * (TICK / BEAT) as f32 / tempo as f32;
+        let octaves = f32::from(semitones) / 12.0;
+        if self.step == 0 {
+            self.step = self.target;
+        }
+        self.target = (self.target as f32 * libm::powf(2.0, octaves)) as u64;
+        self.slide = octaves / moments;
+    }
+
     /// The speed a little further on its way, this many moments later.
     fn slide_on(&mut self, moments: usize) {
         let step = self.step as f32 * libm::powf(2.0, self.slide * moments as f32);
@@ -607,6 +623,10 @@ impl Voice {
         // At exactly the sample's own speed, from a whole moment on: nothing lies between
         // two moments, so there is no curve to draw.
         let exact = self.step == 1 << 32 && self.position as u32 == 0;
+        if self.backwards {
+            self.mix_backwards(&playing, gain, out);
+            return false;
+        }
         let mix = match (playing.channels == 2, playing.streamed(), exact) {
             (true, false, false) => Self::mix::<true, false, false>,
             (false, false, false) => Self::mix::<false, false, false>,
@@ -674,6 +694,39 @@ impl Voice {
             }
         }
         (self.stage, self.level) = (stage, level);
+    }
+
+    /// A sample that plays from its end to its start, which only one that is all in memory
+    /// does. It is rare, so it isn't written for speed.
+    fn mix_backwards(&mut self, playing: &Playing, gain: [f32; 2], out: &mut [[f32; 2]]) {
+        let last = playing.to.saturating_sub(1);
+        let mut raw = [[0.0; 2]; BLOCK];
+        let raw = &mut raw[..out.len()];
+        for moment in raw.iter_mut() {
+            let back = (self.position >> 32) as u32;
+            // Its last moments here are the sample's first: fade, or it clicks.
+            let left = last.saturating_sub(back).saturating_sub(playing.from);
+            let share = (left as f32 / KILL_FRAMES).min(1.0);
+            let at = last.saturating_sub(back) as usize;
+            let next = at.saturating_sub(1).max(playing.from as usize);
+            let between = self.position as u32 as f32 / 4_294_967_296.0;
+            let (one, other) = if playing.channels == 2 {
+                let value = |at| playing.values::<true>(playing.data, at);
+                (value(at), value(next))
+            } else {
+                let value = |at| playing.values::<false>(playing.data, at);
+                (value(at), value(next))
+            };
+            *moment = [0, 1].map(|side| (one[side] + (other[side] - one[side]) * between) * share);
+            if left > 0 {
+                self.position += self.step;
+            }
+        }
+        let ended = (self.position >> 32) as u32 >= last.saturating_sub(playing.from);
+        self.shape(raw, gain, out);
+        if ended {
+            self.stage = Stage::Off;
+        }
     }
 
     /// The moments of [`Voice::render`]. It is compiled once for each kind of sample.
@@ -854,6 +907,34 @@ struct Struck {
     over: bool,
     /// The notes of its chord, which sound together in mono and legato too. 1 is no chord.
     together: u8,
+    glitch: Glitch,
+}
+
+/// The moment a sound starts at, and whether it plays backwards from there. For a glitch,
+/// which the sounds that we make don't follow here.
+fn starts_at(source: &Source, kind: u8, slot: &Slot, glitch: Glitch) -> (u32, bool) {
+    if is_made(kind) {
+        return (0, false);
+    }
+    let found = sample_of(source, slot);
+    let Some(info) = found.filter(|_| glitch.start > 0 || glitch.backwards != 0) else {
+        return (slot.start, false);
+    };
+    let (_, _, to) = range(slot, &info);
+    let start = slot.start.min(to.saturating_sub(1));
+    let into = (u64::from(to - start) * u64::from(glitch.start) / 100) as u32;
+    // A long sample streams from the card, which only goes forwards, from what is in memory.
+    if info.head > 0 {
+        (
+            start.max((start + into).min(info.head.saturating_sub(1))),
+            false,
+        )
+    } else if glitch.backwards != 0 {
+        // Counted back from its end.
+        (into, true)
+    } else {
+        (start + into, false)
+    }
 }
 
 /// How fast to run through the sample of a sound for this note.
@@ -900,7 +981,9 @@ impl Lane {
 }
 
 mod play;
+mod repeats;
 use play::{Waiting, WAITING};
+use repeats::{Roll, ROLLS};
 
 /// The part of the song after this one.
 fn next_part(project: &Project, part: usize) -> usize {
@@ -925,6 +1008,7 @@ pub struct Engine {
     held: [Held; TRACKS],
     arps: [Arp; TRACKS],
     waiting: [Option<Waiting>; WAITING],
+    rolls: [Option<Roll>; ROLLS],
     lanes: [Lane; TRACKS],
     /// The scene that was asked for and when, until its patterns have started. And when the
     /// song's part began.
@@ -1004,6 +1088,7 @@ impl Engine {
             held: [Held::NONE; TRACKS],
             arps: [Arp::NONE; TRACKS],
             waiting: [None; WAITING],
+            rolls: [None; ROLLS],
             lanes: [Lane::FIRST; TRACKS],
             scene_next: None,
             part_start: 0,
@@ -1088,6 +1173,7 @@ impl Engine {
             addr_of_mut!((*new).clicks).write_bytes(0, 1);
             addr_of_mut!((*new).counting).write(0);
             addr_of_mut!((*new).filling).write(false);
+            addr_of_mut!((*new).rolls).write([None; ROLLS]);
             for number in 0..CHAINS {
                 addr_of_mut!((*new).effects[number]).write([effects::State::NONE; 2]);
             }
@@ -1399,6 +1485,7 @@ impl Engine {
         self.block_at = BLOCK;
         self.arps = [Arp::NONE; TRACKS];
         self.waiting = [None; WAITING];
+        self.rolls = [None; ROLLS];
         for voice in &mut self.voices {
             voice.ticks = 0;
             voice.held = false;
@@ -1477,6 +1564,7 @@ impl Engine {
             ticks: 0,
             over,
             together: 1,
+            glitch: Glitch::NONE,
         };
         self.strike(source, track, struck);
     }
@@ -1504,6 +1592,7 @@ impl Engine {
                 ticks: 0,
                 over: true,
                 together: 1,
+                glitch: Glitch::NONE,
             };
             self.strike(source, track, struck);
             return;
@@ -1560,14 +1649,7 @@ impl Engine {
             }
         }
         let slot = &of.slots[n];
-        for voice in &mut self.voices {
-            if usize::from(voice.track) == track
-                && slot.choke != 0
-                && of.slots[usize::from(voice.slot)].choke == slot.choke
-            {
-                kill(voice);
-            }
-        }
+        self.choke(track, of, slot);
         // Too many: one has to go.
         if self.sounding() >= self.most {
             self.fade_oldest();
@@ -1583,7 +1665,8 @@ impl Engine {
         };
         self.made.clouds.begin(number);
         self.made.oscillators[number] = Oscillators::NEW;
-        let start = if is_made(of.kind) { 0 } else { slot.start };
+        let glitch = struck.glitch;
+        let (start, backwards) = starts_at(source, of.kind, slot, glitch);
         let step = speed(source, of.kind, slot, struck.key);
         let push = f32::from(struck.velocity.clamp(1, 127)) / 127.0;
         self.age += 1;
@@ -1607,7 +1690,7 @@ impl Engine {
             level: 0.0,
             attack: if slot.attack == 0 {
                 // Starting in the middle of a sample would click, and so would a wave.
-                if start > 0 || of.kind == WAVETABLE {
+                if start > 0 || backwards || of.kind == WAVETABLE {
                     1.0 / 48.0
                 } else {
                     1.0
@@ -1622,6 +1705,7 @@ impl Engine {
             },
             release: curve(slot.release),
             fade: 0.0,
+            backwards,
             sustain: f32::from(slot.sustain.min(100)) / 100.0,
             // The notes of a chord share it, or it would be far louder than a single one.
             loudness: push * push / libm::sqrtf(f32::from(struck.together.max(1))),
@@ -1632,11 +1716,28 @@ impl Engine {
         };
         // Without a note to come from, there is no speed to start at but its own.
         voice.glide_to(step, of.glide);
+        if glitch.drop != 0 {
+            voice.fall_by(glitch.drop, struck.ticks, source.project.tempo);
+        }
         // Sounds that play to the end don't care about being let go. Those that we make have
         // no end.
         if slot.mode == ONE_SHOT && !is_made(of.kind) {
             voice.held = false;
             voice.ticks = 0;
+        }
+    }
+
+    /// Cut off what a sound of this choke group cuts off.
+    fn choke(&mut self, track: usize, of: &Track, slot: &Slot) {
+        if slot.choke == 0 {
+            return;
+        }
+        for voice in &mut self.voices {
+            if usize::from(voice.track) == track
+                && of.slots[usize::from(voice.slot)].choke == slot.choke
+            {
+                kill(voice);
+            }
         }
     }
 
@@ -1733,7 +1834,7 @@ impl Engine {
             key,
             velocity,
             chance: 100,
-            when: 0,
+            extra: 0,
         });
         if self.counting > 0 {
             // It was just heard.
@@ -1802,6 +1903,8 @@ impl Engine {
             _ => None,
         };
         let filling = self.filling || self.ends_a_section(project, tick);
+        // Before the notes, so that one that starts now isn't counted on at once.
+        self.run_rolls(source);
         for (number, track) in project.tracks.iter().enumerate() {
             let lane = &mut self.lanes[number];
             let mut pattern = &track.patterns[usize::from(lane.pattern)];
@@ -1847,7 +1950,7 @@ impl Engine {
                 let this = Some((number as u8, note.key, tick));
                 if let Some(heard) = self.heard.iter_mut().find(|heard| **heard == this) {
                     *heard = None;
-                } else if when::plays(note.when, rounds, filled.is_some() || filling)
+                } else if when::plays(note.when(), rounds, filled.is_some() || filling)
                     && self.chance(note.chance)
                 {
                     if chords::plays_arp(track) {
@@ -1863,8 +1966,9 @@ impl Engine {
                         ticks: u32::from(note.length).max(1),
                         over,
                         together: 1,
+                        glitch: pattern.glitch(note),
                     };
-                    self.strike(source, number, struck);
+                    self.strike_note(source, number, struck);
                 }
             }
         }

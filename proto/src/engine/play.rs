@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::chords;
+use crate::glitch::Glitch;
 
 /// Notes of strummed chords that wait for their moment.
 pub(super) const WAITING: usize = 16;
@@ -179,6 +180,7 @@ impl Engine {
                 ticks,
                 over,
                 together: 1,
+                glitch: Glitch::NONE,
             };
             self.start(source, number, struck);
         }

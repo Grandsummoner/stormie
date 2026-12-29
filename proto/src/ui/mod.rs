@@ -189,6 +189,8 @@ const FILTER_TAB: usize = 2;
 const PRESETS_TAB: usize = 3;
 /// Chords, voices and the arpeggiator, for tracks of keys.
 const PLAY_TAB: usize = 4;
+/// The tab of Seq whose knobs glitch a note.
+const GLITCH_TAB: usize = 1;
 /// The tab of Proj with the bento's settings.
 const SYSTEM_TAB: usize = 1;
 /// The tab of Proj that shows how busy the bento is.
@@ -630,6 +632,7 @@ macro_rules! write_fields {
     };
 }
 
+mod glitched;
 mod history;
 // After the macro above, which it uses.
 mod select;

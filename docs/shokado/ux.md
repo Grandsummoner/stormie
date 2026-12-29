@@ -591,6 +591,28 @@ then be loaded onto a pad or a sampler track.
 - **Lengths.** Each track's pattern has a length of its own already. A length for each row
   of a pattern isn't built.
 
+## Glitch
+
+(#96) One note can glitch, for glitch and industrial music. Seq has two tabs, "Notes" and
+"Glitch": press Seq again, or tap them in the bottom bar. The roll is the same on both. On
+"Glitch", knobs 3 to 8 change the selected note:
+
+- **Repeats:** struck 1 to 16 times within its length. Each strike cuts off the one before.
+- **Timing:** even, speeding up or slowing down.
+- **Loudness:** the repeats the same, getting louder, or softer.
+- **Start at:** how far into its sound it starts.
+- **Direction:** forwards or backwards.
+- **Pitch drop:** up to 24 semitones down or up while each strike sounds.
+
+In the roll, lines show where a note is struck again, and a white stripe along its top that
+its start, direction or pitch is changed.
+
+- New notes don't take over the glitch of the last one.
+- One pattern holds 15 different glitches. Notes can share them.
+- A long sample that streams from the card starts no further in than what is in memory, and
+  only plays forwards. Granular and wavetable sounds have repeats and pitch drop only.
+- Notes of a track with the arpeggiator don't glitch.
+
 ## Scenes
 
 Decided on 2026-12-25, so that Scene does more than Launch. Launch is what plays, Scene is how
