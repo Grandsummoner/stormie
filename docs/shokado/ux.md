@@ -573,6 +573,24 @@ then be loaded onto a pad or a sampler track.
 - A track is heard after its inserts and volume, without the sends and the master's effects.
   The mix is what the headphones get at full volume, without the metronome.
 
+## Variation in patterns
+
+(#71) A pattern doesn't have to be the same every time round.
+
+- **Times round.** On Seq, turning the Chance knob down from 100 % is chance as before.
+  Turning it up from 100 % makes the note play only some times round: 1 of 2, 2 of 2, 1 of 3 to
+  3 of 3, 1 of 4 to 4 of 4, 1 of 8, 8 of 8, then "In fills" and "No fills". The note shows it.
+  A note has either a chance or one of these. The count starts when the pattern starts, and
+  again at every part of the song.
+- **Fills.** Notes "In fills" play while a fill is on, and "No fills" notes then don't. A fill
+  is on in the last bar before a change of scene or of the song's part, during the "Drum fill"
+  transition, and from "Fill" in the menu of Seq or Launch until "End fill" or Stop.
+- **Play direction.** Seq menu, "Play direction": forwards, backwards, or both ways, every
+  other time round backwards. Backwards is the steps in the other order. Notes keep their
+  length. Recording into a pattern that goes backwards puts notes where they were heard.
+- **Lengths.** Each track's pattern has a length of its own already. A length for each row
+  of a pattern isn't built.
+
 ## Scenes
 
 Decided on 2026-12-25, so that Scene does more than Launch. Launch is what plays, Scene is how

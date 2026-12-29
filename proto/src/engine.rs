@@ -17,6 +17,7 @@ use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
 use crate::transition::{self, Coming, Way};
 use crate::wavetable::{self, Oscillators};
+use crate::when;
 
 /// Sounds at once. More than [`MOST`] fade the oldest out, and the spare ones leave room
 /// for that fade.
@@ -884,6 +885,8 @@ struct Lane {
     soon: bool,
     /// The tick at which the pattern last started.
     origin: u32,
+    /// How many times it has gone round since.
+    rounds: u32,
 }
 
 impl Lane {
@@ -892,6 +895,7 @@ impl Lane {
         next: None,
         soon: false,
         origin: 0,
+        rounds: 0,
     };
 }
 
@@ -965,6 +969,8 @@ pub struct Engine {
     clicks: [f32; BLOCK],
     /// Ticks still to count before the sequencer starts.
     counting: u32,
+    /// A fill was asked for: its notes play until it is ended, or the engine stops.
+    pub filling: bool,
     /// What the inserts remember, two for each track and two for the master.
     effects: [[effects::State; 2]; CHAINS],
     /// Where a track with inserts is mixed, before they change it.
@@ -1025,6 +1031,7 @@ impl Engine {
             clicking: click::Sound::SILENT,
             clicks: [0.0; BLOCK],
             counting: 0,
+            filling: false,
             effects: [[effects::State::NONE; 2]; CHAINS],
             buses: [[[0.0; 2]; BLOCK]; TRACKS],
             levels: [[0.0; 2]; METERS],
@@ -1080,6 +1087,7 @@ impl Engine {
             addr_of_mut!((*new).clicking).write(click::Sound::SILENT);
             addr_of_mut!((*new).clicks).write_bytes(0, 1);
             addr_of_mut!((*new).counting).write(0);
+            addr_of_mut!((*new).filling).write(false);
             for number in 0..CHAINS {
                 addr_of_mut!((*new).effects[number]).write([effects::State::NONE; 2]);
             }
@@ -1340,7 +1348,7 @@ impl Engine {
         // The first tick is right now.
         self.count = TICK;
         for lane in &mut self.lanes {
-            lane.origin = 0;
+            (lane.origin, lane.rounds) = (0, 0);
             if let Some(next) = lane.next.take() {
                 lane.pattern = next;
             }
@@ -1385,6 +1393,7 @@ impl Engine {
     pub fn stop(&mut self) {
         self.take.stop();
         self.playing = false;
+        self.filling = false;
         self.counting = 0;
         self.scene_next = None;
         self.block_at = BLOCK;
@@ -1441,7 +1450,8 @@ impl Engine {
         let mut longest = 0;
         for ((lane, pattern), track) in self.lanes.iter_mut().zip(patterns).zip(&project.tracks) {
             let pattern = usize::from(pattern).min(PATTERNS - 1);
-            (lane.pattern, lane.next, lane.origin) = (pattern as u8, None, self.tick);
+            (lane.pattern, lane.next) = (pattern as u8, None);
+            (lane.origin, lane.rounds) = (self.tick, 0);
             longest = longest.max(track.patterns[pattern].ticks());
         }
         self.part_start = self.tick;
@@ -1645,6 +1655,18 @@ impl Engine {
     /// Where we are in a track's pattern, in ticks.
     pub fn position(&self, project: &Project, track: usize) -> u32 {
         let lane = self.lanes[track];
+        let pattern = &project.tracks[track].patterns[usize::from(lane.pattern)];
+        let into = self.since_start(project, track);
+        if when::backwards(pattern.direction, lane.rounds) {
+            pattern.ticks() - 1 - into
+        } else {
+            into
+        }
+    }
+
+    /// The ticks since a track's pattern started, whichever way it goes.
+    fn since_start(&self, project: &Project, track: usize) -> u32 {
+        let lane = self.lanes[track];
         let length = project.tracks[track].patterns[usize::from(lane.pattern)].ticks();
         // The tick that was played last.
         self.tick.saturating_sub(1).wrapping_sub(lane.origin) % length
@@ -1679,7 +1701,7 @@ impl Engine {
             let lane = self.lanes[track];
             self.tick.wrapping_sub(lane.origin)
         } else {
-            self.position(project, track)
+            self.since_start(project, track)
         };
         let lane = self.lanes[track];
         let swinging = project.swing;
@@ -1690,7 +1712,12 @@ impl Engine {
             Timing::Played if self.counting == 0 => swing_back(swinging, position),
             _ => (position + STEP / 2) / STEP * STEP,
         };
-        let start = (place % length) as u16;
+        let slot = (place % length) as u16;
+        let start = if when::backwards(pattern.direction, lane.rounds) {
+            when::mirrored(slot.into(), length) as u16
+        } else {
+            slot
+        };
         // Once is enough for one step and key. As played, it is hardly ever the same tick.
         let near = match timing {
             Timing::Grid => 1,
@@ -1706,12 +1733,13 @@ impl Engine {
             key,
             velocity,
             chance: 100,
+            when: 0,
         });
         if self.counting > 0 {
             // It was just heard.
             self.was_heard(track, key, self.tick);
         } else {
-            let sounds = place + swing(swinging, start);
+            let sounds = place + swing(swinging, slot);
             if sounds > position {
                 let due = self.tick.saturating_sub(1) + (sounds - position);
                 self.was_heard(track, key, due);
@@ -1727,6 +1755,13 @@ impl Engine {
         if let Some(free) = self.heard.iter_mut().find(|heard| over(heard)) {
             *free = Some((track as u8, key, due));
         }
+    }
+
+    /// In the last bar before a change of scene or of the song's part, notes of a fill play
+    /// by themselves.
+    fn ends_a_section(&self, project: &Project, tick: u32) -> bool {
+        self.coming(project)
+            .is_some_and(|coming| coming.end.saturating_sub(tick) <= BAR)
     }
 
     fn chance(&mut self, percent: u8) -> bool {
@@ -1766,14 +1801,19 @@ impl Engine {
             Some(Way::Fill { track, pattern, at }) => Some((track, pattern, at)),
             _ => None,
         };
+        let filling = self.filling || self.ends_a_section(project, tick);
         for (number, track) in project.tracks.iter().enumerate() {
             let lane = &mut self.lanes[number];
             let mut pattern = &track.patterns[usize::from(lane.pattern)];
             // Also right when the pattern just got shorter.
             let due = lane.soon && lane.next.is_some() && tick.is_multiple_of(4 * BEAT);
             if due || tick - lane.origin >= pattern.ticks() {
+                lane.rounds += (tick - lane.origin) / pattern.ticks();
                 lane.origin = tick - (tick - lane.origin) % pattern.ticks();
                 if let Some(next) = lane.next.take() {
+                    if next != lane.pattern {
+                        lane.rounds = 0;
+                    }
                     lane.pattern = next;
                     lane.origin = tick;
                     pattern = &track.patterns[usize::from(next)];
@@ -1787,20 +1827,29 @@ impl Engine {
                     (pattern, now) = (&track.patterns[instead], at);
                 }
             }
+            let rounds = lane.rounds;
+            let backwards = when::backwards(pattern.direction, rounds);
             for note in pattern.notes() {
                 // Notes after the end of a shortened pattern wait there.
                 if u32::from(note.start) >= pattern.ticks() {
                     continue;
                 }
-                let late = swing(project.swing, note.start);
-                let due = (u32::from(note.start) + late) % pattern.ticks();
+                let slot = if backwards {
+                    when::mirrored(note.start.into(), pattern.ticks()) as u16
+                } else {
+                    note.start
+                };
+                let late = swing(project.swing, slot);
+                let due = (u32::from(slot) + late) % pattern.ticks();
                 if due != now {
                     continue;
                 }
                 let this = Some((number as u8, note.key, tick));
                 if let Some(heard) = self.heard.iter_mut().find(|heard| **heard == this) {
                     *heard = None;
-                } else if self.chance(note.chance) {
+                } else if when::plays(note.when, rounds, filled.is_some() || filling)
+                    && self.chance(note.chance)
+                {
                     if chords::plays_arp(track) {
                         self.arps[number].play(note, tick, late);
                         continue;

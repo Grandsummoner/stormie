@@ -212,6 +212,8 @@ pub struct Note {
     pub velocity: u8,
     /// Percent.
     pub chance: u8,
+    /// Which times round it plays, see [`crate::when`].
+    pub when: u8,
 }
 
 #[derive(Debug)]
@@ -220,6 +222,8 @@ pub struct Pattern {
     /// 1 to [`STEPS`].
     pub steps: u16,
     pub count: u16,
+    /// Which way round it goes, see [`crate::when`].
+    pub direction: u8,
     pub notes: [Note; NOTES],
 }
 

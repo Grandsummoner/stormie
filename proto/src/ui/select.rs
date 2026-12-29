@@ -19,6 +19,7 @@ pub(super) struct Selection {
     copied_count: usize,
     /// The steps of the pattern that was copied, 0 if only notes were.
     steps: u16,
+    direction: u8,
 }
 
 const NO_NOTE: Note = Note {
@@ -27,6 +28,7 @@ const NO_NOTE: Note = Note {
     key: 0,
     velocity: 0,
     chance: 0,
+    when: 0,
 };
 
 /// Write them where they are to be: too big for the stack.
@@ -44,6 +46,7 @@ pub(super) unsafe fn write_new(at: *mut Selection) {
         copied: [NO_NOTE; NOTES],
         copied_count: 0,
         steps: 0,
+        direction: 0,
     }
 }
 
@@ -199,6 +202,7 @@ impl Selection {
         let notes = pattern.notes();
         self.copied[..notes.len()].copy_from_slice(notes);
         (self.copied_count, self.steps) = (notes.len(), pattern.steps.max(1));
+        self.direction = pattern.direction;
     }
 
     /// Put the copied pattern in place of this one. False if no pattern was copied.
@@ -209,6 +213,7 @@ impl Selection {
         let count = self.copied_count;
         pattern.notes[..count].copy_from_slice(&self.copied[..count]);
         (pattern.steps, pattern.count) = (self.steps, count as u16);
+        pattern.direction = self.direction;
         self.clear();
         true
     }

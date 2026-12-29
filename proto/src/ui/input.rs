@@ -462,6 +462,7 @@ impl Ui {
             Tap::PastePattern => self.paste_pattern(studio, false),
             Tap::Question(edit) => self.question = Some(edit),
             Tap::Jam => self.toggle_jam(studio),
+            Tap::Fill => studio.engine.filling = !studio.engine.filling,
             Tap::Dismiss => self.question = None,
             Tap::Key(_)
             | Tap::KeySpace

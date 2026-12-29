@@ -3,6 +3,7 @@
 
 use crate::engine::{swing_back, Engine};
 use crate::project::{Note, Pattern, BAR, PATTERNS, STEP, TRACKS};
+use crate::when::FORWARDS;
 
 /// Notes that are remembered, the newest ones.
 const KEPT: usize = 256;
@@ -109,6 +110,8 @@ impl Played {
     ) {
         let length = bars * BAR;
         (pattern.steps, pattern.count) = ((length / STEP) as u16, 0);
+        // It plays as it was heard.
+        pattern.direction = FORWARDS;
         let played = self
             .window(now, bars)
             .filter(|hit| usize::from(hit.track) == track);
@@ -137,6 +140,7 @@ impl Played {
                     key: hit.key,
                     velocity: hit.velocity,
                     chance: 100,
+                    when: 0,
                 });
             }
         }

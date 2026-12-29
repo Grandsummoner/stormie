@@ -9,6 +9,7 @@ use crate::engine::{SampleInfo, EMPTY_BANK};
 use crate::history::History;
 use crate::project::boxed;
 use crate::system::{PadLevels, START_LAST, START_TEMPLATE};
+use crate::when;
 
 struct Setup {
     ui: Box<Ui>,
@@ -1245,6 +1246,7 @@ fn a_jam_becomes_the_song() {
             key: FIRST_PAD,
             velocity: 100,
             chance: 100,
+            when: 0,
         });
     }
     setup.press(buttons::LAUNCH);
@@ -1394,6 +1396,7 @@ fn the_notes_are_quantized_from_the_menu() {
         key: 36,
         velocity: 100,
         chance: 100,
+        when: 0,
     });
     setup.tap(Tap::Menu);
     setup.tap(Tap::Question(Question::Quantize));
@@ -1431,6 +1434,7 @@ fn two_notes_to_select() -> Setup {
             key: FIRST_PAD,
             velocity: 100,
             chance: 100,
+            when: 0,
         });
     }
     setup.tap(Tap::Select);
@@ -1904,4 +1908,24 @@ fn the_splash_stays_while_the_first_project_loads() {
     setup.with(|ui, _| ui.frame(22_000));
     setup.draw();
     assert!(setup.picture == page);
+}
+
+#[test]
+fn the_chance_knob_goes_on_to_the_times_round_and_a_fill_is_asked_for() {
+    let mut setup = two_notes_to_select();
+    setup.tap(Tap::Select);
+    // The first turn only shows what the knobs do.
+    setup.with(|ui, studio| ui.knob(6, 1, studio));
+    setup.with(|ui, studio| ui.knob(6, 2, studio));
+    assert_eq!(setup.ui.when, 2);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Question(Question::Direction));
+    setup.tap(Tap::Choose(1));
+    assert_eq!(
+        setup.project.tracks[0].patterns[0].direction,
+        when::BACKWARDS
+    );
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Fill);
+    assert!(setup.engine.filling);
 }

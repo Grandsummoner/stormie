@@ -81,6 +81,7 @@ fn note(track: &mut Track, step: u32, steps: u32, key: u8, velocity: u8) {
         key,
         velocity,
         chance: 100,
+        when: 0,
     });
 }
 

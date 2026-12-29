@@ -7,6 +7,7 @@ use crate::ui::draw::Style;
 use crate::ui::knobs::note_name;
 use crate::ui::roll::{View, MARKER, TOP};
 use crate::ui::*;
+use crate::when;
 
 /// A white key.
 const IVORY: u16 = rgb(0x00B9_BEC6);
@@ -272,8 +273,11 @@ impl Ui {
                     room -= 16;
                 }
             }
-            if note.chance < 100 && room >= 36 {
-                let chance = text(format_args!("{} %", note.chance));
+            if (note.chance < 100 || note.when != when::ALWAYS) && room >= 36 {
+                let chance = match note.when {
+                    when::ALWAYS => text(format_args!("{} %", note.chance)),
+                    of_round => text(format_args!("{}", when::words(of_round))),
+                };
                 let at = Rect::new(bar.x, bar.y, room, bar.high);
                 canvas.text(at, chance.as_str(), Face::B14, INK, Align::Right);
             }

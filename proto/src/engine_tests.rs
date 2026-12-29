@@ -3,7 +3,7 @@ use crate::click;
 use crate::project::boxed;
 use crate::sidechain::code;
 use crate::transition::{Coming, Way};
-use crate::{instrument, slices, transition};
+use crate::{instrument, slices, transition, when};
 
 const HIGH: i16 = 16384;
 
@@ -134,6 +134,7 @@ impl Setup {
             key,
             velocity: 127,
             chance: 100,
+            when: 0,
         });
     }
 
@@ -456,6 +457,7 @@ fn notes_past_a_shortened_patterns_end_are_silent() {
         key: FIRST_PAD,
         velocity: 127,
         chance: 100,
+        when: 0,
     });
     setup.engine.play(&setup.project, false);
     // Two bars at 120: the note would come round in both.
@@ -868,6 +870,7 @@ fn legato_in_the_sequencer() {
                 key,
                 velocity: 127,
                 chance: 100,
+                when: 0,
             });
         }
         setup.engine.play(&setup.project, false);
@@ -1677,4 +1680,62 @@ fn the_sweep_takes_the_low_end_and_the_echo_rings_on() {
     assert!(swept < plain / 4.0, "{swept} {plain}");
     let (_, rings) = loudness(transition::ECHO);
     assert!(rings > 100.0, "{rings}");
+}
+
+/// The bars, counted from 0, in which the note of a pattern one bar long starts.
+fn bars_with_a_note(setup: &mut Setup, bars: usize) -> Vec<usize> {
+    let bar = 96000;
+    setup.engine.play(&setup.project, false);
+    let starts = setup.starts(bars * bar);
+    starts.iter().map(|at| at / bar).collect()
+}
+
+#[test]
+fn a_note_plays_its_times_round_and_in_fills() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    // The second of every two.
+    setup.project.tracks[0].patterns[0].notes[0].when = 2;
+    assert_eq!(bars_with_a_note(&mut setup, 4), [1, 3]);
+    setup.project.tracks[0].patterns[0].notes[0].when = when::FILL;
+    assert_eq!(bars_with_a_note(&mut setup, 2), [0; 0]);
+    setup.engine.stop();
+    setup.engine.play(&setup.project, false);
+    setup.engine.filling = true;
+    assert_eq!(setup.starts(1000).len(), 1);
+    setup.engine.stop();
+    assert!(!setup.engine.filling);
+}
+
+#[test]
+fn a_fill_plays_by_itself_before_a_change_of_scene() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    setup.project.tracks[0].patterns[0].notes[0].when = when::FILL;
+    let pattern = &mut setup.project.tracks[0].patterns[0];
+    pattern.steps = 32;
+    pattern.notes[0].start = (16 * STEP) as u16;
+    setup.project.scenes[1][0] = 1;
+    setup.engine.play(&setup.project, false);
+    setup.engine.queue_scene(&setup.project, 1);
+    // The change is at the end of the second bar, where the note is.
+    assert_eq!(setup.starts(3 * 96000).len(), 1);
+}
+
+#[test]
+fn a_pattern_goes_backwards_or_both_ways() {
+    let mut setup = Setup::new();
+    setup.note(0, 0, FIRST_PAD + 1);
+    let steps_of_the_note = |setup: &mut Setup| {
+        setup.engine.stop();
+        setup.engine.play(&setup.project, false);
+        let step = 96000 / 16;
+        let starts = setup.starts(3 * 96000);
+        starts.iter().map(|at| at / step).collect::<Vec<usize>>()
+    };
+    assert_eq!(steps_of_the_note(&mut setup), [0, 16, 32]);
+    setup.project.tracks[0].patterns[0].direction = when::BACKWARDS;
+    assert_eq!(steps_of_the_note(&mut setup), [15, 31, 47]);
+    setup.project.tracks[0].patterns[0].direction = when::BOTH_WAYS;
+    assert_eq!(steps_of_the_note(&mut setup), [0, 31, 32]);
 }

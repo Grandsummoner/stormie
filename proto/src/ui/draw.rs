@@ -2,6 +2,7 @@
 
 use super::canvas::*;
 use super::*;
+use crate::when::{BACKWARDS, BOTH_WAYS, FORWARDS};
 
 /// Where the bottom bar starts. Pages have everything above it.
 pub(super) const BOTTOM: i32 = 440;
@@ -66,12 +67,12 @@ impl Ui {
         }
         self.draw_bar(canvas, studio);
         if self.menu_open {
-            self.draw_menu(canvas, studio.project);
+            self.draw_menu(canvas, studio);
         }
         if self.drawer_open() {
             self.draw_drawer(canvas, studio);
         }
-        self.draw_overlays(canvas, studio.project);
+        self.draw_overlays(canvas, studio);
         self.draw_keyboard(canvas);
     }
 
@@ -116,6 +117,7 @@ impl Ui {
             Page::Seq => &[
                 ("Quantize", Tap::Question(Question::Quantize)),
                 ("Humanize", Tap::Question(Question::Humanize)),
+                ("Play direction", Tap::Question(Question::Direction)),
             ],
             Page::Launch if jamming => &[
                 ("End jam", Tap::Jam),
@@ -169,15 +171,23 @@ impl Ui {
         }
     }
 
-    fn draw_menu(&mut self, canvas: &mut Canvas, project: &Project) {
+    fn draw_menu(&mut self, canvas: &mut Canvas, studio: &Studio) {
         // Nothing behind the menu can be tapped, and a tap there closes it.
         self.area_count = 0;
         self.area(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), Tap::Menu);
-        let items = self.menu(project);
-        let high = items.len() as i32 * 56 + 12;
+        let items = self.menu(studio.project);
+        // Where notes and patterns are played, a fill can be asked for, after the rest.
+        let fill = if studio.engine.filling {
+            "End fill"
+        } else {
+            "Fill"
+        };
+        let fill = matches!(self.page, Page::Seq | Page::Launch).then_some((fill, Tap::Fill));
+        let count = items.len() + usize::from(fill.is_some());
+        let high = count as i32 * 56 + 12;
         let popup = Rect::new(908, BOTTOM - 4 - high, 368, high);
         draw_popup(canvas, popup, 10);
-        for (n, &(label, tap)) in items.iter().enumerate() {
+        for (n, (label, tap)) in items.iter().copied().chain(fill).enumerate() {
             let rect = Rect::new(916, popup.y + 8 + n as i32 * 56, 352, 52);
             self.push_button(canvas, rect, (label, Face::S22), Style::Plain, tap);
         }
@@ -212,7 +222,7 @@ impl Ui {
         }
     }
 
-    fn draw_overlays(&mut self, canvas: &mut Canvas, project: &Project) {
+    fn draw_overlays(&mut self, canvas: &mut Canvas, studio: &Studio) {
         if let Some(name) = self.recovery {
             let title = match name.as_str() {
                 "" => text(format_args!("Unsaved work was kept")),
@@ -245,7 +255,7 @@ impl Ui {
                 ],
             );
         } else if let Some(question) = self.question {
-            self.draw_menu_question(canvas, question, project);
+            self.draw_menu_question(canvas, question, studio);
         } else if let Some((title, line)) = self.missing {
             self.draw_question(canvas, title.as_str(), line.as_str(), &[("OK", Tap::Read)]);
         } else if !self.message.as_str().is_empty() {
@@ -257,7 +267,8 @@ impl Ui {
         }
     }
 
-    fn draw_menu_question(&mut self, canvas: &mut Canvas, question: Question, project: &Project) {
+    fn draw_menu_question(&mut self, canvas: &mut Canvas, question: Question, studio: &Studio) {
+        let project = &*studio.project;
         if question == Question::ReplacePattern {
             let title = "That pattern has notes";
             let line = "The copied pattern takes their place.";
@@ -283,6 +294,10 @@ impl Ui {
                 "Every note of the pattern, a bit off in time and velocity, at random.",
                 ["Little", "Some", "A lot"],
             ),
+            Question::Direction => {
+                self.draw_direction_question(canvas, studio);
+                return;
+            }
             Question::Priority => {
                 self.draw_priority_question(canvas, project);
                 return;
@@ -300,6 +315,21 @@ impl Ui {
         ];
         // Nothing is set here, so no button is in white.
         self.draw_choices(canvas, title.as_str(), line, &choices, None);
+    }
+
+    fn draw_direction_question(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        let number = studio.engine.pattern(self.track);
+        let direction = studio.project.tracks[self.track].patterns[number].direction;
+        let title = "Which way round the pattern goes";
+        let line = "Backwards: the last step first. Both ways: every other time round.";
+        let choices = [
+            ("Forwards", Tap::Choose(FORWARDS)),
+            ("Backwards", Tap::Choose(BACKWARDS)),
+            ("Both ways", Tap::Choose(BOTH_WAYS)),
+            ("Cancel", Tap::Dismiss),
+        ];
+        let now = usize::from(direction.min(BOTH_WAYS));
+        self.draw_choices(canvas, title, line, &choices, Some(now));
     }
 
     /// The questions that show a setting have the white button on what is set now.

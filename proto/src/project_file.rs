@@ -75,6 +75,31 @@ fn write_track(number: usize, track: &Track, to: &mut impl Write) -> fmt::Result
     Ok(())
 }
 
+/// A pattern and its notes, unless it is as a new one.
+fn write_pattern(to: &mut impl Write, of: (usize, usize), pattern: &Pattern) -> fmt::Result {
+    let (track, number) = of;
+    if pattern.steps == 16 && pattern.count == 0 && pattern.direction == 0 {
+        return Ok(());
+    }
+    write!(to, "pattern {track} {number} steps={}", pattern.steps)?;
+    if pattern.direction != 0 {
+        write!(to, " direction={}", pattern.direction)?;
+    }
+    writeln!(to)?;
+    for n in pattern.notes() {
+        write!(
+            to,
+            "note {track} {number} start={} length={} key={} velocity={} chance={}",
+            n.start, n.length, n.key, n.velocity, n.chance
+        )?;
+        if n.when != 0 {
+            write!(to, " when={}", n.when)?;
+        }
+        writeln!(to)?;
+    }
+    Ok(())
+}
+
 /// Writes all of the project that isn't as it starts out.
 pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
     writeln!(to, "shokado 1")?;
@@ -130,21 +155,7 @@ pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
             )?;
         }
         for (number, pattern) in track.patterns.iter().enumerate() {
-            if pattern.steps == 16 && pattern.count == 0 {
-                continue;
-            }
-            writeln!(
-                to,
-                "pattern {track_number} {number} steps={}",
-                pattern.steps
-            )?;
-            for n in pattern.notes() {
-                writeln!(
-                    to,
-                    "note {track_number} {number} start={} length={} key={} velocity={} chance={}",
-                    n.start, n.length, n.key, n.velocity, n.chance
-                )?;
-            }
+            write_pattern(to, (track_number, number), pattern)?;
         }
     }
     for (n, scene) in project.scenes.iter().enumerate() {
@@ -426,8 +437,10 @@ fn read_pattern(project: &mut Project, mut words: Words) -> Result<(), Error> {
     let track = words.index(TRACKS)?;
     let pattern = &mut project.tracks[track].patterns[words.index(PATTERNS)?];
     for pair in words.values() {
-        if let ("steps", value) = pair? {
-            pattern.steps = fit(value)?;
+        match pair? {
+            ("steps", value) => pattern.steps = fit(value)?,
+            ("direction", value) => pattern.direction = fit(value)?,
+            _ => {}
         }
     }
     Ok(())
@@ -442,6 +455,7 @@ fn read_note(project: &mut Project, mut words: Words) -> Result<(), Error> {
         key: FIRST_PAD,
         velocity: 100,
         chance: 100,
+        when: 0,
     };
     for pair in words.values() {
         let (name, value) = pair?;
@@ -451,6 +465,7 @@ fn read_note(project: &mut Project, mut words: Words) -> Result<(), Error> {
             "key" => note.key = fit(value)?,
             "velocity" => note.velocity = fit(value)?,
             "chance" => note.chance = fit(value)?,
+            "when" => note.when = fit(value)?,
             _ => {}
         }
     }
@@ -651,7 +666,10 @@ mod tests {
             key: 127,
             velocity: 1,
             chance: 50,
+            when: 12,
         });
+        // An empty pattern that has a direction is saved too.
+        track.patterns[6].direction = 2;
         project.scenes[3] = [7, 0, 0, 0, 0, 0, 0, 7];
         project.scene_count = 4;
         project.song[1] = Part {
@@ -665,6 +683,8 @@ mod tests {
         back.tempo = 1; // must not stay
         read(&mut back, &first).unwrap();
         assert_eq!(text(&back), first);
+        assert_eq!(back.tracks[7].patterns[7].notes()[0].when, 12);
+        assert_eq!(back.tracks[7].patterns[6].direction, 2);
         assert_eq!(back.song_loop(), (1, 2));
         assert_eq!(back.tracks[7].slots[15], project.tracks[7].slots[15]);
         assert_eq!(back.samples[1].as_str(), "/Kits/Grüße.wav");
@@ -740,6 +760,7 @@ mod tests {
             key: u8::MAX,
             velocity: u8::MAX,
             chance: u8::MAX,
+            when: 0,
         };
         for track in &mut project.tracks {
             (track.kind, track.volume, track.pan, track.mute) =

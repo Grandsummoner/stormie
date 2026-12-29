@@ -134,6 +134,7 @@ fn play(machine: &mut Machine, track: usize, pattern: usize, notes: &[(u32, u32,
             key,
             velocity: 100,
             chance: 100,
+            when: 0,
         });
     }
 }

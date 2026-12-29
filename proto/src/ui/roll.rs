@@ -3,6 +3,7 @@
 
 use super::knobs::turned;
 use super::*;
+use crate::when;
 
 /// Where the rows start, under the ruler.
 pub(super) const TOP: i32 = 28;
@@ -283,6 +284,7 @@ impl Ui {
         });
         self.note = Some((note.start, key));
         (self.velocity, self.chance) = (note.velocity, note.chance);
+        self.when = note.when;
         let from = view.x(note.start.into());
         let to = view.x(u32::from(note.start) + u32::from(note.length));
         let grip = Grip::Note {
@@ -453,6 +455,7 @@ impl Ui {
             key,
             velocity: self.velocity,
             chance: self.chance,
+            when: self.when,
         };
         if pattern.add(note) {
             self.note = Some((note.start, key));
@@ -561,6 +564,10 @@ impl Ui {
                 studio.project.tracks[self.track].output = OUTPUT_CHOICES[choice].1;
                 return;
             }
+            Question::Direction => {
+                pattern.direction = choice.min(when::BOTH_WAYS);
+                return;
+            }
             Question::Keep | Question::ReplacePattern => {}
         }
         // The selected notes may have moved.
@@ -598,9 +605,9 @@ impl Ui {
                 self.change_selected(pattern, |note| note.velocity = velocity);
             }
             Setting::Chance => {
-                self.chance = turned(self.chance.into(), steps, 5, 0, 100) as u8;
-                let chance = self.chance;
-                self.change_selected(pattern, |note| note.chance = chance);
+                (self.chance, self.when) = when::turn(self.chance, self.when, steps);
+                let (chance, when) = (self.chance, self.when);
+                self.change_selected(pattern, |note| (note.chance, note.when) = (chance, when));
             }
             _ => {
                 let grid = self.grid_ticks() as i32;

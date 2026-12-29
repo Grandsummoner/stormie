@@ -10,7 +10,7 @@ use crate::engine::SampleInfo;
 use crate::instrument::*;
 use crate::system::{self, PadLevels};
 use crate::transition::LENGTHS;
-use crate::{granular, slices, wavetable};
+use crate::{granular, slices, wavetable, when};
 
 /// One thing a knob can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -714,7 +714,11 @@ impl Ui {
             | Release | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
             Velocity => number("Velocity", self.velocity.into(), 127),
             Length => self.show_length(studio),
-            Chance => percent("Chance", self.chance),
+            Chance if self.when == when::ALWAYS => percent("Chance", self.chance),
+            Chance => {
+                let words = text(format_args!("{}", when::words(self.when)));
+                ("Plays", words, when::amount(self.when))
+            }
             Swing => ("Swing", text(format_args!("{} %", project.swing)), {
                 (project.swing.saturating_sub(50)) * 4
             }),

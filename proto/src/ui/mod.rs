@@ -434,6 +434,8 @@ enum Tap {
     Jam,
     /// Split the pads between two tracks, or end that.
     Split,
+    /// Ask for a fill, or end it.
+    Fill,
     /// What a menu asks before doing it.
     Question(Question),
     /// The answer: the number of the button in the question.
@@ -496,6 +498,8 @@ pub enum Question {
     Quantize,
     /// Loosen timing and velocity.
     Humanize,
+    /// Which way round the pattern goes.
+    Direction,
     /// How hard the chosen track holds on to its voices.
     Priority,
     /// Which outputs the chosen track goes to.
@@ -546,6 +550,8 @@ pub struct Ui {
     note: Option<(u16, u8)>,
     velocity: u8,
     chance: u8,
+    /// Which times round, as velocity and chance: of the selected note and of new ones.
+    when: u8,
     /// The last tap on a note: when, and which.
     last_tap: Option<(u32, u16, u8)>,
     /// Tracks muted and soloed by hand, one bit each.
@@ -658,6 +664,7 @@ unsafe fn write_own(at: *mut Ui) {
         note: None,
         velocity: 100,
         chance: 100,
+        when: 0,
         last_tap: None,
         muted: 0,
         soloed: 0,

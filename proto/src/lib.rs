@@ -49,6 +49,7 @@ pub mod transition;
 pub mod ui;
 pub mod wav;
 pub mod wavetable;
+pub mod when;
 
 pub const FLASH_START: u32 = 0x0800_0000;
 pub const FLASH_LEN: u32 = 0x0020_0000;
