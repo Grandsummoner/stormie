@@ -2757,6 +2757,7 @@ def test_streaming():
         chip.set()
         assert "96000 moments saved" in text, text
         yield from answer("press stop", b"# press ok")
+        yield from answer("press tracks", b"# press ok")
         image = exfat_image.Image.__new__(exfat_image.Image)
         image.data = b"".join(
             card.blocks[2048 + n] for n in range(len(disk.data) // 512)
