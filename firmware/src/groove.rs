@@ -417,7 +417,7 @@ impl Session {
     }
 
     /// Draw the whole screen now, before something that takes a while.
-    fn draw_all(&mut self) {
+    pub fn draw_all(&mut self) {
         let studio = Studio {
             engine: self.engine,
             project: self.project,
@@ -566,6 +566,11 @@ impl Session {
             self.audition(now);
         }
         request
+    }
+
+    /// Say what the bento is about to do, in place of the page.
+    pub fn leaving(&mut self, doing: &str) {
+        self.screens.leaving(doing);
     }
 
     /// The last request didn't work: say why, and don't go on to what was to follow it.

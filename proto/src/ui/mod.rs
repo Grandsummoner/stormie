@@ -793,6 +793,12 @@ impl Ui {
         self.loading = Some(text(format_args!("Loading {what}")));
     }
 
+    /// Show the splash with this under it, while the bento turns off or restarts. It stays
+    /// until `loaded` or `give_up`.
+    pub fn leaving(&mut self, doing: &str) {
+        self.loading = Some(text(format_args!("{doing}")));
+    }
+
     pub fn loaded(&mut self) {
         (self.loading, self.splash_until) = (None, 0);
     }
@@ -872,6 +878,7 @@ impl Ui {
     pub fn give_up(&mut self) {
         self.request = None;
         self.then = None;
+        self.loading = None;
         self.stop_naming();
     }
 

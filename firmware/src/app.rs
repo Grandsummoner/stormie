@@ -28,6 +28,7 @@ use crate::touch::Touch;
 use crate::watchdog;
 use crate::{files, groove, load, screen, start, status, streams, Fingers, Output, Panel, Report};
 
+const POWERING_DOWN: &str = "Powering down";
 const TOUCH_EVERY_MS: u32 = 10;
 /// Less often under the screens: asking takes time that the sound may need.
 const SCREENS_TOUCH_EVERY_MS: u32 = 20;
@@ -280,7 +281,7 @@ impl App {
     /// Restart into the flashed build, which then stays on the ready screen.
     #[inline(never)]
     fn restart_into_dev_mode(&mut self, time: &mut Millis, output: &mut Output) {
-        if !self.keep_unsaved(time, output) {
+        if !self.keep_unsaved(time, output, "Restarting") {
             return;
         }
         self.close_groove(time);
@@ -770,8 +771,15 @@ impl App {
     /// bootloader's screen.
     fn run_power(&mut self, time: &mut Millis, output: &mut Output, now: u32, pc: bool) {
         let held = self.power.released(power_button_down(), now);
+        let long = |ms| ms >= PowerButton::OFF_MS;
+        if self.off.is_none() && self.power.down_for(now).is_some_and(long) {
+            // Held long enough, which says so before it is let go.
+            if let Some(groove) = &mut self.groove {
+                groove.leaving(POWERING_DOWN);
+            }
+        }
         if self.off.is_none() {
-            if held.is_some_and(|ms| ms >= PowerButton::OFF_MS) {
+            if held.is_some_and(long) {
                 self.turn_off(time, output, now);
             }
             return;
@@ -827,8 +835,9 @@ impl App {
         off.said_no = !powered;
     }
 
-    /// False if there is unsaved work and it couldn't be kept.
-    fn keep_unsaved(&mut self, time: &mut Millis, output: &mut Output) -> bool {
+    /// False if there is unsaved work and it couldn't be kept. The screen says meanwhile what
+    /// the bento is doing.
+    fn keep_unsaved(&mut self, time: &mut Millis, output: &mut Output, doing: &str) -> bool {
         let Some(groove) = &mut self.groove else {
             return true;
         };
@@ -836,6 +845,9 @@ impl App {
             sound.catch_up(); // silence while the card is busy
         }
         groove.pause_card(time);
+        watchdog::feed();
+        groove.leaving(doing);
+        groove.draw_all();
         watchdog::feed();
         let kept = groove.keep_unsaved(time, output);
         if let Err(why) = kept {
@@ -856,7 +868,7 @@ impl App {
     /// Stop everything and go dark. Unsaved work goes into the recovery file first, and if
     /// that fails we stay on.
     fn turn_off(&mut self, time: &mut Millis, output: &mut Output, now: u32) {
-        if !self.keep_unsaved(time, output) {
+        if !self.keep_unsaved(time, output, POWERING_DOWN) {
             // Ask again in a while, not at every turn.
             self.last_used = now;
             return;

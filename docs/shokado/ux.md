@@ -112,6 +112,10 @@ short press of power shows the battery again for 4 s. Holding power for 1 s turn
 Without a computer it turns itself off
 after 10 minutes with nothing pressed or playing.
 
+Holding power for 2 s turns it off, once it is let go. From then on the splash says "Powering
+down", until the screen goes dark (#125, asked for on 2026-12-29). The same when it turns itself
+off. For the USB dev mode it says "Restarting".
+
 Unsaved work is kept (#46, decided on 2026-12-27; on the bento since 2026-12-28). Before
 turning off, by the button or by itself, the bento saves it into a recovery file. The project
 file isn't touched. If saving fails it stays on and says so. The next time the groovebox

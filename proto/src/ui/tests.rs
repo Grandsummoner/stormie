@@ -1556,6 +1556,13 @@ fn the_splash_stays_while_the_first_project_loads() {
     setup.with(|ui, _| ui.loaded());
     setup.draw();
     assert!(setup.picture == page);
+    // Turning off says so, until it is dark or something went wrong.
+    setup.with(|ui, _| ui.leaving("Powering down"));
+    setup.draw();
+    assert!(setup.picture != page && setup.picture != named);
+    setup.with(|ui, _| ui.give_up());
+    setup.draw();
+    assert!(setup.picture == page);
     // Without anything to load it goes by itself.
     setup.with(|ui, _| ui.splash(20_000));
     setup.with(|ui, _| ui.frame(21_999));
