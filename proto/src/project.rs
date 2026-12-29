@@ -4,6 +4,7 @@
 //! zeros, then call [`Project::clear`]. It is far too big for the stack.
 
 use crate::glitch::{Glitch, GLITCHES};
+use crate::modulation::{Lane, Modulation, LANES, POINTS};
 
 pub const TRACKS: usize = 8;
 /// The pads of a drum kit.
@@ -247,6 +248,8 @@ pub struct Pattern {
     pub direction: u8,
     /// The glitches that its notes have, see [`Pattern::glitch`].
     pub glitches: [Glitch; GLITCHES],
+    /// What was drawn or recorded to move settings, see [`crate::modulation`].
+    pub lanes: [Lane; LANES],
     pub notes: [Note; NOTES],
 }
 
@@ -397,6 +400,8 @@ pub struct Track {
     pub own: [u16; OWN],
     pub play: Play,
     pub slots: [Slot; SOUNDS],
+    /// Its modulation matrix. Of the project only, like the priority.
+    pub modulation: Modulation,
     /// The preset file that the sounds came from, empty if from none.
     pub preset: SamplePath,
     pub patterns: [Pattern; PATTERNS],
@@ -408,11 +413,13 @@ impl Track {
         (self.voicing, self.priority, self.glide) = (POLY, NORMAL, 0);
         self.output = MAIN;
         (self.own, self.play) = ([0; OWN], Play::OFF);
+        self.modulation = Modulation::NONE;
         // Not as a whole array, which would take a lot of stack.
         self.slots.fill(Slot::EMPTY);
         self.preset = SamplePath::EMPTY;
         for pattern in &mut self.patterns {
             (pattern.steps, pattern.count) = (16, 0);
+            pattern.lanes = [[0; POINTS]; LANES];
         }
     }
 

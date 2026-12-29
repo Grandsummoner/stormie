@@ -8,8 +8,9 @@ use crate::beeps::{LOUDEST, RATE};
 use crate::chords::{self, Arp};
 use crate::click;
 use crate::effects::{self, CHAINS};
-use crate::glitch::Glitch;
+use crate::glitch::{Glitch, MOST_START};
 use crate::granular::{Buffer, Clouds};
+use crate::instrument::{FIRST_WAVE, POSITION, SECOND_WAVE};
 use crate::limiter::Limiter;
 use crate::project::*;
 use crate::resample::Take;
@@ -171,6 +172,8 @@ struct Voice {
     loudness: f32,
     /// Plays its sample from the end to the start.
     backwards: bool,
+    /// What its modulation goes by.
+    note: Played,
     /// The filter's memory for each side.
     memory: [[f32; 2]; 2],
     /// The four moments around `window_at`. The big memory is slow to read, so each
@@ -202,6 +205,7 @@ const SILENT: Voice = Voice {
     sustain: 0.0,
     loudness: 0.0,
     backwards: false,
+    note: Played::NONE,
     memory: [[0.0; 2]; 2],
     window: [[0.0; 2]; 4],
     window_at: NO_WINDOW,
@@ -233,27 +237,28 @@ impl Filter {
         coefficients: [0.0; 3],
     };
 
-    fn is_for(&self, slot: &Slot) -> bool {
-        (self.kind, self.cutoff, self.resonance) == (slot.filter, slot.cutoff, slot.resonance)
+    /// Of this kind, cutoff and resonance.
+    fn is_for(&self, wanted: (u8, u8, u8)) -> bool {
+        (self.kind, self.cutoff, self.resonance) == wanted
     }
 
-    fn new(slot: &Slot) -> Self {
-        if slot.filter == NO_FILTER {
+    fn new((kind, at, peak): (u8, u8, u8)) -> Self {
+        if kind == NO_FILTER {
             return Self {
-                cutoff: slot.cutoff,
-                resonance: slot.resonance,
+                cutoff: at,
+                resonance: peak,
                 ..Self::NONE
             };
         }
-        let cutoff = f32::from(slot.cutoff.min(100)) / 100.0;
+        let cutoff = f32::from(at.min(100)) / 100.0;
         let hz = (20.0 * libm::powf(1000.0, cutoff)).min(20_000.0);
         let warped = libm::tanf(core::f32::consts::PI * hz / RATE as f32);
-        let damping = 2.0 - 1.9 * f32::from(slot.resonance.min(100)) / 100.0;
+        let damping = 2.0 - 1.9 * f32::from(peak.min(100)) / 100.0;
         let first = 1.0 / (1.0 + warped * (warped + damping));
         Self {
-            kind: slot.filter,
-            cutoff: slot.cutoff,
-            resonance: slot.resonance,
+            kind,
+            cutoff: at,
+            resonance: peak,
             damping,
             coefficients: [first, warped * first, warped * warped * first],
         }
@@ -556,15 +561,24 @@ impl Voice {
         }
     }
 
+    /// Its filter, worked out again only when it is another one than before.
+    fn filter_for(&mut self, wanted: (u8, u8, u8)) -> Filter {
+        if !self.filter.is_for(wanted) {
+            self.filter = Filter::new(wanted);
+        }
+        self.filter
+    }
+
     /// Left and right loudness, as the mixer has them now.
-    fn gain(&self, track: &Track, slot: &Slot) -> [f32; 2] {
+    fn gain(&self, track: &Track, slot: &Slot, moved: &Moved) -> [f32; 2] {
         let level = if track.mute != 0 {
             0.0
         } else {
-            self.loudness * f32::from(slot.volume) / 100.0 * f32::from(track.volume) / 100.0
+            self.loudness * moved.volume * f32::from(slot.volume) / 100.0 * f32::from(track.volume)
+                / 100.0
         };
         let pan = [slot.pan, track.pan].map(|pan| f32::from(pan.clamp(-100, 100)) / 100.0);
-        let pan = (pan[0] + pan[1]).clamp(-1.0, 1.0);
+        let pan = (pan[0] + pan[1] + moved.pan).clamp(-1.0, 1.0);
         [level * (1.0 - pan).min(1.0), level * (1.0 + pan).min(1.0)]
     }
 
@@ -604,20 +618,28 @@ impl Voice {
 
     /// Adds this sound to `out`. `number` is which voice this is. True if part of the
     /// sample hadn't arrived from the card.
-    fn render(&mut self, source: &Source, number: usize, out: &mut [[f32; 2]]) -> bool {
+    fn render(
+        &mut self,
+        source: &Source,
+        number: usize,
+        moved: &Moved,
+        out: &mut [[f32; 2]],
+    ) -> bool {
         let track = &source.project.tracks[usize::from(self.track)];
         let slot = &track.slots[usize::from(self.slot)];
         let Some(playing) = Playing::new(source, slot, number, self.age) else {
             self.stage = Stage::Off;
             return false;
         };
-        if !self.filter.is_for(slot) {
-            self.filter = Filter::new(slot);
-        }
-        let filter = self.filter;
-        let gain = self.gain(track, slot);
+        let filter = self.filter_for(moved.filter(slot));
+        let gain = self.gain(track, slot, moved);
         if self.slide != 0.0 {
             self.slide_on(out.len());
+        }
+        // The pitch is moved only while this piece is made.
+        let own = self.step;
+        if moved.pitch != 1.0 {
+            self.step = (own as f32 * moved.pitch) as u64;
         }
 
         // At exactly the sample's own speed, from a whole moment on: nothing lies between
@@ -625,6 +647,7 @@ impl Voice {
         let exact = self.step == 1 << 32 && self.position as u32 == 0;
         if self.backwards {
             self.mix_backwards(&playing, gain, out);
+            self.step = own;
             return false;
         }
         let mix = match (playing.channels == 2, playing.streamed(), exact) {
@@ -638,6 +661,7 @@ impl Voice {
             (false, true, true) => Self::mix::<false, true, true>,
         };
         mix(self, &playing, &filter, gain, out);
+        self.step = own;
         playing.missed.get()
     }
 
@@ -647,6 +671,7 @@ impl Voice {
         source: &Source,
         made: &mut Made,
         number: usize,
+        moved: &Moved,
         out: &mut [[f32; 2]],
     ) {
         let track = &source.project.tracks[usize::from(self.track)];
@@ -656,24 +681,35 @@ impl Voice {
         }
         let mut raw = [[0.0; 2]; BLOCK];
         let raw = &mut raw[..out.len()];
+        let step = (self.step as f32 * moved.pitch) as u64;
+        // Where the waves or the grains come from, moved.
+        let mut own = track.own;
+        if moved.shape != 0.0 {
+            let places: &[usize] = if track.kind == WAVETABLE {
+                &[FIRST_WAVE, SECOND_WAVE]
+            } else {
+                &[POSITION]
+            };
+            for &place in places {
+                let at = f32::from(own[place]) + moved.shape * 1000.0;
+                own[place] = at.clamp(0.0, 1000.0) as u16;
+            }
+        }
         if track.kind == WAVETABLE {
             let second = &track.slots[1];
             let tables = [slot, second].map(|slot| waves_of(source, slot));
             let apart = libm::exp2f(f32::from(second.tune - slot.tune) / 1200.0);
             let notes = &mut made.oscillators[number];
-            notes.render(tables, &track.own, (self.step, apart), raw);
+            notes.render(tables, &own, (step, apart), raw);
         } else {
             let Some(buffer) = grains_of(source, slot) else {
                 self.stage = Stage::Off;
                 return;
             };
-            made.clouds
-                .render(number, &buffer, &track.own, self.step, raw);
+            made.clouds.render(number, &buffer, &own, step, raw);
         }
-        if !self.filter.is_for(slot) {
-            self.filter = Filter::new(slot);
-        }
-        self.shape(raw, self.gain(track, slot), out);
+        self.filter_for(moved.filter(slot));
+        self.shape(raw, self.gain(track, slot, moved), out);
     }
 
     /// Filter, envelope and loudness on sound that was already made.
@@ -910,6 +946,25 @@ struct Struck {
     glitch: Glitch,
 }
 
+/// How much a sound rises in each moment of its attack. With none it is there at once,
+/// unless that would click.
+fn attack_of(slot: &Slot, would_click: bool) -> f32 {
+    match slot.attack {
+        0 if would_click => 1.0 / 48.0,
+        0 => 1.0,
+        ms => 1.0 / (f32::from(ms) * 48.0),
+    }
+}
+
+/// [`curve`] for a decay, where none stays at full loudness.
+fn decay_of(ms: u16) -> f32 {
+    if ms == 0 {
+        0.0
+    } else {
+        curve(ms)
+    }
+}
+
 /// The moment a sound starts at, and whether it plays backwards from there. For a glitch,
 /// which the sounds that we make don't follow here.
 fn starts_at(source: &Source, kind: u8, slot: &Slot, glitch: Glitch) -> (u32, bool) {
@@ -980,8 +1035,10 @@ impl Lane {
     };
 }
 
+mod modulate;
 mod play;
 mod repeats;
+use modulate::{Moved, Played};
 use play::{Waiting, WAITING};
 use repeats::{Roll, ROLLS};
 
@@ -1009,6 +1066,10 @@ pub struct Engine {
     arps: [Arp; TRACKS],
     waiting: [Option<Waiting>; WAITING],
     rolls: [Option<Roll>; ROLLS],
+    /// Moments since it last started playing, for the LFOs.
+    clock: u32,
+    /// The last note of each track, for what its sends go by.
+    last: [Played; TRACKS],
     lanes: [Lane; TRACKS],
     /// The scene that was asked for and when, until its patterns have started. And when the
     /// song's part began.
@@ -1089,6 +1150,8 @@ impl Engine {
             arps: [Arp::NONE; TRACKS],
             waiting: [None; WAITING],
             rolls: [None; ROLLS],
+            clock: 0,
+            last: [Played::NONE; TRACKS],
             lanes: [Lane::FIRST; TRACKS],
             scene_next: None,
             part_start: 0,
@@ -1174,6 +1237,8 @@ impl Engine {
             addr_of_mut!((*new).counting).write(0);
             addr_of_mut!((*new).filling).write(false);
             addr_of_mut!((*new).rolls).write([None; ROLLS]);
+            addr_of_mut!((*new).clock).write(0);
+            addr_of_mut!((*new).last).write([Played::NONE; TRACKS]);
             for number in 0..CHAINS {
                 addr_of_mut!((*new).effects[number]).write([effects::State::NONE; 2]);
             }
@@ -1429,6 +1494,7 @@ impl Engine {
     /// Start from the beginning of the patterns, or of the song.
     pub fn play(&mut self, project: &Project, song: bool) {
         (self.playing, self.tick, self.heard) = (true, 0, [None; HEARD]);
+        (self.clock, self.last) = (0, [Played::NONE; TRACKS]);
         self.counting = 0;
         self.scene_next = None;
         // The first tick is right now.
@@ -1654,6 +1720,20 @@ impl Engine {
         if self.sounding() >= self.most {
             self.fade_oldest();
         }
+        let note = Played {
+            born: self.clock,
+            velocity: struck.velocity,
+            key: struck.by,
+            age: self.age + 1,
+        };
+        // Where it starts in its sample is settled now.
+        let shape = self.moved(source.project, track, note).shape;
+        self.last[track] = note;
+        let glitch = Glitch {
+            start: (i32::from(struck.glitch.start) + (shape * 100.0) as i32)
+                .clamp(0, MOST_START.into()) as u8,
+            ..struck.glitch
+        };
         let Some((number, voice)) = self.voices.iter_mut().enumerate().min_by_key(|(_, voice)| {
             (
                 voice.stage != Stage::Off,
@@ -1665,7 +1745,6 @@ impl Engine {
         };
         self.made.clouds.begin(number);
         self.made.oscillators[number] = Oscillators::NEW;
-        let glitch = struck.glitch;
         let (start, backwards) = starts_at(source, of.kind, slot, glitch);
         let step = speed(source, of.kind, slot, struck.key);
         let push = f32::from(struck.velocity.clamp(1, 127)) / 127.0;
@@ -1688,24 +1767,13 @@ impl Engine {
             target: step,
             slide: 0.0,
             level: 0.0,
-            attack: if slot.attack == 0 {
-                // Starting in the middle of a sample would click, and so would a wave.
-                if start > 0 || backwards || of.kind == WAVETABLE {
-                    1.0 / 48.0
-                } else {
-                    1.0
-                }
-            } else {
-                1.0 / (f32::from(slot.attack) * 48.0)
-            },
-            decay: if slot.decay == 0 {
-                0.0
-            } else {
-                curve(slot.decay)
-            },
+            // Starting in the middle of a sample would click, and so would a wave.
+            attack: attack_of(slot, start > 0 || backwards || of.kind == WAVETABLE),
+            decay: decay_of(slot.decay),
             release: curve(slot.release),
             fade: 0.0,
             backwards,
+            note,
             sustain: f32::from(slot.sustain.min(100)) / 100.0,
             // The notes of a chord share it, or it would be far louder than a single one.
             loudness: push * push / libm::sqrtf(f32::from(struck.together.max(1))),
@@ -1992,7 +2060,7 @@ impl Engine {
             let changed = chain
                 .iter()
                 .any(|insert| insert.on && effects::sounds(insert.kind));
-            if changed || Returns::<BLOCK>::sends(source.project, track) {
+            if changed || self.sends_of(source.project, track) != [0; 2] {
                 apart |= 1 << track;
                 self.buses[track] = [[0.0; 2]; BLOCK];
             }
@@ -2004,6 +2072,7 @@ impl Engine {
                 self.buses[track] = [[0.0; 2]; BLOCK];
             }
         }
+        self.clock = self.clock.wrapping_add(BLOCK as u32);
         while done < BLOCK {
             let mut now = BLOCK - done;
             if self.playing || self.arps_run() {
@@ -2036,11 +2105,14 @@ impl Engine {
     /// Add every voice that sounds to its track, `now` moments from `done` on. Returns the
     /// tracks that are mixed apart, with those of these voices.
     fn render_voices(&mut self, source: &Source, mut apart: u32, done: usize, now: usize) -> u32 {
-        for (number, voice) in self.voices.iter_mut().enumerate() {
-            if voice.stage == Stage::Off {
+        for number in 0..VOICES {
+            if self.voices[number].stage == Stage::Off {
                 continue;
             }
-            let track = usize::from(voice.track);
+            let (track, note) = (self.voices[number].track, self.voices[number].note);
+            let track = usize::from(track);
+            let moved = self.moved(source.project, track, note);
+            let voice = &mut self.voices[number];
             if apart & (1 << track) == 0 {
                 apart |= 1 << track;
                 self.buses[track] = [[0.0; 2]; BLOCK];
@@ -2052,12 +2124,12 @@ impl Engine {
             let mut alone = [[0.0; 2]; BLOCK];
             let into = if keyed { &mut alone[..now] } else { &mut *out };
             if is_made(source.project.tracks[track].kind) {
-                voice.render_made(source, &mut self.made, number, into);
+                voice.render_made(source, &mut self.made, number, &moved, into);
                 if voice.stage == Stage::Off {
                     self.made.clouds.end(number);
                 }
             } else {
-                self.gaps += u32::from(voice.render(source, number, into));
+                self.gaps += u32::from(voice.render(source, number, &moved, into));
             }
             if keyed {
                 self.keys.hear(track, pad, done, &alone[..now]);
@@ -2117,7 +2189,8 @@ impl Engine {
             meter(&mut self.levels[track], &self.buses[track], 1.0);
             let goes = &project.tracks[track];
             if goes.output == MAIN {
-                self.returns.take(project, track, &self.buses[track]);
+                let shares = self.sends_of(project, track);
+                self.returns.take(track, shares, &self.buses[track]);
                 if let Some(Way::Echo(share)) = way {
                     self.returns
                         .throw(transition::thrown(share), &self.buses[track]);

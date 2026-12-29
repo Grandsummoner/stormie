@@ -4,6 +4,7 @@
 use super::roll::View;
 use super::*;
 use crate::glitch::{Glitch, GLITCHES};
+use crate::modulation::{Lane, LANES, POINTS};
 
 /// The chosen notes of one pattern, and what was copied. The second core draws from a copy of
 /// the screens' state, which has little room, so this is kept small.
@@ -23,6 +24,7 @@ pub(super) struct Selection {
     direction: u8,
     /// Of the pattern they are from: the copied notes name them by number.
     glitches: [Glitch; GLITCHES],
+    lanes: [Lane; LANES],
 }
 
 const NO_NOTE: Note = Note {
@@ -51,6 +53,7 @@ pub(super) unsafe fn write_new(at: *mut Selection) {
         steps: 0,
         direction: 0,
         glitches: [Glitch::NONE; GLITCHES],
+        lanes: [[0; POINTS]; LANES],
     }
 }
 
@@ -215,6 +218,7 @@ impl Selection {
         self.copied[..notes.len()].copy_from_slice(notes);
         (self.copied_count, self.steps) = (notes.len(), pattern.steps.max(1));
         (self.direction, self.glitches) = (pattern.direction, pattern.glitches);
+        self.lanes = pattern.lanes;
     }
 
     /// Put the copied pattern in place of this one. False if no pattern was copied.
@@ -226,6 +230,7 @@ impl Selection {
         pattern.notes[..count].copy_from_slice(&self.copied[..count]);
         (pattern.steps, pattern.count) = (self.steps, count as u16);
         (pattern.direction, pattern.glitches) = (self.direction, self.glitches);
+        pattern.lanes = self.lanes;
         self.clear();
         true
     }

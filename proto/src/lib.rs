@@ -31,6 +31,7 @@ pub mod instrument;
 pub mod json;
 pub mod kit;
 pub mod limiter;
+pub mod modulation;
 pub mod note_timing;
 pub mod preset;
 pub mod project;

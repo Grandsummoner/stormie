@@ -38,13 +38,13 @@ impl<const N: usize> Returns<N> {
         (project.sends.reverb[track], project.sends.delay[track]) != (0, 0)
     }
 
-    /// Take a track's share of its sound.
-    pub fn take(&mut self, project: &Project, track: usize, sound: &[[f32; 2]; N]) {
-        if track >= TRACKS || !Self::sends(project, track) {
+    /// Take a track's share of its sound: these percents for the reverb and the delay.
+    pub fn take(&mut self, track: usize, percents: [u8; 2], sound: &[[f32; 2]; N]) {
+        if track >= TRACKS || percents == [0; 2] {
             return;
         }
         self.awake = true;
-        let shares = [project.sends.reverb[track], project.sends.delay[track]].map(part);
+        let shares = percents.map(part);
         for ((reverb, delay), moment) in
             self.reverb_in.iter_mut().zip(&mut self.delay_in).zip(sound)
         {

@@ -1,6 +1,7 @@
 use super::*;
 use crate::click;
 use crate::glitch::Glitch;
+use crate::modulation as matrix;
 use crate::project::boxed;
 use crate::sidechain::code;
 use crate::transition::{Coming, Way};
@@ -1816,4 +1817,64 @@ fn a_glitched_note_falls_in_pitch() {
     // Most of the way down to half the speed.
     assert!(step < (1 << 32) * 6 / 10, "{step}");
     assert!(step >= 1 << 31, "{step}");
+}
+
+/// The kit's long sound, hit, with this much of one source on one destination.
+fn moved(source: usize, destination: usize, amount: i8) -> Setup {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].modulation.amounts[source][destination] = amount;
+    setup
+}
+
+#[test]
+fn the_matrix_moves_volume_and_pan() {
+    let mut setup = moved(matrix::VELOCITY, matrix::VOLUME, -50);
+    setup.on(FIRST_PAD);
+    let half = setup.hear(100)[99];
+    assert!((half - 0.25).abs() < 0.01, "{half}");
+    // All the way right: nothing is left on the left.
+    let mut setup = moved(matrix::VELOCITY, matrix::PAN, 100);
+    setup.on(FIRST_PAD);
+    assert!(setup.hear(100)[99].abs() < 0.001);
+}
+
+#[test]
+fn the_matrix_moves_pitch_and_the_start_of_a_sound() {
+    // Two octaves up: the ramp of 1000 moments is over in a quarter of that.
+    let mut setup = moved(matrix::VELOCITY, matrix::PITCH, 100);
+    setup.on(FIRST_PAD + 2);
+    let out = setup.hear(600);
+    assert!(out[300..].iter().all(|x| *x == 0.0));
+    assert!(out[200] > 0.3, "{}", out[200]);
+    let mut setup = moved(matrix::VELOCITY, matrix::SHAPE, 50);
+    setup.on(FIRST_PAD + 2);
+    assert!(setup.hear(100)[99] > 0.25);
+}
+
+#[test]
+fn a_lane_and_an_lfo_move_what_is_playing() {
+    let mut setup = moved(matrix::LANE_A, matrix::VOLUME, -100);
+    setup.note(0, 0, FIRST_PAD);
+    setup.project.tracks[0].patterns[0].notes[0].length = 16 * STEP as u16;
+    // Silent from the second half of the bar.
+    let lane = &mut setup.project.tracks[0].patterns[0].lanes[0];
+    lane[64..].fill(100);
+    setup.engine.play(&setup.project, false);
+    let out = setup.hear(60_000);
+    assert!(out[1000] > 0.4 && out[50_000] < 0.001, "{}", out[1000]);
+    // A square wave of one bar, all up and then all down.
+    let mut setup = moved(matrix::LFO_1, matrix::VOLUME, -100);
+    setup.project.tracks[0].modulation.lfos[0].shape = 3;
+    setup.project.tracks[0].slots[0].mode = LOOP;
+    setup.on(FIRST_PAD);
+    let out = setup.hear(60_000);
+    assert!(out[1000] < 0.001 && out[50_000] > 0.7, "{}", out[50_000]);
+}
+
+#[test]
+fn the_matrix_sends_a_track_to_the_reverb() {
+    let mut setup = moved(matrix::VELOCITY, matrix::REVERB, 40);
+    setup.on(FIRST_PAD);
+    setup.hear(100);
+    assert_eq!(setup.engine.sends_of(&setup.project, 0), [40, 0]);
 }

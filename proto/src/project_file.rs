@@ -29,6 +29,7 @@ use core::fmt::{self, Write};
 
 use crate::glitch::{Glitch, GLITCHES};
 use crate::instrument;
+use crate::modulation::{Lane, Lfo, Modulation, LANES, POINTS, SOURCES};
 use crate::project::*;
 
 pub type Error = &'static str;
@@ -79,10 +80,47 @@ fn write_track(number: usize, track: &Track, to: &mut impl Write) -> fmt::Result
     Ok(())
 }
 
+/// A track's matrix: a line for each source that goes somewhere, and one for what the LFOs
+/// and the envelope are set to.
+fn write_modulation(to: &mut impl Write, track: usize, of: &Modulation) -> fmt::Result {
+    for (source, row) in of.amounts.iter().enumerate() {
+        if row.iter().any(|amount| *amount != 0) {
+            write!(to, "mod {track} {source}")?;
+            for amount in row {
+                write!(to, " {amount}")?;
+            }
+            writeln!(to)?;
+        }
+    }
+    let usual = Modulation::NONE;
+    if (of.lfos, of.attack, of.decay) != (usual.lfos, usual.attack, usual.decay) {
+        write!(to, "lfo {track}")?;
+        for lfo in of.lfos {
+            write!(to, " {} {} {}", lfo.shape, lfo.rate, lfo.restart)?;
+        }
+        writeln!(to, " {} {}", of.attack, of.decay)?;
+    }
+    Ok(())
+}
+
+/// A lane that isn't flat: two hex digits for each of its points.
+fn write_lane(to: &mut impl Write, of: (usize, usize, usize), lane: &Lane) -> fmt::Result {
+    let (track, number, which) = of;
+    if *lane == [0; POINTS] {
+        return Ok(());
+    }
+    write!(to, "lane {track} {number} {which} ")?;
+    for value in lane {
+        write!(to, "{:02x}", value.cast_unsigned())?;
+    }
+    writeln!(to)
+}
+
 /// A pattern and its notes, unless it is as a new one.
 fn write_pattern(to: &mut impl Write, of: (usize, usize), pattern: &Pattern) -> fmt::Result {
     let (track, number) = of;
-    if pattern.steps == 16 && pattern.count == 0 && pattern.direction == 0 {
+    let still = pattern.lanes == [[0; POINTS]; LANES];
+    if pattern.steps == 16 && pattern.count == 0 && pattern.direction == 0 && still {
         return Ok(());
     }
     write!(to, "pattern {track} {number} steps={}", pattern.steps)?;
@@ -90,6 +128,9 @@ fn write_pattern(to: &mut impl Write, of: (usize, usize), pattern: &Pattern) -> 
         write!(to, " direction={}", pattern.direction)?;
     }
     writeln!(to)?;
+    for (lane, values) in pattern.lanes.iter().enumerate() {
+        write_lane(to, (track, number, lane), values)?;
+    }
     for n in pattern.notes() {
         write!(
             to,
@@ -197,6 +238,7 @@ pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
                 slot.resonance,
             )?;
         }
+        write_modulation(to, track_number, &track.modulation)?;
         for (number, pattern) in track.patterns.iter().enumerate() {
             write_pattern(to, (track_number, number), pattern)?;
         }
@@ -353,6 +395,9 @@ pub fn read(project: &mut Project, text: &str) -> Result<(), Error> {
             "pattern" => read_pattern(project, words)?,
             "note" => read_note(project, words)?,
             "glitch" => read_glitch(project, words)?,
+            "mod" => read_amounts(project, words)?,
+            "lfo" => read_lfos(project, words)?,
+            "lane" => read_lane(project, words)?,
             "glitched" => read_glitched(project, words)?,
             "scene" => read_scene(project, words)?,
             "part" => read_part(project, words)?,
@@ -557,6 +602,45 @@ fn read_glitched(project: &mut Project, mut words: Words) -> Result<(), Error> {
     Ok(())
 }
 
+fn read_amounts(project: &mut Project, mut words: Words) -> Result<(), Error> {
+    let track = words.index(TRACKS)?;
+    let source = words.index(SOURCES)?;
+    for amount in &mut project.tracks[track].modulation.amounts[source] {
+        *amount = words.number::<i8>()?.clamp(-100, 100);
+    }
+    Ok(())
+}
+
+fn read_lfos(project: &mut Project, mut words: Words) -> Result<(), Error> {
+    let track = words.index(TRACKS)?;
+    let of = &mut project.tracks[track].modulation;
+    for lfo in &mut of.lfos {
+        *lfo = Lfo {
+            shape: words.number()?,
+            rate: words.number()?,
+            restart: words.number()?,
+        };
+    }
+    (of.attack, of.decay) = (words.number()?, words.number()?);
+    Ok(())
+}
+
+fn read_lane(project: &mut Project, mut words: Words) -> Result<(), Error> {
+    let track = words.index(TRACKS)?;
+    let pattern = &mut project.tracks[track].patterns[words.index(PATTERNS)?];
+    let lane = &mut pattern.lanes[words.index(LANES)?];
+    let digits = words.0.next().ok_or(DAMAGED)?;
+    if digits.len() != 2 * POINTS {
+        return Err(DAMAGED);
+    }
+    for (n, value) in lane.iter_mut().enumerate() {
+        let pair = digits.get(2 * n..2 * n + 2).ok_or(DAMAGED)?;
+        let byte = u8::from_str_radix(pair, 16).map_err(|_| DAMAGED)?;
+        *value = byte.cast_signed().clamp(-100, 100);
+    }
+    Ok(())
+}
+
 fn read_scene(project: &mut Project, mut words: Words) -> Result<(), Error> {
     let number = words.index(SCENES)?;
     for pattern in &mut project.scenes[number] {
@@ -682,6 +766,18 @@ mod tests {
         out
     }
 
+    fn matrix_and_lane(track: &mut Track) {
+        track.modulation.amounts[7][3] = -100;
+        track.modulation.lfos[1].rate = 18;
+        track.modulation.attack = 40;
+        track.patterns[5].lanes[1][127] = -100;
+    }
+
+    fn same_matrix_and_lane(back: &Project, project: &Project) {
+        assert_eq!(back.tracks[7].modulation, project.tracks[7].modulation);
+        assert_eq!(back.tracks[7].patterns[5].lanes[1][127], -100);
+    }
+
     #[test]
     fn there_and_back() {
         let mut project = boxed();
@@ -759,6 +855,7 @@ mod tests {
             drop: -24,
         };
         assert!(track.patterns[7].set_glitch(0, glitch));
+        matrix_and_lane(track);
         // An empty pattern that has a direction is saved too.
         track.patterns[6].direction = 2;
         project.scenes[3] = [7, 0, 0, 0, 0, 0, 0, 7];
@@ -776,6 +873,7 @@ mod tests {
         assert_eq!(text(&back), first);
         assert_eq!(back.tracks[7].patterns[7].notes()[0].when(), 12);
         assert_eq!(back.tracks[7].patterns[6].direction, 2);
+        same_matrix_and_lane(&back, &project);
         let pattern = &back.tracks[7].patterns[7];
         assert_eq!(pattern.glitch(&pattern.notes()[0]), glitch);
         assert_eq!(back.song_loop(), (1, 2));
@@ -859,9 +957,20 @@ mod tests {
             (track.kind, track.volume, track.pan, track.mute) =
                 (u8::MAX, u8::MAX, i8::MIN, u8::MAX);
             track.slots = [slot; SOUNDS];
+            track.modulation = Modulation {
+                amounts: [[-100; 8]; 8],
+                lfos: [Lfo {
+                    shape: 255,
+                    rate: 255,
+                    restart: 255,
+                }; 2],
+                attack: u16::MAX,
+                decay: u16::MAX,
+            };
             for pattern in &mut track.patterns {
                 pattern.steps = u16::MAX;
                 pattern.direction = u8::MAX;
+                pattern.lanes = [[-100; POINTS]; LANES];
                 while pattern.add(note) {}
                 // Every note glitched in every way.
                 let glitch = Glitch {

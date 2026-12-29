@@ -11,6 +11,12 @@
     *(.text.*13shokado_proto6engine*6Engine10start_part*)
     *(.text.*13shokado_proto6engine*6Engine6coming*)
     *(.text.*13shokado_proto6engine*6Engine4need*)
+    /* Once for each piece of sound, not for each moment of it: the modulation matrix. */
+    *(.text.*13shokado_proto6engine*6Engine5moved*)
+    *(.text.*13shokado_proto6engine*6Engine6shared*)
+    *(.text.*13shokado_proto6engine*6Engine6values*)
+    *(.text.*13shokado_proto6engine*6Engine8sends_of*)
+    *(.text.*13shokado_proto6engine*6Engine9strike_of*)
   } > CODE
 
 /* Code that runs from the fast memory next to the processor (ITCM): a build loaded over USB

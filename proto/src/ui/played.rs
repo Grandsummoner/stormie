@@ -2,6 +2,7 @@
 //! can be kept as a pattern afterwards. Only the notes: when, how long, which and how hard.
 
 use crate::engine::{swing_back, Engine};
+use crate::modulation::{LANES, POINTS};
 use crate::project::{Note, Pattern, BAR, PATTERNS, STEP, TRACKS};
 use crate::when::FORWARDS;
 
@@ -112,6 +113,7 @@ impl Played {
         (pattern.steps, pattern.count) = ((length / STEP) as u16, 0);
         // It plays as it was heard.
         pattern.direction = FORWARDS;
+        pattern.lanes = [[0; POINTS]; LANES];
         let played = self
             .window(now, bars)
             .filter(|hit| usize::from(hit.track) == track);
