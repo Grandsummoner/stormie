@@ -216,6 +216,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Moving the Playhead back while playing (Tracks, knob 8), same branch | **Crashed**, 2026-12-29, then **fixed**: a subtraction below zero in the engine, from #71. It restarted into the flashed build and said why (#62). After the fix the playhead moved on and back over USB without a crash |
 | The pop when the sound starts (#98), test builds loaded over USB, none of it committed | **Not fixed**, parked 2026-12-29. After the outputs slept, waking them popped. 0x41 = 87 (sleep at the middle level) didn't reliably cure it, and a start without the sleep popped too |
 | `bento1.bin` of `main` (b86f19f, with the night/2026-12-29 branch), put on the card over USB and flashed with REC, our `bento2.bin` as before | **Works**, 2026-12-29: runs from flash, flash as built, bootloader and calibration areas unchanged. It is installed now |
+| Load sample with Replace, Resample onto a pad, Glitch, fills and times round and play direction, choke groups, undo of a recording with an early note, the master's effects on Sends, flashed build | **Work**, tried by the user, 2026-12-29. Also found: solo silences a preview (#142), and the sound stutters when moving on while a preview plays (#143) |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
