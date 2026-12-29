@@ -1781,9 +1781,9 @@ impl Engine {
     fn limit(&mut self) {
         let mut peaks = [0.0_f32; 4];
         for at in 0..BLOCK {
-            let jacks = self.jacks(at);
+            let (jacks, all) = (self.jacks(at), self.everything(at));
             for side in 0..2 {
-                peaks[0] = peaks[0].max(libm::fabsf(self.everything(at)[side]));
+                peaks[0] = peaks[0].max(libm::fabsf(all[side]));
                 for (peak, mix) in peaks[1..].iter_mut().zip(jacks) {
                     *peak = peak.max(libm::fabsf(mix[side]));
                 }
@@ -1851,13 +1851,13 @@ impl Engine {
 
     /// What Out 1 to 3 carry at one moment of the block.
     fn jacks(&self, at: usize) -> [[f32; 2]; 3] {
-        let [first, second, third] = self.direct.map(|mix| mix[at]);
+        // Not `self.direct.map`, which copies all of it first, for every moment.
         let first = if self.out_1_alone {
-            first
+            self.direct[0][at]
         } else {
             self.block[at]
         };
-        [first, second, third]
+        [first, self.direct[1][at], self.direct[2][at]]
     }
 
     /// The master mix and what goes to a jack alone, at one moment of the block.
