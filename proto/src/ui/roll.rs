@@ -523,7 +523,7 @@ impl Ui {
     }
 
     /// A button of the question that a menu asked.
-    pub(super) fn answer(&mut self, strength: u8, studio: &mut Studio) {
+    pub(super) fn answer(&mut self, choice: u8, studio: &mut Studio) {
         let Some(question) = self.question.take() else {
             return;
         };
@@ -534,7 +534,7 @@ impl Ui {
         let grid = self.grid_ticks();
         let number = studio.engine.pattern(self.track);
         let pattern = &mut studio.project.tracks[self.track].patterns[number];
-        let strength = usize::from(strength.min(2));
+        let strength = usize::from(choice.min(2));
         match question {
             Question::Quantize => pattern.quantize(grid, [100, 50, 25][strength]),
             Question::Humanize => {
@@ -549,7 +549,8 @@ impl Ui {
                 return;
             }
             Question::Output => {
-                studio.project.tracks[self.track].output = [MAIN, OUT_2, OUT_3][strength];
+                let choice = usize::from(choice).min(OUTPUT_CHOICES.len() - 1);
+                studio.project.tracks[self.track].output = OUTPUT_CHOICES[choice].1;
                 return;
             }
             Question::ReplacePattern => {}

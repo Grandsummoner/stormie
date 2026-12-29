@@ -933,8 +933,10 @@ pub struct Engine {
     effects: [[effects::State; 2]; CHAINS],
     /// Where a track with inserts is mixed, before they change it.
     buses: [[[f32; 2]; BLOCK]; TRACKS],
-    /// What goes to Out 2 and Out 3, past the sends and the master's effects.
-    direct: [[[f32; 2]; BLOCK]; 2],
+    /// What goes to Out 1 to 3 alone, past the sends and the master's effects.
+    direct: [[[f32; 2]; BLOCK]; 3],
+    /// A track is sent to Out 1, which then has nothing of the master mix.
+    out_1_alone: bool,
     /// Of the headphones and of Out 1 to 3.
     limiters: [Limiter; 4],
     /// The volumes of the headphones and of everything, and of Out 1 to 3 on top of it.
@@ -979,7 +981,8 @@ impl Engine {
             counting: 0,
             effects: [[effects::State::NONE; 2]; CHAINS],
             buses: [[[0.0; 2]; BLOCK]; TRACKS],
-            direct: [[[0.0; 2]; BLOCK]; 2],
+            direct: [[[0.0; 2]; BLOCK]; 3],
+            out_1_alone: false,
             limiters: [Limiter::OPEN; 4],
             master: 1.0,
             outputs: [1.0; 3],
@@ -1028,6 +1031,7 @@ impl Engine {
             }
             addr_of_mut!((*new).buses).write_bytes(0, 1);
             addr_of_mut!((*new).direct).write_bytes(0, 1);
+            addr_of_mut!((*new).out_1_alone).write(false);
             addr_of_mut!((*new).limiters).write([Limiter::OPEN; 4]);
             addr_of_mut!((*new).master).write(1.0);
             addr_of_mut!((*new).outputs).write([1.0; 3]);
@@ -1683,7 +1687,9 @@ impl Engine {
         let tempo = u32::from(source.project.tempo.clamp(200, 3000));
         let mut done = 0;
         self.block = [[0.0; 2]; BLOCK];
-        self.direct = [[[0.0; 2]; BLOCK]; 2];
+        self.direct = [[[0.0; 2]; BLOCK]; 3];
+        let tracks = &source.project.tracks;
+        self.out_1_alone = tracks.iter().any(|track| track.output == OUT_1);
         self.voices.iter_mut().for_each(|voice| voice.peak = 0.0);
         self.start_waiting(source);
         // Tracks with an effect or a send are mixed apart from the others, a bit each.
@@ -1750,12 +1756,11 @@ impl Engine {
     fn limit(&mut self) {
         let mut peaks = [0.0_f32; 4];
         for at in 0..BLOCK {
+            let jacks = self.jacks(at);
             for side in 0..2 {
-                let mixes =
-                    [&self.block, &self.direct[0], &self.direct[1]].map(|mix| mix[at][side]);
-                peaks[0] = peaks[0].max(libm::fabsf(mixes.iter().sum()));
-                for (peak, mix) in peaks[1..].iter_mut().zip(mixes) {
-                    *peak = peak.max(libm::fabsf(mix));
+                peaks[0] = peaks[0].max(libm::fabsf(self.everything(at)[side]));
+                for (peak, mix) in peaks[1..].iter_mut().zip(jacks) {
+                    *peak = peak.max(libm::fabsf(mix[side]));
                 }
             }
         }
@@ -1809,8 +1814,29 @@ impl Engine {
         (TICK.saturating_sub(count)).div_ceil(tempo * BEAT).max(1) as usize
     }
 
+    /// What Out 1 to 3 carry at one moment of the block.
+    fn jacks(&self, at: usize) -> [[f32; 2]; 3] {
+        let [first, second, third] = self.direct.map(|mix| mix[at]);
+        let first = if self.out_1_alone {
+            first
+        } else {
+            self.block[at]
+        };
+        [first, second, third]
+    }
+
+    /// The master mix and what goes to a jack alone, at one moment of the block.
+    fn everything(&self, at: usize) -> [f32; 2] {
+        let mut all = self.block[at];
+        for mix in &self.direct {
+            all[0] += mix[at][0];
+            all[1] += mix[at][1];
+        }
+        all
+    }
+
     /// The next moment for the headphones, left and right, full scale of the audio chip.
-    /// They hear the master mix and what goes to Out 2 and 3.
+    /// They hear the master mix and what goes to Out 1 to 3 alone.
     pub fn next(&mut self, source: &Source) -> [i32; 2] {
         if self.block_at == BLOCK {
             self.render(source);
@@ -1818,19 +1844,13 @@ impl Engine {
         }
         let at = self.block_at;
         self.block_at += 1;
-        let [second, third] = [self.direct[0][at], self.direct[1][at]];
-        let main = self.block[at];
-        let all = [
-            main[0] + second[0] + third[0],
-            main[1] + second[1] + third[1],
-        ];
-        self.out_moment(all, self.master, 0, at)
+        self.out_moment(self.everything(at), self.master, 0, at)
     }
 
     /// Out 1 to 3 for the moment that [`Engine::next`] just gave.
     pub fn outputs(&self) -> [[i32; 2]; 3] {
         let at = self.block_at.saturating_sub(1).min(BLOCK - 1);
-        let mixes = [self.block[at], self.direct[0][at], self.direct[1][at]];
+        let mixes = self.jacks(at);
         core::array::from_fn(|n| {
             let volume = self.master * self.outputs[n];
             self.out_moment(mixes[n], volume, n as u8 + 1, at)
@@ -1860,12 +1880,13 @@ impl Default for Engine {
 /// The mix that a track's sound goes into.
 fn mix_of<'a>(
     main: &'a mut [[f32; 2]; BLOCK],
-    direct: &'a mut [[[f32; 2]; BLOCK]; 2],
+    direct: &'a mut [[[f32; 2]; BLOCK]; 3],
     track: &Track,
 ) -> &'a mut [[f32; 2]; BLOCK] {
     match track.output {
-        OUT_2 => &mut direct[0],
-        OUT_3 => &mut direct[1],
+        OUT_1 => &mut direct[0],
+        OUT_2 => &mut direct[1],
+        OUT_3 => &mut direct[2],
         _ => main,
     }
 }

@@ -1051,6 +1051,53 @@ fn a_track_sent_to_out_2_leaves_the_master_mix() {
 }
 
 #[test]
+fn a_track_sent_to_out_1_takes_that_jack_from_the_master_mix() {
+    let mut setup = Setup::new();
+    setup.project.tracks[1].output = OUT_1;
+    setup.engine.set_loudness(50);
+    setup.engine.set_volumes(100, [100, 100, 100]);
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    // A track on Main plays: only the headphones hear it, though nothing plays on Out 1.
+    setup.engine.note_on(&source, 0, FIRST_PAD, 100);
+    let mut heard = 0;
+    for _ in 0..200 {
+        let phones = setup.engine.next(&source);
+        assert_eq!(setup.engine.outputs(), [[0, 0]; 3]);
+        heard += u32::from(phones != [0, 0]);
+    }
+    assert!(heard > 0);
+}
+
+#[test]
+fn what_is_sent_to_out_1_is_on_it_and_on_the_headphones() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].output = OUT_1;
+    setup.engine.set_loudness(50);
+    setup.engine.set_volumes(100, [100, 100, 100]);
+    let source = Source {
+        project: &setup.project,
+        bank: &setup.bank,
+        data: &setup.data,
+        streamed: crate::stream::Streamed::NONE,
+    };
+    setup.engine.note_on(&source, 0, FIRST_PAD, 100);
+    let mut heard = 0;
+    for _ in 0..200 {
+        let phones = setup.engine.next(&source);
+        let [first, second, third] = setup.engine.outputs();
+        assert_eq!((second, third), ([0, 0], [0, 0]));
+        assert_eq!(first, phones);
+        heard += u32::from(first != [0, 0]);
+    }
+    assert!(heard > 0);
+}
+
+#[test]
 fn each_output_has_its_volume_and_the_master_turns_all_of_them() {
     let mut setup = Setup::new();
     setup.engine.set_loudness(50);

@@ -256,31 +256,12 @@ impl Ui {
                 ["Little", "Some", "A lot"],
             ),
             Question::Priority => {
-                let now = match project.tracks[self.track].priority {
-                    HIGH_PRIORITY => "High",
-                    LOW_PRIORITY => "Low",
-                    _ => "Normal",
-                };
-                (
-                    text(format_args!(
-                        "Voice priority of track {}: {now}",
-                        self.track + 1
-                    )),
-                    "When there are too many voices, those of low priority go first.",
-                    ["High", "Normal", "Low"],
-                )
+                self.draw_priority_question(canvas, project);
+                return;
             }
             Question::Output => {
-                let now = match project.tracks[self.track].output {
-                    OUT_2 => "Out 2",
-                    OUT_3 => "Out 3",
-                    _ => "Main",
-                };
-                (
-                    text(format_args!("Output of track {}: {now}", self.track + 1)),
-                    "Main is the headphones and Out 1. Out 2 and 3 have no sends or master FX.",
-                    ["Main", "Out 2", "Out 3"],
-                )
+                self.draw_output_question(canvas, project);
+                return;
             }
         };
         let choices = [
@@ -289,7 +270,48 @@ impl Ui {
             (names[2], Tap::Choose(2)),
             ("Cancel", Tap::Dismiss),
         ];
-        self.draw_question(canvas, title.as_str(), line, &choices);
+        // Nothing is set here, so no button is in white.
+        self.draw_choices(canvas, title.as_str(), line, &choices, None);
+    }
+
+    /// The questions that show a setting have the white button on what is set now.
+    fn draw_priority_question(&mut self, canvas: &mut Canvas, project: &Project) {
+        let (now, name) = match project.tracks[self.track].priority {
+            HIGH_PRIORITY => (0, "High"),
+            LOW_PRIORITY => (2, "Low"),
+            _ => (1, "Normal"),
+        };
+        let title = text(format_args!(
+            "Voice priority of track {}: {name}",
+            self.track + 1
+        ));
+        let line = "When there are too many voices, those of low priority go first.";
+        let choices = [
+            ("High", Tap::Choose(0)),
+            ("Normal", Tap::Choose(1)),
+            ("Low", Tap::Choose(2)),
+            ("Cancel", Tap::Dismiss),
+        ];
+        self.draw_choices(canvas, title.as_str(), line, &choices, Some(now));
+    }
+
+    fn draw_output_question(&mut self, canvas: &mut Canvas, project: &Project) {
+        let output = project.tracks[self.track].output;
+        let now = OUTPUT_CHOICES
+            .iter()
+            .position(|&(_, choice)| choice == output)
+            .unwrap_or(0);
+        let title = text(format_args!(
+            "Output of track {}: {}",
+            self.track + 1,
+            OUTPUT_CHOICES[now].0
+        ));
+        let line = "Out 1 to 3: no sends or master FX. A track on Out 1 takes it from Main.";
+        let mut choices = [("Cancel", Tap::Dismiss); OUTPUT_CHOICES.len() + 1];
+        for (n, (choice, &(name, _))) in choices.iter_mut().zip(&OUTPUT_CHOICES).enumerate() {
+            *choice = (name, Tap::Choose(n as u8));
+        }
+        self.draw_choices(canvas, title.as_str(), line, &choices, Some(now));
     }
 
     /// A question in the middle of the screen. The first choice is the one in white.
@@ -300,6 +322,18 @@ impl Ui {
         line: &str,
         choices: &[(&str, Tap)],
     ) {
+        self.draw_choices(canvas, title, line, choices, Some(0));
+    }
+
+    /// A question with the choice number `white` in white, if any.
+    fn draw_choices(
+        &mut self,
+        canvas: &mut Canvas,
+        title: &str,
+        line: &str,
+        choices: &[(&str, Tap)],
+        white: Option<usize>,
+    ) {
         // Nothing behind the question can be tapped.
         self.area_count = 0;
         canvas.dim(Rect::new(0, 0, WIDTH as i32, BOTTOM));
@@ -309,13 +343,13 @@ impl Ui {
         let at = Rect::new(268, 182, 744, 30);
         canvas.text(at, line, Face::S22, DIM, Align::Left);
         for (n, &(label, tap)) in choices.iter().enumerate() {
-            // Three fit at their full width, four share it.
+            // Three fit at their full width, more share it.
             let count = choices.len() as i32;
             let wide = ((744 - 12 * (count - 1)) / count).min(240);
             let rect = Rect::new(268 + n as i32 * (wide + 12), 246, wide, 60);
             let danger = matches!(tap, Tap::Discard | Tap::ForgetRecovery | Tap::Answer(true));
-            let style = match (n, danger) {
-                (0, _) => Style::Main,
+            let style = match (white == Some(n), danger) {
+                (true, _) => Style::Main,
                 (_, true) => Style::Danger,
                 _ => Style::Plain,
             };

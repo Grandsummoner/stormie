@@ -454,6 +454,14 @@ const MESSAGE_MS: u32 = 2_500;
 const DRAWER_MS: u32 = 2_000;
 const SPLASH_MS: u32 = 2_000;
 
+/// The buttons of the Output question, and what each sets.
+const OUTPUT_CHOICES: [(&str, u8); 4] = [
+    ("Main", MAIN),
+    ("Out 1", OUT_1),
+    ("Out 2", OUT_2),
+    ("Out 3", OUT_3),
+];
+
 /// What a menu asks before doing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Question {

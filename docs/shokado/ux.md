@@ -331,12 +331,21 @@ or what the System settings say: the "New key" knob goes through every root and 
 
 ## Outputs
 
-#50, decided on 2026-12-27. On the bento since 2026-12-28. Each track goes to Main, Out 2
-or Out 3, set from the Tracks menu, "Output", and saved with the project. Main is the master
-mix, on the headphones and Out 1. A track sent to Out 2 or 3 leaves the master mix: its
-inserts apply, the sends and the master's effects don't. The headphones hear everything. On
-the Tracks page, knob 1 turns everything down and knobs 2 to 4 are Out 1 to 3 on top of
-that. These volumes aren't saved. There is no "Out 1" choice, as Out 1 already has Main.
+#50, decided on 2026-12-27. On the bento since 2026-12-28. Each track goes to Main, Out 1,
+Out 2 or Out 3, set from the Tracks menu, "Output", and saved with the project. Main is the
+master mix, on the headphones and Out 1. A track sent to Out 1, 2 or 3 leaves the master
+mix and is alone on that jack: its inserts apply, the sends and the master's effects don't.
+The headphones hear everything. On the Tracks page, knob 1 turns everything down and knobs 2
+to 4 are Out 1 to 3 on top of that. These volumes aren't saved.
+
+"Out 1" is there since 2026-12-29 (#118), not tried on the bento yet: for recording three
+tracks into a computer, one on each output. That the master mix leaves Out 1 as soon as any
+track is set to it, also while that track is silent, was Claude's choice. The metronome only
+goes where "Click on" says, so it stays off Out 1 unless chosen.
+
+The questions that show a setting, Output and Voice priority, have the button in white that
+is set now (#119). Quantize and Humanize set nothing, so none of their buttons is white:
+Claude's choice, not tried on the bento yet.
 
 ## Metronome and count-in
 

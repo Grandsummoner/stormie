@@ -303,10 +303,12 @@ pub const LOW_PRIORITY: u8 = 2;
 
 /// The master mix, on the headphones and Out 1.
 pub const MAIN: u8 = 0;
-/// Out 2 or Out 3 alone, and the headphones: with its inserts, but without the sends and
-/// the master's effects.
+/// One of Out 1 to 3 alone, and the headphones: with its inserts, but without the sends and
+/// the master's effects. Out 1 then has none of the master mix.
 pub const OUT_2: u8 = 1;
 pub const OUT_3: u8 = 2;
+/// The last number, as the two above were saved before there was this one.
+pub const OUT_1: u8 = 3;
 
 #[derive(Debug)]
 #[repr(C)]
@@ -321,7 +323,7 @@ pub struct Track {
     /// Which voices go first when there are too many: `NORMAL`, `HIGH_PRIORITY` or
     /// `LOW_PRIORITY`. Of the project only, presets don't have it.
     pub priority: u8,
-    /// Where it goes: `MAIN`, `OUT_2` or `OUT_3`. Of the project only, like the priority.
+    /// Where it goes: `MAIN`, `OUT_1`, `OUT_2` or `OUT_3`. Of the project only, like the priority.
     pub output: u8,
     /// Milliseconds that the pitch takes from one note to the next, in mono and legato.
     pub glide: u16,

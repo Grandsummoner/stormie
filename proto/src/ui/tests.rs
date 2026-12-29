@@ -1331,7 +1331,7 @@ fn what_a_scene_brings_back_is_no_step() {
 #[test]
 fn the_tracks_menu_chooses_a_tracks_output() {
     let mut setup = Setup::new();
-    for (choice, output) in [(1, OUT_2), (2, OUT_3), (0, MAIN)] {
+    for (choice, output) in [(2, OUT_2), (3, OUT_3), (1, OUT_1), (0, MAIN)] {
         setup.tap(Tap::Menu);
         setup.tap(Tap::Question(Question::Output));
         setup.tap(Tap::Choose(choice));
