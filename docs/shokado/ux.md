@@ -191,6 +191,13 @@ Claude's choices, to be changed if they are in the way:
 - **Filter:** Off, Low pass, High pass and Band pass are buttons too, the cutoff is also in Hz,
   and below is the filter's curve from 20 Hz to 20 kHz.
 
+**Choke groups** (#126, asked for on 2026-12-29, built the same day, not tried on the bento):
+sounds of a kit with the same group cut each other off, as a closed and an open hi-hat do.
+Knob 7 of a kit's Sample tab sets the chosen sound's group: off, or 1 to 8. Each pad's button
+shows its group in the corner, in white for those in the chosen sound's group. The sounds
+of a group also cut themselves off when hit again. That 8 is enough, and how the pads show
+it, were Claude's choice.
+
 ## Sampler, granular and wavetable
 
 Built on 2026-12-28 (#51, #19, #105). Until one sample can be loaded from the card on the

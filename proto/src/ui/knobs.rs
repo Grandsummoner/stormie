@@ -22,6 +22,8 @@ pub(super) enum Setting {
     Fine,
     Gain,
     SoundPan,
+    /// Sounds of a kit with the same number cut each other off.
+    Choke,
     Attack,
     Decay,
     Sustain,
@@ -124,6 +126,9 @@ const DETUNE: i32 = 2450;
 /// A sound is never trimmed or looped shorter than this many moments, unless its sample is.
 const SHORTEST: i32 = 960;
 
+/// How many choke groups a knob goes through. Presets may have more.
+const CHOKE_GROUPS: i32 = 8;
+
 /// The longest glide, in milliseconds.
 const GLIDE_MAX: u16 = 2000;
 
@@ -214,7 +219,7 @@ impl Ui {
     fn sample_settings(&self, project: &Project) -> [Setting; 8] {
         use Setting::*;
         match self.look(project, self.track) {
-            Look::Kit => [Start, End, Pitch, Fine, Gain, SoundPan, Nothing, Nothing],
+            Look::Kit => [Start, End, Pitch, Fine, Gain, SoundPan, Choke, Nothing],
             Look::Multisample => [
                 Pitch, Fine, Gain, SoundPan, Attack, Release, Cutoff, Resonance,
             ],
@@ -337,8 +342,8 @@ impl Ui {
             Start | End | LoopStart | LoopEnd => self.trim(setting, steps, studio),
             Own(n) => self.turn_own(n, steps, studio),
             Detune | Octave => self.turn_tuning(setting, steps, project),
-            Pitch | Fine | Gain | SoundPan | Attack | Decay | Sustain | Release | FilterKind
-            | Cutoff | Resonance => self.turn_sound(setting, steps, project),
+            Pitch | Fine | Gain | SoundPan | Choke | Attack | Decay | Sustain | Release
+            | FilterKind | Cutoff | Resonance => self.turn_sound(setting, steps, project),
             Velocity | Length | Chance => {
                 let number = studio.engine.pattern(self.track);
                 let pattern = &mut project.tracks[self.track].patterns[number];
@@ -627,6 +632,7 @@ impl Ui {
                 Fine => slot.tune = add(slot.tune.into(), 1, -4800, 4800) as i16,
                 Gain => slot.volume = add(slot.volume.into(), 2, 0, 200) as u8,
                 SoundPan => slot.pan = add(slot.pan.into(), 4, -100, 100) as i8,
+                Choke => slot.choke = add(slot.choke.into(), 1, 0, CHOKE_GROUPS) as u8,
                 Attack => slot.attack = longer(slot.attack, steps),
                 Decay => slot.decay = longer(slot.decay, steps),
                 Sustain => slot.sustain = add(slot.sustain.into(), 2, 0, 100) as u8,
@@ -647,8 +653,8 @@ impl Ui {
                 self.show_track(setting, n, project)
             }
             Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
-            Pitch | Fine | Gain | SoundPan | Attack | Decay | Sustain | Release | FilterKind
-            | Cutoff | Resonance => self.show_sound(setting, project),
+            Pitch | Fine | Gain | SoundPan | Choke | Attack | Decay | Sustain | Release
+            | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
             Velocity => number("Velocity", self.velocity.into(), 127),
             Length => self.show_length(studio),
             Chance => percent("Chance", self.chance),
@@ -1019,6 +1025,14 @@ impl Ui {
             ),
             Gain => ("Gain", decibels(slot.volume), slot.volume / 2),
             SoundPan => ("Pan", pan(slot.pan), (i16::from(slot.pan) / 2 + 50) as u8),
+            Choke => {
+                let shown = match slot.choke {
+                    0 => text(format_args!("Off")),
+                    group => text(format_args!("{group}")),
+                };
+                let amount = i32::from(slot.choke) * 100 / CHOKE_GROUPS;
+                ("Choke group", shown, amount.min(100) as u8)
+            }
             Attack => time("Attack", slot.attack),
             Decay => time("Decay", slot.decay),
             Sustain => percent("Sustain", slot.sustain),

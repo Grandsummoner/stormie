@@ -494,6 +494,22 @@ fn solo_silences_the_others_and_gives_mutes_back() {
 }
 
 #[test]
+fn a_kits_choke_group_is_set_on_its_inst_page() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    let mut turn = |steps| {
+        setup.with(|ui, studio| ui.knob(6, steps, studio));
+        setup.project.tracks[0].slots[0].choke
+    };
+    // The first nudge only opens the drawer.
+    assert_eq!(turn(1), 0);
+    assert_eq!(turn(1), 1);
+    assert_eq!(turn(20), 8);
+    assert_eq!(turn(-20), 0);
+    assert_eq!(setup.project.tracks[0].slots[1].choke, 0, "only the chosen");
+}
+
+#[test]
 fn the_songs_loop_is_set_by_its_knobs() {
     let mut setup = Setup::new();
     setup.project.song_len = 4;

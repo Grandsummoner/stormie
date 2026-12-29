@@ -144,7 +144,28 @@ impl Ui {
             };
             let label = (label.as_str(), Face::B26);
             self.push_button(canvas, rect, label, style, Tap::Slot(slot as u8));
+            self.draw_choke(canvas, studio, slot, (rect.x, rect.y));
         }
+    }
+
+    /// The choke group of a sound of a kit, in the corner of its button. Those in the chosen
+    /// sound's group stand out: they are what it cuts off.
+    fn draw_choke(&self, canvas: &mut Canvas, studio: &Studio, slot: usize, at: (i32, i32)) {
+        let slots = &studio.project.tracks[self.track].slots;
+        let group = slots[slot].choke;
+        if group == 0 {
+            return;
+        }
+        let together = slots[usize::from(self.chosen[self.track])].choke == group;
+        let (fill, ink) = if together {
+            (WHITE, INK)
+        } else {
+            (SHADE, TEXT)
+        };
+        let rect = Rect::new(at.0 + 124, at.1 + 4, 24, 18);
+        canvas.round(rect, 4, fill);
+        let number = text(format_args!("{group}"));
+        canvas.text(rect, number.as_str(), Face::B14, ink, Align::Center);
     }
 
     fn draw_multisample(&mut self, canvas: &mut Canvas, studio: &Studio) {
