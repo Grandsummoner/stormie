@@ -3207,6 +3207,8 @@ def test_groove():
         assert abs(peak - 4000) < 2, ("the sample on trial", peak)
         yield from tap(*load)
         yield from wait(0.5)
+        yield from tap(388, 276)  # the pad has a sound: Replace (#67)
+        yield from wait(0.5)
         yield from press(2)
         yield from wait(0.3)
         peak, _ = yield from hit(0, "velocity 127")
