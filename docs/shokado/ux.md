@@ -543,6 +543,21 @@ live, and the bento writes down what was done and lays it out in Song.
 - With no room for more scenes or parts, the song ends there.
 - Not noted: the mixer's levels, effects and fills.
 
+## Split the pads
+
+Decided on 2026-12-28 (#95), with the details left to Claude: the left eight pads play one
+track, the right eight another.
+
+- "Split pads" in the menu of Tracks, then tap the track for the right half. "One track" in the
+  menu, or choosing a track there, puts all pads back on one.
+- A half is four columns. A kit has sounds 1 to 4 on top and 5 to 8 below, a track of keys
+  eight notes of the scale, the low ones below.
+- Up and Down on Tracks move the half played last: an octave, or a kit's sounds 9 to 16.
+- Each half is lit in its track's color, and Tracks marks "Left pads" and "Right pads".
+- The screen stays on the left track: pages about one track don't switch by themselves.
+- Rec records each half into its own track.
+- It isn't kept with the project. The preset browser has all pads for the preset on trial.
+
 ## Resample
 
 Decided on 2026-12-28 (#69): record what the bento plays, the whole mix or one track, with

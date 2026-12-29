@@ -21,6 +21,7 @@ mod presets;
 mod roll;
 pub mod scale;
 mod scenes;
+mod split;
 #[cfg(test)]
 mod tests;
 mod wave;
@@ -431,6 +432,8 @@ enum Tap {
     PastePattern,
     /// Start or end recording a jam into the song.
     Jam,
+    /// Split the pads between two tracks, or end that.
+    Split,
     /// What a menu asks before doing it.
     Question(Question),
     /// The answer: the number of the button in the question.
@@ -582,6 +585,8 @@ pub struct Ui {
     played: played::Played,
     /// A live jam being recorded into the song.
     jam: jam::Jam,
+    /// The pads split between two tracks.
+    split: split::Split,
     /// What a recording of the output is of, [`crate::resample::MIX`] or a track, and how
     /// long, a place in [`crate::resample::LENGTHS`].
     take_source: u8,
@@ -681,6 +686,7 @@ unsafe fn write_own(at: *mut Ui) {
         system_changed: false,
         played: played::Played::NONE,
         jam: jam::Jam::NONE,
+        split: split::Split::NONE,
         take_source: resample::MIX,
         take_length: 0,
         view: View::Project,
@@ -941,6 +947,7 @@ impl Ui {
         self.playhead = 0;
         self.played.clear();
         self.jam = jam::Jam::NONE;
+        self.split = split::Split::NONE;
         (self.muted, self.soloed) = (0, 0);
         (self.coming, self.song_part) = (None, None);
         self.extras.scene_sounds = [SceneSound::EMPTY; SCENES];

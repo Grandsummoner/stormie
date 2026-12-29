@@ -3,6 +3,7 @@
 use super::buttons::{DOWN, LEFT, PLAY, REC, RIGHT, STOP, UP};
 use super::pages::arrange;
 use super::played;
+use super::split;
 use super::*;
 use crate::resample;
 use crate::sidechain;
@@ -127,7 +128,11 @@ impl Ui {
         self.say(message.as_str());
     }
 
-    fn choose_track(&mut self, track: usize) {
+    pub(super) fn choose_track(&mut self, track: usize) {
+        // Choosing a track where they are all shown puts all pads back on one.
+        if self.page == Page::Tracks {
+            self.split = split::Split::NONE;
+        }
         (self.track, self.note) = (track, None);
         (self.press, self.last_tap) = (None, None);
     }
@@ -143,7 +148,8 @@ impl Ui {
                 self.pick_project(if up { -1 } else { 1 });
             }
             Page::Tracks => {
-                if pads(studio.project.tracks[self.track].kind) == 0 {
+                let moved = self.move_half(up, studio.project);
+                if !moved && pads(studio.project.tracks[self.track].kind) == 0 {
                     self.shift_octave(if up { 1 } else { -1 });
                 }
             }
@@ -238,12 +244,13 @@ impl Ui {
     }
 
     fn play_pad(&mut self, pad: usize, velocity: u8, studio: &mut Studio) {
-        let key = self.key(studio.project, pad);
-        self.row_key[self.track] = key;
-        if studio.project.tracks[self.track].kind == DRUMS {
-            self.chosen[self.track] = pad as u8;
-        } else if let Some(slot) = studio.project.tracks[self.track].slot_for(key, velocity) {
-            self.chosen[self.track] = slot as u8;
+        let (track, key) = self.voice(studio.project, pad);
+        self.played_half(pad);
+        self.row_key[track] = key;
+        if studio.project.tracks[track].kind == DRUMS {
+            self.chosen[track] = key.saturating_sub(FIRST_PAD);
+        } else if let Some(slot) = studio.project.tracks[track].slot_for(key, velocity) {
+            self.chosen[track] = slot as u8;
         }
         studio.engine.note_on(
             &crate::engine::Source {
@@ -252,25 +259,20 @@ impl Ui {
                 data: studio.data,
                 streamed: crate::stream::Streamed::NONE,
             },
-            self.track,
+            track,
             key,
             velocity,
         );
-        self.pads[pad].sounding = Some((self.track as u8, key));
+        self.pads[pad].sounding = Some((track as u8, key));
         self.pads[pad].noted = studio.engine.playing().then(|| {
             let now = played::now(studio.engine);
-            self.played.down(now, self.track, key, velocity)
+            self.played.down(now, track, key, velocity)
         });
         if self.recording {
             let went_down = studio.engine.ticks();
             self.pads[pad].recorded = studio
                 .engine
-                .record(
-                    studio.project,
-                    self.track,
-                    (key, velocity),
-                    self.extras.timing(),
-                )
+                .record(studio.project, track, (key, velocity), self.extras.timing())
                 .map(|(pattern, start)| (pattern, start, went_down));
         }
     }
@@ -381,7 +383,8 @@ impl Ui {
         match tap {
             Tap::Menu | Tap::Nothing => {}
             Tap::Tab(tab) => (self.tabs[self.page as usize], self.view) = (tab, View::Project),
-            Tap::Track(track) => self.choose_track(usize::from(track)),
+            Tap::Track(track) => self.tap_track(usize::from(track)),
+            Tap::Split => self.toggle_split(),
             Tap::Mute(track) => self.toggle_mute(usize::from(track), studio.project),
             Tap::Solo(track) => self.toggle_solo(usize::from(track), studio.project),
             Tap::MixRow(row) => self.mix_row = row,

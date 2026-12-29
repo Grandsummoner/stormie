@@ -103,7 +103,13 @@ impl Ui {
     pub(super) fn menu(&self, project: &Project) -> &'static [(&'static str, Tap)] {
         let jamming = self.jam.on();
         match self.page {
+            Page::Tracks if self.split.on() => &[
+                ("One track", Tap::Split),
+                ("Voice priority", Tap::Question(Question::Priority)),
+                ("Output", Tap::Question(Question::Output)),
+            ],
             Page::Tracks => &[
+                ("Split pads", Tap::Split),
                 ("Voice priority", Tap::Question(Question::Priority)),
                 ("Output", Tap::Question(Question::Output)),
             ],

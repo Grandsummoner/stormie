@@ -78,6 +78,20 @@ impl Ui {
             if number == self.track {
                 canvas.outline(rect, 8, WHITE, 4);
             }
+            if let Some(right) = self.right_track() {
+                let side = if number == right {
+                    canvas.outline(rect, 8, DIM, 4);
+                    "Right pads"
+                } else if number == self.track {
+                    "Left pads"
+                } else {
+                    continue;
+                };
+                // Over what kind of track it is, for as long as the split lasts.
+                let label = Rect::new(x + 8, 66, 136, 26);
+                canvas.round(label, 6, WHITE);
+                canvas.text(label, side, Face::M17, INK, Align::Center);
+            }
         }
     }
 

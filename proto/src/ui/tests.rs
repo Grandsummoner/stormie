@@ -1283,6 +1283,39 @@ fn a_jam_becomes_the_song() {
 }
 
 #[test]
+fn split_pads_play_two_tracks() {
+    let mut setup = Setup::new();
+    setup.project.tracks[1].kind = KEYS;
+    setup.press(buttons::TRACKS);
+    for tap in [Tap::Menu, Tap::Split, Tap::Track(1)] {
+        setup.draw();
+        setup.tap(tap);
+    }
+    // Top left is the kit's first sound, top right of the middle the other track.
+    let play = |setup: &mut Setup, pad: usize| {
+        setup.with(|ui, studio| ui.pad(pad, 100, studio));
+        let sounding = setup.ui.pads[pad].sounding;
+        setup.with(|ui, studio| ui.pad(pad, 0, studio));
+        sounding.unwrap()
+    };
+    assert_eq!(play(&mut setup, 0), (0, FIRST_PAD));
+    assert_eq!(play(&mut setup, 8), (0, FIRST_PAD + 4));
+    let (low, high) = (play(&mut setup, 12), play(&mut setup, 4));
+    assert!(low.0 == 1 && high.0 == 1 && low.1 < high.1);
+    // Up moves the half that was played last, here the keys.
+    setup.press(buttons::UP);
+    assert_eq!(play(&mut setup, 12), (1, low.1 + 12));
+    play(&mut setup, 0);
+    setup.press(buttons::UP);
+    assert_eq!(play(&mut setup, 0), (0, FIRST_PAD + 8));
+    // The screen stays on the left track, and choosing one ends it.
+    assert_eq!(setup.ui.track, 0);
+    setup.draw();
+    setup.tap(Tap::Track(2));
+    assert_eq!(play(&mut setup, 4).0, 2);
+}
+
+#[test]
 fn every_tab_has_an_icon_of_its_own() {
     let mut setup = Setup::new();
     for page in [Page::Inst, Page::Mixer, Page::Fx, Page::Proj] {

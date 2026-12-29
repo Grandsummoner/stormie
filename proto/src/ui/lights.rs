@@ -25,10 +25,19 @@ impl Ui {
                 || (button == buttons::PLAY && engine.playing())
                 || (button == buttons::REC && self.recording)
         });
-        // Which pads of the chosen track have a sound, looked up once for all of them.
+        // Which pads have a sound, looked up once a track for all of them.
         let sounding = if matches!(self.page, Page::Tracks | Page::Inst | Page::Seq | Page::Fx) {
-            let keys = core::array::from_fn(|pad| self.key(project, pad));
-            project.tracks[self.track].sounding(&keys)
+            let voices: [(usize, u8); 16] = core::array::from_fn(|pad| self.voice(project, pad));
+            let keys = voices.map(|voice| voice.1);
+            let left = project.tracks[self.track].sounding(&keys);
+            match self.right_track() {
+                None => left,
+                Some(right) => {
+                    let right_side = (0..16).filter(|pad| voices[*pad].0 == right);
+                    let side = right_side.fold(0u16, |bits, pad| bits | 1 << pad);
+                    left & !side | project.tracks[right].sounding(&keys) & side
+                }
+            }
         } else {
             0
         };
@@ -55,10 +64,18 @@ impl Ui {
             Page::Mixer if top => on(self.muted >> column & 1 == 0, TRACK_COLORS[column]),
             Page::Mixer => on(self.soloed >> column & 1 != 0, AMBER),
             Page::Tracks | Page::Inst | Page::Seq | Page::Fx => {
-                // On a track of keys the root stands out.
-                let keys = pads(project.tracks[self.track].kind) == 0;
-                let root = keys && scale::is_root(project, self.key(project, pad));
-                on(sounding >> pad & 1 != 0, if root { color } else { DIM_PAD })
+                let (track, key) = self.voice(project, pad);
+                // On a track of keys the root stands out. Split, each half has its track's
+                // color, and a kit's is lit as a whole.
+                let keys = pads(project.tracks[track].kind) == 0;
+                let root = keys && scale::is_root(project, key);
+                let split = self.right_track().is_some();
+                let bright = root || split && !keys;
+                let color = TRACK_COLORS[track];
+                on(
+                    sounding >> pad & 1 != 0,
+                    if bright { color } else { DIM_PAD },
+                )
             }
             Page::Launch if pad < PATTERNS => {
                 let playing = engine.pattern(self.track) == pad;
