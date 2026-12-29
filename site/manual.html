@@ -26,14 +26,14 @@
 <li><a href="#idea">How a song is built</a></li>
 <li><a href="#start">Your first pattern</a></li>
 <li><a href="#tracks">Tracks</a></li>
-<li><a href="#inst">Inst</a><ul><li><a href="#kit">Drum kit</a></li><li><a href="#multisample">Multisample</a></li><li><a href="#sampler">Sampler</a></li><li><a href="#granular">Granular</a></li><li><a href="#wavetable">Wavetable</a></li><li><a href="#shape">Envelope and Filter</a></li><li><a href="#play">Play</a></li><li><a href="#presets">Presets</a></li></ul></li>
-<li><a href="#notes">Seq</a></li>
+<li><a href="#inst">Inst</a><ul><li><a href="#kit">Drum kit</a></li><li><a href="#multisample">Multisample</a></li><li><a href="#sampler">Sampler</a></li><li><a href="#granular">Granular</a></li><li><a href="#wavetable">Wavetable</a></li><li><a href="#shape">Envelope and Filter</a></li><li><a href="#mod">Modulation</a></li><li><a href="#samples">Your own samples</a></li><li><a href="#play">Play</a></li><li><a href="#presets">Presets</a></li></ul></li>
+<li><a href="#notes">Seq</a><ul><li><a href="#variation">Variation</a></li><li><a href="#glitch">Glitch</a></li></ul></li>
 <li><a href="#launch">Launch</a></li>
 <li><a href="#scene">Scene</a></li>
 <li><a href="#song">Song</a></li>
 <li><a href="#mixer">Mixer</a><ul><li><a href="#outputs">Outputs</a></li></ul></li>
 <li><a href="#fx">FX</a></li>
-<li><a href="#proj">Proj</a><ul><li><a href="#system">System</a></li><li><a href="#monitor">Monitor</a></li></ul></li>
+<li><a href="#proj">Proj</a><ul><li><a href="#resample">Resample</a></li><li><a href="#system">System</a></li><li><a href="#monitor">Monitor</a></li></ul></li>
 <li><a href="#power">On, off and saving</a></li>
 <li><a href="#missing">Not there yet</a></li>
 </ul></nav></details>
@@ -68,13 +68,13 @@ all the time, and there the knobs act at once.</p>
 <h3 id="undo">Undo</h3>
 <p>Hold <kbd>Rec</kbd> and press <kbd>Left</kbd> to undo, or <kbd>Right</kbd> to redo, up to 256 steps back. That covers
 notes, recordings, sounds, presets, scenes, the song, tempo and key. It leaves out the mixer: volumes, pans, sends
-and mutes.</p>
+and mutes. When a step changes what a knob of the open page sets, the knob row opens to show it.</p>
 </section>
 <section id="idea">
 <h2>How a song is built</h2>
 <ul>
   <li>A <strong>project</strong> has 8 tracks. Each is a drum kit, multisample, sampler, granular or wavetable.</li>
-  <li>Each track has 8 <strong>patterns</strong>, A to H, of up to 4 bars.</li>
+  <li>Each track has 8 <strong>patterns</strong>, A to H, of up to 32 bars.</li>
   <li>A <strong>scene</strong> picks one pattern for each track and remembers the mix. There are 16.</li>
   <li>A <strong>song</strong> is a list of up to 32 scenes in order, each with a number of repeats.</li>
 </ul>
@@ -85,7 +85,8 @@ and mutes.</p>
   <li>Press <kbd>Tracks</kbd> and tap <strong>Preset</strong> at the bottom of a column. Open a folder, tap a drum kit,
   and try it on the pads. Tap <strong>Load</strong> to keep it.</li>
   <li>Press <kbd>Rec</kbd>, then <kbd>Play</kbd>, and play the pads. What you play goes round and more can be added on
-  top. Press <kbd>Rec</kbd> again to stop recording and keep playing.</li>
+  top. Press <kbd>Rec</kbd> again to stop recording and keep playing. Played something good without recording? Hold
+  <kbd>Rec</kbd>, press <kbd>Play</kbd>, and keep the last 1, 2 or 4 bars.</li>
   <li>Press <kbd>Seq</kbd> to see the notes, and to add, move or delete some with a finger.</li>
   <li>Press <kbd>Tracks</kbd>, tap another column, and do the same with a multisample.</li>
   <li>Press <kbd>Proj</kbd>, tap ☰, then <strong>Save</strong>.</li>
@@ -95,7 +96,7 @@ and mutes.</p>
 <section id="tracks">
 <h2>Tracks</h2>
 <p>All eight tracks at once: what each one is, how loud it is, its pattern and its effects. Tap a column to choose
-the track. CHORD and ARP say that its pads play chords or an arpeggio.</p>
+the track. CHORD and ARP say that its pads play chords or an arpeggio. The meters show what you hear of each track.</p>
 <figure>
   <img loading="lazy" src="screens/tracks.png" width="1280" height="480" alt="The Tracks page while a song plays, with moving level meters">
 </figure>
@@ -103,28 +104,37 @@ the track. CHORD and ARP say that its pads play chords or an arpeggio.</p>
 <ul>
   <li><kbd>Left</kbd> and <kbd>Right</kbd> choose the track, <kbd>Up</kbd> and <kbd>Down</kbd> change the octave of the
   pads.</li>
+  <li>☰, <strong>Split pads</strong>, then tap a second track: the left eight pads play the chosen track, the right
+  eight the other one. <strong>One track</strong> in the menu undoes it.</li>
   <li>☰, <strong>Output</strong>: where the track goes. See <a href="#outputs">Outputs</a>.</li>
   <li>☰, <strong>Voice priority</strong>: when there are too many sounds at once, those of tracks with a low
   priority fade out first.</li>
 </ul>
+<figure>
+  <img loading="lazy" src="screens/split.png" width="1280" height="480" alt="Tracks with split pads: track 1 marked Left pads, track 2 Right pads">
+</figure>
 </section>
 <section id="inst">
 <h2>Inst: the sound of a track</h2>
-<p>The first tab depends on what the track is. The others are Envelope, Filter, Play (not for drum kits and the sampler) and
-Presets.</p>
+<p>The first tab depends on what the track is. The others are Envelope, Filter, Play (not for drum kits and the sampler),
+Presets, Mod and LFO.</p>
 <h3 id="kit">Drum kit</h3>
 <p>16 sounds, one per pad, laid out like the pads. Hit a pad or tap a name to choose a sound. <strong>One shot</strong> plays it to the end;
-tap to change that to while held, or looped while held.</p>
+tap to change that to while held, or looped while held. <strong>Stretch</strong> and <strong>Repitch</strong> are
+loops that follow the tempo: Stretch keeps the pitch, Repitch changes it like a tape. Sounds in the same
+<strong>choke group</strong> cut each other off, like a closed and an open hi-hat.</p>
 <figure>
   <img loading="lazy" src="screens/kit.png" width="1280" height="480" alt="The Sample tab of a drum kit: the wave of a kick and the names of its 16 sounds">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Start</li><li>End</li><li>Pitch</li><li>Fine</li><li>Gain</li><li>Pan</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Start</li><li>End</li><li>Pitch</li><li>Fine</li><li>Gain</li><li>Pan</li><li>Choke group</li><li>Loop fade or Length</li></ol>
+<p><strong>Loop fade</strong> blends the end of a loop into its start, so that it doesn't click. A loop that
+follows the tempo has <strong>Length</strong> there: how many beats or bars it lasts.</p>
 <h3 id="multisample">Multisample</h3>
 <p>Many samples of one instrument, each for a few notes. The screen shows 16 zones at a time and the notes on the pads. Play a note to choose the zone it uses.</p>
 <figure>
   <img loading="lazy" src="screens/multisample.png" width="1280" height="480" alt="The Sample tab of a multisample: 16 of its 85 zones and the notes on the pads">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Pitch</li><li>Fine</li><li>Gain</li><li>Pan</li><li>Attack</li><li>Release</li><li>Cutoff</li><li>Resonance</li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Pitch</li><li>Fine</li><li>Gain</li><li>Pan</li><li>Attack</li><li>Release</li><li>Cutoff</li><li>Resonance or Loop fade</li></ol>
 <h3 id="sampler">Sampler</h3>
 <p>One sample cut into up to 64 slices, played from the pads. <strong>Cut at hits</strong> looks for the
 drum hits, <strong>Cut evenly</strong> makes slices of the same length. The slices cut each other off. They play at
@@ -132,7 +142,7 @@ their own speed, not the project's.</p>
 <figure>
   <img loading="lazy" src="screens/sampler.png" width="1280" height="480" alt="A drum loop in the sampler, cut at its hits into 16 slices">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Start</li><li>End</li><li>Pitch</li><li>Gain</li><li>Pan</li><li>Slices</li><li>Loop start</li><li>Loop end</li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Start</li><li>End</li><li>Pitch</li><li>Gain</li><li>Pan or Loop fade</li><li>Slices</li><li>Loop start</li><li>Loop end</li></ol>
 <p>To make one: choose a sound of a drum kit or multisample, then ☰, <strong>Cut into slices</strong>.</p>
 <h3 id="granular">Granular</h3>
 <p>A note is a cloud of short grains of the sample. <strong>Position</strong> can stay where it is or move through the
@@ -162,6 +172,26 @@ high pass or band pass.</p>
   <img loading="lazy" src="screens/filter.png" width="1280" height="480" alt="The Filter tab: a low pass filter with its curve drawn from 20 Hz to 20 kHz">
 </figure>
 </div>
+<h3 id="mod">Modulation</h3>
+<p>Every track can move its own sound. On <strong>Mod</strong>, tap a source on the left, and the knobs set how much of
+it goes to each of the eight destinations.</p>
+<figure>
+  <img loading="lazy" src="screens/mod.png" width="1280" height="480" alt="The Mod tab: a grid of sources and destinations with a few amounts set">
+</figure>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Pitch</li><li>Volume</li><li>Pan</li><li>Cutoff</li><li>Resonance</li><li>Shape</li><li>Reverb</li><li>Delay</li></ol>
+<p>The sources are two LFOs, a second envelope, velocity, the note, random, and two <strong>lanes</strong> in every
+pattern. <strong>LFO</strong> sets the LFOs and the envelope, and shows the lanes: draw on them with a finger.
+<strong>Clear</strong> empties one.</p>
+<figure>
+  <img loading="lazy" src="screens/lfo.png" width="1280" height="480" alt="The LFO tab: two LFOs, the envelope, and two drawn lanes with Clear buttons">
+</figure>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>LFO 1 shape</li><li>LFO 1 rate</li><li>LFO 1 starts</li><li>LFO 2 shape</li><li>LFO 2 rate</li><li>LFO 2 starts</li><li>Attack</li><li>Decay</li></ol>
+<p>Or record a knob: while recording and playing, turn cutoff, resonance, pan, volume, pitch, a send, or the position
+in a sample or wave, and it is written into a free lane.</p>
+<h3 id="samples">Your own samples</h3>
+<p><strong>Load sample</strong> opens the WAV files on the card. Rest on one and the pads play it, <strong>Load</strong>
+keeps it. On a drum pad that has a sound already it asks <strong>Replace</strong> or <strong>Add as
+alternative</strong>: the alternatives then take turns.</p>
 <h3 id="play">Play: chords, voices and arpeggiator</h3>
 <div class="pair">
 <figure>
@@ -184,7 +214,7 @@ high pass or band pass.</p>
 changed afterwards.</p>
 <h3 id="presets">Presets</h3>
 <p>Tap a folder to open it. Rest on a preset and it loads for the pads, so you can play it first. This needs the
-sequencer to be stopped. <strong>Load</strong> puts it on the track. If you leave without that, the track gets its own sound
+sequencer to be stopped, so opening the browser stops it. <strong>Load</strong> puts it on the track. If you leave without that, the track gets its own sound
 back. The notes stay either way.</p>
 <figure>
   <img loading="lazy" src="screens/presets.png" width="1280" height="480" alt="The preset browser in the Multisamples folder, with a preset highlighted">
@@ -206,11 +236,11 @@ back. The notes stay either way.</p>
   <tr><th scope="row">Drag its right end</th><td>make it longer or shorter</td></tr>
   <tr><th scope="row">Double tap a note</th><td>delete it</td></tr>
   <tr><th scope="row">Drag empty space</th><td>scroll</td></tr>
-  <tr><th scope="row">Drag the white marker at the top</th><td>make the pattern longer or shorter</td></tr>
+  <tr><th scope="row">Drag the handle at the pattern's end</th><td>make it longer or shorter, up to 32 bars</td></tr>
 </table>
 <figure>
   <img loading="lazy" src="screens/note.png" width="1280" height="480" alt="The piano roll of a melody with one note chosen, and its velocity, length and chance in the knob row">
-  <figcaption>A chosen note. Chance is how often it plays: a note at 85 % is left out now and then.</figcaption>
+  <figcaption>A chosen note. Chance is how often it plays: a note at 80 % is left out now and then.</figcaption>
 </figure>
 <ul>
   <li><kbd>Left</kbd> and <kbd>Right</kbd> go from bar to bar, <kbd>Up</kbd> and <kbd>Down</kbd> by an octave.</li>
@@ -222,7 +252,23 @@ back. The notes stay either way.</p>
 <figure>
   <img loading="lazy" src="screens/select.png" width="1280" height="480" alt="The piano roll with Select on, and Copy, Paste, Duplicate and Delete at its top right">
 </figure>
-<p>Recorded notes always land on the nearest sixteenth for now.</p>
+<p>Recorded notes land on the nearest sixteenth, or stay as you played them: see <strong>Record</strong> on
+<a href="#system">System</a>.</p>
+<h3 id="variation">Variation</h3>
+<ul>
+  <li>Turn <strong>Chance</strong> on past 100 % and the note plays only some times round, such as 1 of 2 or 4 of 4,
+  or only in a fill, or never in one.</li>
+  <li>A <strong>fill</strong> happens by itself in the last bar before the scene changes, or when you choose
+  <strong>Fill</strong> in the menu of Seq or Launch.</li>
+  <li>☰, <strong>Play direction</strong>: forwards, backwards or both ways.</li>
+</ul>
+<h3 id="glitch">Glitch</h3>
+<p>Press <kbd>Seq</kbd> again. Here the knobs break up the chosen note: strike it up to 16 times, start later into
+the sound, play it backwards, or let its pitch fall.</p>
+<figure>
+  <img loading="lazy" src="screens/glitch.png" width="1280" height="480" alt="The Glitch tab: a snare struck seven times within its length">
+</figure>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Scroll time</li><li>Scroll pitch</li><li>Repeats</li><li>Timing</li><li>Loudness</li><li>Start at</li><li>Direction</li><li>Pitch drop</li></ol>
 </section>
 <section id="launch">
 <h2>Launch: patterns by hand</h2>
@@ -230,7 +276,8 @@ back. The notes stay either way.</p>
 <figure>
   <img loading="lazy" src="screens/launch.png" width="1280" height="480" alt="The Launch page while playing: a grid of patterns, the running ones filled in">
 </figure>
-<p>☰ copies a whole pattern and pastes it somewhere else.</p>
+<p>☰ copies a whole pattern and pastes it somewhere else. <strong>Record jam</strong> writes down what you launch
+from then on, and makes a song of it when you end it.</p>
 </section>
 <section id="scene">
 <h2>Scene: whole combinations</h2>
@@ -239,11 +286,12 @@ what is playing now, with its mix.</p>
 <figure>
   <img loading="lazy" src="screens/scene.png" width="1280" height="480" alt="The Scene page: six scenes, the third one comes next">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Comes in</li><li>With</li><li class="none"><span>nothing</span></li><li>Mutes</li><li>Levels</li><li>Effects</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Comes in</li><li>With</li><li>Over</li><li>Mutes</li><li>Levels</li><li>Effects</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
 <ul>
   <li><strong>Comes in</strong> when the patterns end, or at the next bar.</li>
   <li><strong>Mutes, Levels, Effects:</strong> which parts of the mix the scene brings back.</li>
-  <li><strong>With</strong> can be set, but these transitions make no sound yet.</li>
+  <li><strong>With</strong> leads into the scene: a filter sweep, an echo tail or a drum fill, which is a pattern of
+  the drum track that you write. <strong>Over</strong> is how long before it starts.</li>
 </ul>
 </section>
 <section id="song">
@@ -253,7 +301,7 @@ this page to play the song, which starts again at its end. On any other page Pla
 <figure>
   <img loading="lazy" src="screens/song.png" width="1280" height="480" alt="The Song page: scenes in a row, each with its number of repeats">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Position</li><li>Repeats</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Position</li><li>Repeats</li><li>Loop from</li><li>Loop to</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
 </section>
 <section id="mixer">
 <h2>Mixer</h2>
@@ -263,17 +311,17 @@ the lower ones solo.</p>
   <img loading="lazy" src="screens/mixer.png" width="1280" height="480" alt="The Mixer page: eight faders with pan, reverb, delay, mute and solo">
 </figure>
 <p>The second tab has the two effects that all tracks share, a reverb and a delay. How much of a track goes to them
-is set on the first tab.</p>
+is set on the first tab. The master's two effects are named above its meters: tap there to open them.</p>
 <figure>
   <img loading="lazy" src="screens/sends.png" width="1280" height="480" alt="The Sends tab: reverb, delay and master">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Reverb level</li><li>Reverb size</li><li>Reverb tone</li><li>Delay level</li><li>Delay time</li><li>Feedback</li><li>Master</li><li class="none"><span>nothing</span></li></ol>
 <h3 id="outputs">Outputs</h3>
-<p>A track goes to Main, Out 2 or Out 3. Main is the headphones and Out 1. A track on Out 2 or 3 leaves the main mix:
-it keeps its own two effects, but not the reverb, the delay and the master's effects. So up to three stereo
+<p>A track goes to Main, Out 1, Out 2 or Out 3. Main is the headphones and Out 1. A track on Out 1, 2 or 3 leaves the
+main mix: it keeps its own two effects, but not the reverb, the delay and the master's effects. So up to three stereo
 pairs can be recorded into a computer at once. The headphones always play everything.</p>
 <figure>
-  <img loading="lazy" src="screens/output.png" width="1280" height="480" alt="The question where a track goes: Main, Out 2 or Out 3">
+  <img loading="lazy" src="screens/output.png" width="1280" height="480" alt="The question where a track goes: Main, Out 1, Out 2 or Out 3">
 </figure>
 </section>
 <section id="fx">
@@ -289,15 +337,17 @@ the next one.</p>
   <tr><th scope="row">Filter</th><td>Type</td><td>Cutoff</td><td>Resonance</td><td>Mix</td></tr>
   <tr><th scope="row">Drive</th><td>Amount</td><td>Tone</td><td>Level</td><td>Mix</td></tr>
   <tr><th scope="row">Delay</th><td>Time</td><td>Feedback</td><td>Tone</td><td>Mix</td></tr>
-  <tr><th scope="row">Compressor</th><td>Threshold</td><td>Ratio</td><td>Release</td><td>Gain</td></tr>
+  <tr><th scope="row">Compressor</th><td>Threshold</td><td>Ratio</td><td>Release</td><td>Attack</td></tr>
   <tr><th scope="row">Crusher</th><td>Bits</td><td>Sample rate</td><td>Tone</td><td>Mix</td></tr>
   <tr><th scope="row">Chorus</th><td>Rate</td><td>Depth</td><td>Tone</td><td>Mix</td></tr>
   </tbody>
 </table></div>
+<p>The compressor's <strong>Key</strong> is a sidechain: it turns the sound down when another track, or one
+drum pad, is loud, so that the kick makes room for itself.</p>
 </section>
 <section id="proj">
 <h2>Proj: project and settings</h2>
-<p>The first tab is the open project. ☰ has New, Load, Save, Save as a copy and Save as template.</p>
+<p>The first tab is the open project. ☰ has New, Load, Save, Save as a copy, Save as template and Resample.</p>
 <figure>
   <img loading="lazy" src="screens/project.png" width="1280" height="480" alt="The Project tab with its menu open">
 </figure>
@@ -305,6 +355,13 @@ the next one.</p>
 <p>Root and scale decide which notes the pads play. With the scale All they play every note.</p>
 <figure>
   <img loading="lazy" src="screens/keyboard.png" width="1280" height="480" alt="The keyboard on the screen, for naming a project">
+</figure>
+<h3 id="resample">Resample</h3>
+<p>Records what the bento plays, the whole mix or one track, from the next bar: 1, 2 or 4 bars, or until Stop. The
+take is saved as a WAV in <code>/record</code>, ready for <strong>Load sample</strong>. The bento stands still while it
+saves, for about as long as the take is.</p>
+<figure>
+  <img loading="lazy" src="screens/resample.png" width="1280" height="480" alt="The Resample screen: what to record and how long">
 </figure>
 <h3 id="system">System</h3>
 <figure>
@@ -314,6 +371,7 @@ the next one.</p>
 <ul>
   <li><strong>Click</strong> is the metronome, <strong>Count-in</strong> the bars it counts before a recording, and
   <strong>Click on</strong> the output that plays it.</li>
+  <li><strong>Record</strong>: recorded notes on the grid, or as played.</li>
   <li><strong>Start with</strong>: an empty project, the last one, or your template.</li>
   <li><strong>USB dev mode</strong> is for loading test builds from a computer. Press Play to leave it.</li>
   <li><strong>Pad touch</strong> and <strong>Velocity</strong> change nothing yet.</li>
@@ -351,13 +409,10 @@ moments when the SD card was too slow.</p>
 <ul>
   <li>MIDI, in or out.</li>
   <li>Recording from the inputs, and sound over USB.</li>
-  <li>Loading a single sample on the screen. <strong>Load sample</strong> and <strong>Load folder</strong> only say
-  so.</li>
+  <li>Loading a whole folder of samples as one instrument. <strong>Load folder</strong> only says so.</li>
   <li>Renaming, moving or deleting projects and presets on the bento. Use a computer.</li>
   <li>Names for tracks and scenes.</li>
-  <li>These can be set but do nothing: the scenes' transitions, the song's Loop from and Loop to, Pad touch, and
-  Velocity on System.</li>
-  <li>Loops that follow the tempo, automation, and modulation.</li>
+  <li>Pad touch and Velocity on System can be set but do nothing.</li>
 </ul>
 <p>Ideas and bugs are in the <a href="https://github.com/blablack/shokado-firmware/issues">issues on GitHub</a>.</p>
 </section>
