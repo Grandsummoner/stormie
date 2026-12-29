@@ -83,13 +83,17 @@ impl Ui {
     pub fn step_history(
         &mut self,
         history: &mut History,
-        project: &mut Project,
+        studio: &mut Studio,
         redo: bool,
     ) -> Changed {
+        // What the knobs of this page read, to see which of them the step turns. A chosen
+        // note is let go of first, as it may be gone afterwards.
+        let note = self.note.take();
+        let before = self.knob_values(studio);
         let changed = if redo {
-            history.redo(project)
+            history.redo(studio.project)
         } else {
-            history.undo(project)
+            history.undo(studio.project)
         };
         let message = match (changed, redo) {
             (Some(_), false) => "Undone",
@@ -98,12 +102,17 @@ impl Ui {
             (None, true) => "Nothing to redo",
         };
         self.say(message);
+        self.note = note;
         if changed.is_some() {
+            let after = self.knob_values(studio);
+            if let Some(knob) = (0..before.len()).find(|&n| before[n] != after[n]) {
+                self.show_turned(knob, studio.project);
+            }
             // What was chosen may be elsewhere now, or gone.
             self.note = None;
             self.press = None;
             self.selection.clear();
-            let last = usize::from(project.scene_count).max(1) - 1;
+            let last = usize::from(studio.project.scene_count).max(1) - 1;
             self.scene = self.scene.min(last);
         }
         changed.unwrap_or_default()

@@ -360,7 +360,13 @@ impl Machine {
     /// Undo or redo, and put the samples where the project now wants them.
     pub fn step_history(&mut self, ui: &mut Ui, redo: bool) {
         self.stop_trying();
-        let changed = ui.step_history(&mut self.history, &mut self.project, redo);
+        let mut studio = Studio {
+            engine: &mut self.engine,
+            project: &mut self.project,
+            bank: &self.bank,
+            data: &self.data,
+        };
+        let changed = ui.step_history(&mut self.history, &mut studio, redo);
         if changed.samples || changed.sounds {
             self.engine.cut();
         }

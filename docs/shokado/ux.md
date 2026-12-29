@@ -409,6 +409,9 @@ Decided on 2026-12-27 (#61). On the bento since 2026-12-28.
 - Everything that changes the project can be undone: notes, recording, sound settings, loading
   a preset or kit, scenes and the song, tempo and the key. Mixer moves and mutes are left out,
   and so are the effects that a scene brings back by itself.
+- When a step changes what a knob of the open page sets, the knobs' drawer opens on it (#111,
+  built on 2026-12-29, not tried on the bento). A change elsewhere only says "Undone" or
+  "Redone": going to the other page or track was left out, Claude's choice.
 - One step is one tap or drag, one turn of a knob, or one time round the pattern while
   recording. A knob counts as turning until it has rested for 0.7 s, so two knobs turned right
   after each other are one step.

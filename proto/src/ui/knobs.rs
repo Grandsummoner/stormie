@@ -280,6 +280,34 @@ impl Ui {
         }
     }
 
+    /// What each knob of the page reads now.
+    pub(super) fn knob_values(&self, studio: &Studio) -> [(Text, u8); 8] {
+        self.settings(studio.project).map(|setting| {
+            if setting == Setting::Nothing {
+                return (text(format_args!("")), 0);
+            }
+            let shown = self.show(setting, studio);
+            (shown.value, shown.amount)
+        })
+    }
+
+    /// Open the drawer on a knob whose value changed, where the page doesn't have the values
+    /// on it already.
+    pub(super) fn show_turned(&mut self, knob: usize, project: &Project) {
+        if !self.values_on_page(project) && self.page != Page::Launch {
+            (self.drawer_until, self.drawer_knob) = (self.now + DRAWER_MS, knob);
+        }
+    }
+
+    /// The Scene, Proj and System screens and some tabs of Inst have the values on them
+    /// already.
+    fn values_on_page(&self, project: &Project) -> bool {
+        let tab = self.shown_tab(project);
+        (self.page == Page::Inst && matches!(tab, ENVELOPE_TAB | FILTER_TAB | PLAY_TAB))
+            || self.page == Page::Scene
+            || (self.page == Page::Proj && self.view != View::Load)
+    }
+
     /// A knob turned by this many steps. Where the page doesn't show what the knobs do,
     /// the first nudge only opens the drawer that does.
     pub fn knob(&mut self, knob: usize, steps: i32, studio: &mut Studio) {
@@ -287,13 +315,7 @@ impl Ui {
         self.splash_until = 0;
         self.hands.turned(self.now);
         let setting = self.settings(studio.project)[knob];
-        // The Scene, Proj and System screens and some tabs of Inst have the values on them
-        // already.
-        let tab = self.shown_tab(studio.project);
-        let shown = (self.page == Page::Inst
-            && matches!(tab, ENVELOPE_TAB | FILTER_TAB | PLAY_TAB))
-            || self.page == Page::Scene
-            || (self.page == Page::Proj && self.view != View::Load);
+        let shown = self.values_on_page(studio.project);
         let nudge = !shown && !self.drawer_open() && self.press.is_none();
         if !shown && self.page != Page::Launch {
             (self.drawer_until, self.drawer_knob) = (self.now + DRAWER_MS, knob);

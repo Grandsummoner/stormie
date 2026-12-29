@@ -60,9 +60,15 @@ impl Session {
         let before = unsafe { &mut *(TEXT as *mut Before) };
         before.samples.copy_from_slice(&self.project.samples);
         before.bank.copy_from_slice(self.bank);
+        let mut studio = Studio {
+            engine: self.engine,
+            project: self.project,
+            bank: self.bank,
+            data: self.pool,
+        };
         let changed = self
             .screens
-            .step_history(&mut self.history, self.project, redo);
+            .step_history(&mut self.history, &mut studio, redo);
         if changed.samples || changed.sounds {
             self.engine.cut();
         }

@@ -1278,8 +1278,9 @@ impl Undoing {
             Some(Request::Redo) => true,
             other => panic!("{other:?}"),
         };
-        let (ui, project) = (&mut self.setup.ui, &mut self.setup.project);
-        ui.step_history(&mut self.history, project, redo);
+        let history = &mut self.history;
+        self.setup
+            .with(|ui, studio| ui.step_history(history, studio, redo));
     }
 
     fn notes(&self) -> usize {
@@ -1307,6 +1308,23 @@ fn rec_with_left_undoes_and_with_right_redoes() {
     assert!(!undoing.setup.ui.recording, "Rec didn't start recording");
     undoing.setup.press(buttons::REC);
     assert!(undoing.setup.ui.recording, "alone it does");
+}
+
+#[test]
+fn undoing_a_knob_opens_the_drawer_on_it() {
+    let mut undoing = Undoing::new();
+    undoing.setup.press(INST);
+    // The sixth knob of a kit is its pan. The first nudge only opens the drawer.
+    for _ in 0..2 {
+        undoing.setup.with(|ui, studio| ui.knob(5, 1, studio));
+    }
+    undoing.settle();
+    undoing.setup.wait(10_000);
+    assert!(!undoing.setup.ui.drawer_open());
+    undoing.rec_with(buttons::LEFT);
+    assert!(undoing.setup.ui.drawer_open());
+    assert_eq!(undoing.setup.ui.drawer_knob, 5);
+    assert_eq!(undoing.setup.project.tracks[0].slots[0].pan, 0);
 }
 
 #[test]
