@@ -605,7 +605,8 @@ then be loaded onto a pad or a sampler track.
 - **Pitch drop:** up to 24 semitones down or up while each strike sounds.
 
 In the roll, lines show where a note is struck again, and a white stripe along its top that
-its start, direction or pitch is changed.
+its start, direction or pitch is changed. The lines are left out where the note is too narrow
+for them, as they would cover it (found on the bento on 2026-12-29, zoomed out to 16 bars).
 
 - New notes don't take over the glitch of the last one.
 - One pattern holds 15 different glitches. Notes can share them.

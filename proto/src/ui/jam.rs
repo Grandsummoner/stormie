@@ -178,7 +178,6 @@ fn scene_of(extras: &mut Extras, project: &mut Project, patterns: Patterns) -> O
     // It only picks patterns: it brings no mix or effects with it.
     project.mixes[free] = SceneMix::EMPTY;
     extras.scene_sounds[free] = SceneSound::EMPTY;
-    extras.scene_names[free] = Text::EMPTY;
     project.scene_count += 1;
     Some(free)
 }

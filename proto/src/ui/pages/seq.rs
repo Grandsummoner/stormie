@@ -290,10 +290,16 @@ impl Ui {
     }
 }
 
+/// The lines of a note's repeats are only drawn where each repeat gets this many columns,
+/// or they would cover the note.
+const COLUMNS_A_REPEAT: i32 = 4;
+
 /// Over a glitched note: a line where it is struck again, and a mark for the rest, under
 /// its top edge.
 fn draw_glitch(canvas: &mut Canvas, bar: Rect, glitch: &Glitch) {
-    for n in 1..glitch.repeats {
+    let room = bar.wide >= i32::from(glitch.repeats) * COLUMNS_A_REPEAT;
+    let lines = if room { glitch.repeats } else { 1 };
+    for n in 1..lines {
         let at = glitch.time(n, bar.wide.max(0) as u32) as i32;
         canvas.fill(Rect::new(bar.x + at - 1, bar.y, 2, bar.high), INK);
     }

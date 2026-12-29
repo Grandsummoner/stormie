@@ -1281,6 +1281,10 @@ fn a_jam_becomes_the_song() {
     // The first scene was there already. The mute is an empty pattern, H.
     assert_eq!(parts, [(0, 2), (1, 2), (7, 1)]);
     assert_eq!(setup.project.song[0].scene, 0);
+    for part in &setup.project.song[..usize::from(setup.project.song_len)] {
+        let name = setup.ui.extras.scene_names[usize::from(part.scene)];
+        assert!(!name.as_str().is_empty(), "Song shows the part by it");
+    }
     assert_eq!(setup.project.tracks[0].mute, 0, "it is in the song now");
     assert!(!setup.ui.jam.on());
 }

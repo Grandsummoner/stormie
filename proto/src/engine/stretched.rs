@@ -62,28 +62,50 @@ fn between_two(playing: &Playing, position: u64) -> [f32; 2] {
     [0, 1].map(|side| one[side] + (next[side] - one[side]) * part)
 }
 
+/// Values that the search reads: every place it may start at, and what is compared there.
+const SEARCHED: usize = (2 * REACH as u32 / COMPARE_STEP + COMPARED) as usize;
+// The places it looks at and the moments it compares are on the same grid.
+const _: () = assert!(REACH_STEP == COMPARE_STEP as i64 && REACH % REACH_STEP == 0);
+
 /// The moment near `near` from which the sample sounds most as it does from `like`.
+///
+/// The candidates and what is compared of each are all on one grid, so each value of it is
+/// read once: reading them anew for every candidate took longer than the sound can wait.
 fn best_start(playing: &Playing, near: u32, like: u32) -> u32 {
     let mut wanted = [0.0; COMPARED as usize];
     for (n, value) in wanted.iter_mut().enumerate() {
         *value = sample(playing, like + n as u32 * COMPARE_STEP)[0];
     }
-    let apart = |from: u32| {
-        let values = wanted.iter().enumerate();
-        values.fold(0.0, |sum, (n, value)| {
-            sum + libm::fabsf(sample(playing, from + n as u32 * COMPARE_STEP)[0] - value)
+    let first = (i64::from(near) - REACH).max(i64::from(playing.from)) as u32;
+    let places = (near + REACH as u32 - first) / COMPARE_STEP + 1;
+    let mut heard = [0.0; SEARCHED];
+    let heard = &mut heard[..(places + COMPARED - 1) as usize];
+    for (n, value) in heard.iter_mut().enumerate() {
+        *value = sample(playing, first + n as u32 * COMPARE_STEP)[0];
+    }
+    let apart = |values: &[f32]| {
+        let both = wanted.iter().zip(values);
+        both.fold(0.0, |sum, (wanted, value)| {
+            sum + libm::fabsf(value - wanted)
         })
     };
     // Its own place wins unless another is better.
-    let mut best = (near, apart(near));
-    let mut away = -REACH;
-    while away <= REACH {
-        let from = (i64::from(near) + away).max(i64::from(playing.from)) as u32;
-        let how = apart(from);
-        if how < best.1 {
-            best = (from, how);
+    let own = near - first;
+    let mut best = if own.is_multiple_of(COMPARE_STEP) {
+        (near, apart(&heard[(own / COMPARE_STEP) as usize..]))
+    } else {
+        // Close to the start of the file the grid starts there, and misses it.
+        let mut values = [0.0; COMPARED as usize];
+        for (n, value) in values.iter_mut().enumerate() {
+            *value = sample(playing, near + n as u32 * COMPARE_STEP)[0];
         }
-        away += REACH_STEP;
+        (near, apart(&values))
+    };
+    for (n, values) in heard.windows(COMPARED as usize).enumerate() {
+        let how = apart(values);
+        if how < best.1 {
+            best = (first + n as u32 * COMPARE_STEP, how);
+        }
     }
     best.0
 }

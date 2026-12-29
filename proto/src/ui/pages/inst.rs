@@ -151,8 +151,10 @@ impl Ui {
             let turns = studio.project.tracks[self.track].turns(slot);
             if turns > 1 {
                 let corner = Rect::new(rect.x + 108, rect.y + 54, 40, 20);
-                let many = text(format_args!("\u{d7}{turns}"));
-                canvas.text(corner, many.as_str(), Face::B14, color, Align::Right);
+                let many = text(format_args!("x{turns}"));
+                // The chosen pad is filled with the track's colour.
+                let ink = if slot == chosen { INK } else { color };
+                canvas.text(corner, many.as_str(), Face::B14, ink, Align::Right);
             }
         }
     }
