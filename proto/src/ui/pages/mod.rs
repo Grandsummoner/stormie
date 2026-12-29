@@ -5,6 +5,7 @@ pub(super) mod arrange;
 mod engines;
 pub(super) mod inst;
 mod mix;
+mod modulate;
 mod play;
 mod project;
 pub(super) mod seq;

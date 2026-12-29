@@ -7,6 +7,7 @@ use super::*;
 use crate::controls::Controls;
 use crate::engine::{SampleInfo, EMPTY_BANK};
 use crate::history::History;
+use crate::modulation::{CUTOFF, LANE_A, VELOCITY};
 use crate::project::boxed;
 use crate::system::{PadLevels, START_LAST, START_TEMPLATE};
 use crate::when;
@@ -1955,4 +1956,60 @@ fn the_glitch_tab_changes_the_selected_note() {
     let glitched = pattern.notes().iter();
     let glitched = glitched.filter(|note| pattern.glitch(note).repeats == 4);
     assert_eq!(glitched.count(), 2);
+}
+
+/// Inst, on this tab of the chosen kit.
+fn on_tab(tab: usize) -> Setup {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Tab(tab as u8));
+    setup
+}
+
+#[test]
+fn the_matrix_has_a_row_of_knobs_and_the_lfos_their_own() {
+    let mut setup = on_tab(MOD_TAB);
+    setup.tap(Tap::Source(VELOCITY as u8));
+    setup.with(|ui, studio| ui.knob(CUTOFF, 10, studio));
+    let of = &setup.project.tracks[0].modulation;
+    assert_eq!(of.amounts[VELOCITY][CUTOFF], 20);
+    let mut setup = on_tab(LFO_TAB);
+    setup.with(|ui, studio| ui.knob(1, 2, studio));
+    setup.with(|ui, studio| ui.knob(7, 1, studio));
+    let of = &setup.project.tracks[0].modulation;
+    assert_eq!(of.lfos[0].rate, 5);
+    assert!(of.decay > 500);
+}
+
+#[test]
+fn a_finger_draws_a_lane() {
+    let mut setup = on_tab(LFO_TAB);
+    setup.draw();
+    setup.with(|ui, studio| ui.touch_down(120, 260, studio));
+    setup.with(|ui, studio| ui.touch_move(696, 260, studio));
+    setup.with(|ui, studio| ui.touch_up(studio));
+    setup.with(|ui, studio| ui.touch_move(1200, 260, studio));
+    let lane = &setup.project.tracks[0].patterns[0].lanes[0];
+    assert!(lane[..65].iter().all(|value| *value == 100), "{lane:?}");
+    assert!(lane[65..].iter().all(|value| *value == 0));
+}
+
+#[test]
+fn a_knob_turned_while_recording_goes_into_a_lane() {
+    let mut setup = on_tab(FILTER_TAB);
+    setup.press(crate::ui::buttons::REC);
+    setup.press(PLAY);
+    // Past the count-in.
+    setup.hear(96_000 * 2);
+    let before = setup.project.tracks[0].slots[0].cutoff;
+    setup.with(|ui, studio| ui.knob(1, -5, studio));
+    setup.hear(24_000);
+    setup.with(|ui, studio| ui.follow(studio));
+    let track = &setup.project.tracks[0];
+    assert_eq!(track.slots[0].cutoff, before);
+    assert_eq!(track.modulation.amounts[LANE_A][CUTOFF], 100);
+    let lane = &track.patterns[0].lanes[0];
+    let written = lane.iter().filter(|value| **value == -10).count();
+    // A quarter of the pattern went by.
+    assert!((30..40).contains(&written), "{written} {lane:?}");
 }

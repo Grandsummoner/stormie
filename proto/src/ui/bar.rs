@@ -7,9 +7,9 @@ use super::*;
 
 /// Every tab there is, in the order of the icons in tools/icons.py, then those whose icon is
 /// drawn here: the font is in the flashed build, so a new icon in it means flashing.
-pub(super) const TABS: [&str; 16] = [
+pub(super) const TABS: [&str; 18] = [
     "Sample", "Grain", "Envelope", "Filter", "Play", "Presets", "Tracks", "Sends", "Project",
-    "System", "Track", "Master", "Monitor", "Waves", "Notes", "Glitch",
+    "System", "Track", "Master", "Monitor", "Waves", "Notes", "Glitch", "Mod", "LFO",
 ];
 /// The chosen tab shows its name, the others only their icon.
 const CHOSEN_WIDE: i32 = 150;
@@ -44,6 +44,26 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
         for &(right, down, wide) in bars {
             let high = if name == "Notes" { 3 } else { 6 };
             canvas.fill(Rect::new(x + right, y + down, wide, high), ink);
+        }
+        return;
+    }
+    if name == "Mod" {
+        // The points of a matrix, three by three, one of them bigger.
+        for n in 0..9 {
+            let size = if n == 4 { 6 } else { 3 };
+            let at = |place: i32| 3 + place * 6 - (size - 3) / 2;
+            canvas.fill(Rect::new(x + at(n % 3), y + at(n / 3), size, size), ink);
+        }
+        return;
+    }
+    if name == "LFO" {
+        // Once up and down, smoothly.
+        for (n, up) in [8, 12, 15, 16, 15, 12, 8, 4, 1, 0, 1, 4, 8]
+            .into_iter()
+            .enumerate()
+        {
+            let at = x + n as i32 * 3 / 2;
+            canvas.fill(Rect::new(at, y + 17 - up, 2, 3), ink);
         }
         return;
     }

@@ -613,6 +613,37 @@ its start, direction or pitch is changed.
   only plays forwards. Granular and wavetable sounds have repeats and pitch drop only.
 - Notes of a track with the arpeggiator don't glitch.
 
+## Modulation
+
+(#59) Every track has a matrix of its own: eight sources, eight destinations, and an amount
+from -100 to 100 for every pair. It is on two more tabs of Inst, after the others.
+
+| Source | What it gives |
+|---|---|
+| LFO 1, LFO 2 | Sine, triangle, saw, square, steps (a new value each round) or drift. In time with the tempo, 8 bars to 1/32, or 0.1 to 20 Hz. Runs by itself, or starts with each note |
+| Envelope | A second one, attack and decay only. With no decay it stays up |
+| Velocity | How hard the note was hit |
+| Note | How high it is, from two octaves either side of the middle C |
+| Random | A value for each note |
+| Lane A, Lane B | Drawn or recorded, one pair in every pattern |
+
+| Destination | |
+|---|---|
+| Pitch | Up to two octaves. Fine at the start of the knob, for a vibrato |
+| Volume, Pan, Cutoff, Resonance | Added to what the sound is set to. Cutoff needs the filter on |
+| Shape | Where a sample starts (from where the note starts), or where a wavetable or grain cloud is |
+| Reverb, Delay | The track's sends. Sources of a note go by the last one |
+
+- **Mod:** the matrix. Tap a row, and knobs 1 to 8 set how much of it goes to each column.
+- **LFO:** knobs 1 to 6 are the two LFOs (shape, rate, free or with the note), 7 and 8 the
+  envelope. Below are the chosen pattern's lanes: draw on them with a finger. The middle is 0.
+- **Recording a knob:** while recording and playing, turning cutoff, resonance, pan, volume,
+  pitch, a send, the sample start or the wave or grain position writes into a free lane and
+  sends it there at 100. The knob's own setting stays. For a moment after the last turn it
+  goes on writing. A row that goes elsewhere, or a lane already drawn, is left alone.
+- A lane has 128 points spread over its pattern, so it gets coarser beyond 8 bars.
+- The matrix is kept in the project, not in presets. Copying a pattern copies its lanes.
+
 ## Scenes
 
 Decided on 2026-12-25, so that Scene does more than Launch. Launch is what plays, Scene is how

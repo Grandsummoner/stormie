@@ -31,11 +31,13 @@ impl Look {
         const FILTER: (&str, usize) = ("Filter", FILTER_TAB);
         const PLAY: (&str, usize) = ("Play", PLAY_TAB);
         const PRESETS: (&str, usize) = ("Presets", PRESETS_TAB);
+        const MOD: (&str, usize) = ("Mod", MOD_TAB);
+        const LFO: (&str, usize) = ("LFO", LFO_TAB);
         match self {
-            Self::Kit | Self::Sampler => &[SAMPLE, ENVELOPE, FILTER, PRESETS],
-            Self::Multisample => &[SAMPLE, ENVELOPE, FILTER, PLAY, PRESETS],
-            Self::Granular => &[("Grain", 0), ENVELOPE, FILTER, PLAY, PRESETS],
-            Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, PRESETS],
+            Self::Kit | Self::Sampler => &[SAMPLE, ENVELOPE, FILTER, PRESETS, MOD, LFO],
+            Self::Multisample => &[SAMPLE, ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
+            Self::Granular => &[("Grain", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
+            Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
         }
     }
 }

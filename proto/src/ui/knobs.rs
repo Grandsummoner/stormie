@@ -26,6 +26,13 @@ pub(super) enum Setting {
     Into,
     Backwards,
     Drop,
+    /// What the chosen source of the matrix gives this destination.
+    Amount(u8),
+    LfoShape(u8),
+    LfoRate(u8),
+    LfoRestart(u8),
+    ModAttack,
+    ModDecay,
     Start,
     End,
     Pitch,
@@ -152,7 +159,7 @@ pub(super) fn turned(value: i32, steps: i32, by: i32, low: i32, high: i32) -> i3
 }
 
 /// Times get coarser as they get longer.
-fn longer(ms: u16, steps: i32) -> u16 {
+pub(super) fn longer(ms: u16, steps: i32) -> u16 {
     (0..steps.unsigned_abs()).fold(ms, |ms, _| {
         let by = (ms / 12).max(1);
         if steps > 0 {
@@ -222,6 +229,17 @@ impl Ui {
             (Page::Inst, ENVELOPE_TAB) => row(&[Attack, Decay, Sustain, Release]),
             (Page::Inst, FILTER_TAB) => row(&[FilterKind, Cutoff, Resonance]),
             (Page::Inst, PLAY_TAB) => self.play_settings(),
+            (Page::Inst, MOD_TAB) => core::array::from_fn(|to| Amount(to as u8)),
+            (Page::Inst, LFO_TAB) => [
+                LfoShape(0),
+                LfoRate(0),
+                LfoRestart(0),
+                LfoShape(1),
+                LfoRate(1),
+                LfoRestart(1),
+                ModAttack,
+                ModDecay,
+            ],
             (Page::Inst, _) => row(&[Folder, InFolder]),
             (Page::Seq, GLITCH_TAB) => [
                 ScrollTime,
@@ -354,7 +372,11 @@ impl Ui {
     /// already.
     fn values_on_page(&self, project: &Project) -> bool {
         let tab = self.shown_tab(project);
-        (self.page == Page::Inst && matches!(tab, ENVELOPE_TAB | FILTER_TAB | PLAY_TAB))
+        (self.page == Page::Inst
+            && matches!(
+                tab,
+                ENVELOPE_TAB | FILTER_TAB | PLAY_TAB | MOD_TAB | LFO_TAB
+            ))
             || self.page == Page::Scene
             || (self.page == Page::Proj && self.view != View::Load)
     }
@@ -382,6 +404,9 @@ impl Ui {
 
     fn turn(&mut self, setting: Setting, steps: i32, studio: &mut Studio) {
         use Setting::*;
+        if self.record_move(setting, steps, studio) {
+            return;
+        }
         let project = &mut *studio.project;
         match setting {
             TrackVolume(n) => {
@@ -419,15 +444,11 @@ impl Ui {
             Detune | Octave => self.turn_tuning(setting, steps, project),
             Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
             | Release | FilterKind | Cutoff | Resonance => self.turn_sound(setting, steps, project),
-            Velocity | Length | Chance => {
-                let number = studio.engine.pattern(self.track);
-                let pattern = &mut project.tracks[self.track].patterns[number];
-                self.turn_note(setting, steps, pattern);
+            Amount(_) | LfoShape(_) | LfoRate(_) | LfoRestart(_) | ModAttack | ModDecay => {
+                self.turn_matrix(setting, steps, project);
             }
-            Strikes | Spacing | Fade | Into | Backwards | Drop => {
-                let number = studio.engine.pattern(self.track);
-                let pattern = &mut project.tracks[self.track].patterns[number];
-                self.turn_glitch(setting, steps, pattern);
+            Velocity | Length | Chance | Strikes | Spacing | Fade | Into | Backwards | Drop => {
+                self.turn_in_pattern(setting, steps, studio);
             }
             ScrollTime | ScrollPitch | ZoomTime | ZoomPitch => {
                 let number = studio.engine.pattern(self.track);
@@ -690,6 +711,18 @@ impl Ui {
 
     /// A kit's knobs change the chosen sound, those of any other track all its sounds. Of a
     /// sampler the envelope and the filter are for all slices, the rest for the chosen one.
+    /// The knobs of Seq that change the selected note.
+    fn turn_in_pattern(&mut self, setting: Setting, steps: i32, studio: &mut Studio) {
+        let number = studio.engine.pattern(self.track);
+        let pattern = &mut studio.project.tracks[self.track].patterns[number];
+        match setting {
+            Setting::Velocity | Setting::Length | Setting::Chance => {
+                self.turn_note(setting, steps, pattern);
+            }
+            _ => self.turn_glitch(setting, steps, pattern),
+        }
+    }
+
     fn turn_sound(&mut self, setting: Setting, steps: i32, project: &mut Project) {
         use Setting::*;
         let chosen = usize::from(self.chosen[self.track]);
@@ -735,6 +768,9 @@ impl Ui {
             Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
             | Release | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
             Strikes | Spacing | Fade | Into | Backwards | Drop => self.show_glitch(setting, studio),
+            Amount(_) | LfoShape(_) | LfoRate(_) | LfoRestart(_) | ModAttack | ModDecay => {
+                self.show_matrix(setting, project)
+            }
             Velocity => number("Velocity", self.velocity.into(), 127),
             Length => self.show_length(studio),
             Chance if self.when == when::ALWAYS => percent("Chance", self.chance),

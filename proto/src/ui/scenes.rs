@@ -127,6 +127,7 @@ impl Ui {
         studio.engine.set_volumes(extras.master, extras.outputs);
         studio.engine.set_click(self.extras.click);
         self.follow_jam(studio);
+        self.follow_moves(studio);
         // The pads try presets in the browser, so the song stops there (#81).
         if self.browsing() && studio.engine.playing() {
             studio.engine.stop();

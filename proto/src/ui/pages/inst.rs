@@ -25,6 +25,8 @@ impl Ui {
             PLAY_TAB => self.draw_play(canvas, studio),
             ENVELOPE_TAB => self.draw_envelope(canvas, studio),
             FILTER_TAB => self.draw_filter(canvas, studio),
+            MOD_TAB => self.draw_matrix(canvas, studio),
+            LFO_TAB => self.draw_lfos(canvas, studio),
             _ => match self.look(studio.project, self.track) {
                 Look::Kit => self.draw_kit(canvas, studio),
                 Look::Multisample => self.draw_multisample(canvas, studio),

@@ -14,6 +14,7 @@ mod keyboard;
 mod knobs;
 mod lights;
 mod looks;
+mod modulate;
 pub mod monitor;
 mod pages;
 mod played;
@@ -191,6 +192,9 @@ const PRESETS_TAB: usize = 3;
 const PLAY_TAB: usize = 4;
 /// The tab of Seq whose knobs glitch a note.
 const GLITCH_TAB: usize = 1;
+/// The tabs of Inst for the modulation matrix and its sources.
+const MOD_TAB: usize = 5;
+const LFO_TAB: usize = 6;
 /// The tab of Proj with the bento's settings.
 const SYSTEM_TAB: usize = 1;
 /// The tab of Proj that shows how busy the bento is.
@@ -438,6 +442,10 @@ enum Tap {
     Split,
     /// Ask for a fill, or end it.
     Fill,
+    /// A row of the modulation matrix.
+    Source(u8),
+    /// A lane, to draw on.
+    Lane(u8),
     /// What a menu asks before doing it.
     Question(Question),
     /// The answer: the number of the button in the question.
@@ -554,6 +562,12 @@ pub struct Ui {
     chance: u8,
     /// Which times round, as velocity and chance: of the selected note and of new ones.
     when: u8,
+    /// The row of the modulation matrix that the knobs turn.
+    mod_row: u8,
+    /// The knob that is being recorded into a lane.
+    moving: Option<modulate::Moving>,
+    /// The lane a finger is drawing on, and the point it was at last.
+    pencil: Option<(usize, Option<u8>)>,
     /// The last tap on a note: when, and which.
     last_tap: Option<(u32, u16, u8)>,
     /// Tracks muted and soloed by hand, one bit each.
@@ -668,6 +682,9 @@ unsafe fn write_own(at: *mut Ui) {
         velocity: 100,
         chance: 100,
         when: 0,
+        mod_row: 0,
+        moving: None,
+        pencil: None,
         last_tap: None,
         muted: 0,
         soloed: 0,

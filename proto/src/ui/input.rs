@@ -351,12 +351,14 @@ impl Ui {
     /// The finger on the screen moved.
     pub fn touch_move(&mut self, x: i32, y: i32, studio: &mut Studio) {
         self.drag_roll((x, y), studio);
+        self.draw_on_lane((x, y), studio);
     }
 
     /// The finger is gone.
     pub fn touch_up(&mut self, studio: &mut Studio) {
         self.hands.finger(false);
         self.release_roll(studio);
+        self.pencil = None;
     }
 
     /// One shot, gate, loop and round again, for the chosen sound.
@@ -463,6 +465,7 @@ impl Ui {
             Tap::Question(edit) => self.question = Some(edit),
             Tap::Jam => self.toggle_jam(studio),
             Tap::Fill => studio.engine.filling = !studio.engine.filling,
+            Tap::Source(_) | Tap::Lane(_) => self.tap_matrix(tap, at, studio),
             Tap::Dismiss => self.question = None,
             Tap::Key(_)
             | Tap::KeySpace
