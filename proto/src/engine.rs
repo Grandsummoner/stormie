@@ -17,6 +17,7 @@ use crate::resample::Take;
 use crate::sends::Returns;
 use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
+use crate::stretch;
 use crate::transition::{self, Coming, Way};
 use crate::wavetable::{self, Oscillators};
 use crate::when;
@@ -174,6 +175,8 @@ struct Voice {
     backwards: bool,
     /// What its modulation goes by.
     note: Played,
+    /// Of a stretched loop.
+    grains: Grains,
     /// The filter's memory for each side.
     memory: [[f32; 2]; 2],
     /// The four moments around `window_at`. The big memory is slow to read, so each
@@ -206,6 +209,7 @@ const SILENT: Voice = Voice {
     loudness: 0.0,
     backwards: false,
     note: Played::NONE,
+    grains: Grains::NONE,
     memory: [[0.0; 2]; 2],
     window: [[0.0; 2]; 4],
     window_at: NO_WINDOW,
@@ -497,7 +501,7 @@ impl<'a> Playing<'a> {
 
 /// Whether the sound goes round, and the part of the sample that it plays.
 fn range(slot: &Slot, info: &SampleInfo) -> (bool, u32, u32) {
-    let looping = slot.mode == LOOP;
+    let looping = slot.mode >= LOOP;
     let end = if slot.end > 0 {
         slot.end.min(info.frames)
     } else {
@@ -621,7 +625,7 @@ impl Voice {
     fn render(
         &mut self,
         source: &Source,
-        number: usize,
+        (number, tempo): (usize, u16),
         moved: &Moved,
         out: &mut [[f32; 2]],
     ) -> bool {
@@ -642,6 +646,18 @@ impl Voice {
             self.step = (own as f32 * moved.pitch) as u64;
         }
 
+        // A loop that follows the tempo.
+        if slot.mode >= STRETCH {
+            let ratio = loop_ratio(source, slot, tempo);
+            if slot.mode == STRETCH {
+                self.mix_stretched(&playing, ratio, gain, out);
+                self.step = own;
+                return playing.missed.get();
+            }
+            // Faster or slower as a whole, its pitch with it.
+            let natural = natural_speed(source, slot).max(1);
+            self.step = (ratio as f32 * (self.step as f32 / natural as f32)) as u64;
+        }
         // At exactly the sample's own speed, from a whole moment on: nothing lies between
         // two moments, so there is no curve to draw.
         let exact = self.step == 1 << 32 && self.position as u32 == 0;
@@ -992,6 +1008,25 @@ fn starts_at(source: &Source, kind: u8, slot: &Slot, glitch: Glitch) -> (u32, bo
     }
 }
 
+/// The moments of a looping sound's sample for each moment of sound, so that it lasts its
+/// beats.
+fn loop_ratio(source: &Source, slot: &Slot, tempo: u16) -> u64 {
+    sample_of(source, slot).map_or(1 << 32, |info| loop_ratio_of(&info, slot, tempo))
+}
+
+fn loop_ratio_of(info: &SampleInfo, slot: &Slot, tempo: u16) -> u64 {
+    let (_, from, to) = range(slot, info);
+    let frames = to.saturating_sub(from);
+    let beats = stretch::beats(slot.beats, frames, info.rate, tempo);
+    stretch::ratio(frames, beats, tempo)
+}
+
+/// The speed at which a sample sounds as it was made.
+fn natural_speed(source: &Source, slot: &Slot) -> u64 {
+    let rate = sample_of(source, slot).map_or(RATE, |info| info.rate);
+    (u64::from(rate) << 32) / u64::from(RATE)
+}
+
 /// How fast to run through the sample of a sound for this note.
 fn speed(source: &Source, kind: u8, slot: &Slot, key: u8) -> u64 {
     if kind == WAVETABLE {
@@ -1038,9 +1073,11 @@ impl Lane {
 mod modulate;
 mod play;
 mod repeats;
+mod stretched;
 use modulate::{Moved, Played};
 use play::{Waiting, WAITING};
 use repeats::{Roll, ROLLS};
+use stretched::Grains;
 
 /// The part of the song after this one.
 fn next_part(project: &Project, part: usize) -> usize {
@@ -1343,8 +1380,16 @@ impl Engine {
             channels: info.channels,
             frames: info.frames,
             head: info.head,
-            at: (voice.position >> 32) as u32,
-            step: voice.step,
+            at: if slot.mode == STRETCH {
+                ((voice.position >> 32) as u32).saturating_sub(stretched::BACK)
+            } else {
+                (voice.position >> 32) as u32
+            },
+            step: if slot.mode >= STRETCH {
+                loop_ratio_of(info, slot, project.tempo)
+            } else {
+                voice.step
+            },
             looping,
             from,
             to,
@@ -1774,6 +1819,7 @@ impl Engine {
             fade: 0.0,
             backwards,
             note,
+            grains: Grains::NONE,
             sustain: f32::from(slot.sustain.min(100)) / 100.0,
             // The notes of a chord share it, or it would be far louder than a single one.
             loudness: push * push / libm::sqrtf(f32::from(struck.together.max(1))),
@@ -2129,7 +2175,8 @@ impl Engine {
                     self.made.clouds.end(number);
                 }
             } else {
-                self.gaps += u32::from(voice.render(source, number, &moved, into));
+                self.gaps +=
+                    u32::from(voice.render(source, (number, source.project.tempo), &moved, into));
             }
             if keyed {
                 self.keys.hear(track, pad, done, &alone[..now]);

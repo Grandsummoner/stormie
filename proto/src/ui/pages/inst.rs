@@ -111,7 +111,7 @@ impl Ui {
                 let part = u64::from(moment) * 1240 / u64::from(frames.max(1));
                 canvas.fill(Rect::new(16 + part.min(1240) as i32, 12, 4, 248), WHITE);
             }
-            let mode = ["One shot", "Gate", "Loop"][usize::from(slot.mode.min(2))];
+            let mode = MODE_NAMES[usize::from(slot.mode.min(REPITCH))];
             self.small_button(canvas, 986, 118, mode, Tap::Mode);
         }
         let at = Rect::new(32, 10, 930, 40);

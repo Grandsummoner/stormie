@@ -644,6 +644,30 @@ from -100 to 100 for every pair. It is on two more tabs of Inst, after the other
 - A lane has 128 points spread over its pattern, so it gets coarser beyond 8 bars.
 - The matrix is kept in the project, not in presets. Copying a pattern copies its lanes.
 
+## Loops that follow the tempo
+
+Built for #68. A sample sound's Mode has two more settings after Loop:
+
+| Mode | A slower or faster tempo |
+|---|---|
+| Stretch | the loop plays longer or shorter at the same pitch |
+| Repitch | the loop plays slower or faster, lower or higher, like a tape |
+
+In both, a loop goes round in a whole number of beats, and a Length setting takes the place
+of Loop fade: Auto, 1 beat, 2 beats, 1 bar, 2, 4, 8 or 16 bars. Auto takes the one closest
+to the loop's own length at the project's tempo, so a loop that is far from that tempo needs
+its Length set. Other notes than the sample's root still change the pitch.
+
+Stretch cuts the sound into grains of 21 ms and looks for the place where each joins best.
+Drum hits can smear or double when the tempo is far from the loop's own. It costs more time
+than other voices; how much on the bento isn't measured.
+
+Choices made here, to be changed if they are wrong:
+
+- They are modes of a sound, not settings of their own, so every sample sound has them.
+- Loop from, Loop to and the crossfade don't apply to them: the whole of start to end goes round.
+- Long samples that are read from the card while they play work too. Not tried on a bento.
+
 ## Scenes
 
 Decided on 2026-12-25, so that Scene does more than Launch. Launch is what plays, Scene is how

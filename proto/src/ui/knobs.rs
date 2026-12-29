@@ -10,7 +10,7 @@ use crate::engine::SampleInfo;
 use crate::instrument::*;
 use crate::system::{self, PadLevels};
 use crate::transition::LENGTHS;
-use crate::{granular, slices, wavetable, when};
+use crate::{granular, slices, stretch, wavetable, when};
 
 /// One thing a knob can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +33,8 @@ pub(super) enum Setting {
     LfoRestart(u8),
     ModAttack,
     ModDecay,
+    /// How long a stretched loop is.
+    Beats,
     Start,
     End,
     Pitch,
@@ -178,7 +180,10 @@ impl Ui {
     /// For a knob that is about the loop, while the chosen sound has one.
     fn if_it_loops(&self, project: &Project, looped: Setting, otherwise: Setting) -> Setting {
         let slot = &project.tracks[self.track].slots[self.chosen_sound()];
-        if slot.mode == LOOP {
+        if slot.mode >= STRETCH && looped == Setting::LoopFade {
+            // How long it is matters more there.
+            Setting::Beats
+        } else if slot.mode >= LOOP {
             looped
         } else {
             otherwise
@@ -442,8 +447,10 @@ impl Ui {
             Start | End | LoopStart | LoopEnd => self.trim(setting, steps, studio),
             Own(n) => self.turn_own(n, steps, studio),
             Detune | Octave => self.turn_tuning(setting, steps, project),
-            Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
-            | Release | FilterKind | Cutoff | Resonance => self.turn_sound(setting, steps, project),
+            Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Beats | Attack | Decay
+            | Sustain | Release | FilterKind | Cutoff | Resonance => {
+                self.turn_sound(setting, steps, project)
+            }
             Amount(_) | LfoShape(_) | LfoRate(_) | LfoRestart(_) | ModAttack | ModDecay => {
                 self.turn_matrix(setting, steps, project);
             }
@@ -746,6 +753,10 @@ impl Ui {
                 Choke => slot.choke = add(slot.choke.into(), 1, 0, CHOKE_GROUPS) as u8,
                 LoopFade => slot.loop_fade = add(slot.loop_fade.into(), 2, 0, 100) as u8,
                 Attack => slot.attack = longer(slot.attack, steps),
+                Beats => {
+                    let most = stretch::BEATS.len() as i32 - 1;
+                    slot.beats = add(slot.beats.into(), 1, 0, most) as u8;
+                }
                 Decay => slot.decay = longer(slot.decay, steps),
                 Sustain => slot.sustain = add(slot.sustain.into(), 2, 0, 100) as u8,
                 Release => slot.release = longer(slot.release, steps),
@@ -765,8 +776,10 @@ impl Ui {
                 self.show_track(setting, n, project)
             }
             Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
-            Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Attack | Decay | Sustain
-            | Release | FilterKind | Cutoff | Resonance => self.show_sound(setting, project),
+            Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Beats | Attack | Decay
+            | Sustain | Release | FilterKind | Cutoff | Resonance => {
+                self.show_sound(setting, project)
+            }
             Strikes | Spacing | Fade | Into | Backwards | Drop => self.show_glitch(setting, studio),
             Amount(_) | LfoShape(_) | LfoRate(_) | LfoRestart(_) | ModAttack | ModDecay => {
                 self.show_matrix(setting, project)
@@ -1156,6 +1169,15 @@ impl Ui {
             Gain => ("Gain", decibels(slot.volume), slot.volume / 2),
             SoundPan => ("Pan", pan(slot.pan), (i16::from(slot.pan) / 2 + 50) as u8),
             LoopFade => percent("Loop fade", slot.loop_fade),
+            Beats => {
+                let at = usize::from(slot.beats).min(stretch::BEATS.len() - 1);
+                let words = text(format_args!("{}", stretch::BEAT_NAMES[at]));
+                (
+                    "Length",
+                    words,
+                    (at * 100 / (stretch::BEATS.len() - 1)) as u8,
+                )
+            }
             Choke => {
                 let shown = match slot.choke {
                     0 => text(format_args!("Off")),

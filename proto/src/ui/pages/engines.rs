@@ -59,7 +59,7 @@ impl Ui {
                 canvas.text(label, number.as_str(), Face::B18, TEXT, Align::Left);
             }
         }
-        if slot.mode == LOOP && slot.loop_to > slot.loop_from {
+        if slot.mode >= LOOP && slot.loop_to > slot.loop_from {
             let (from, to) = (column(slot.loop_from, frames), column(slot.loop_to, frames));
             canvas.fill(Rect::new(from, 382, (to - from).max(4), 8), GREEN);
         }
@@ -90,7 +90,7 @@ impl Ui {
             let style = Style::on(is_so, Style::Plain);
             self.push_button(canvas, rect, (name, Face::B18), style, Tap::Cut(at_hits));
         }
-        let mode = ["One shot", "Gate", "Loop"][usize::from(slot.mode.min(2))];
+        let mode = MODE_NAMES[usize::from(slot.mode.min(REPITCH))];
         self.small_button(canvas, 980, 104, mode, Tap::Mode);
         self.small_button(canvas, 1092, 140, "Load sample", Tap::LoadSample);
     }

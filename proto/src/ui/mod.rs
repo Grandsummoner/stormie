@@ -192,6 +192,8 @@ const PRESETS_TAB: usize = 3;
 const PLAY_TAB: usize = 4;
 /// The tab of Seq whose knobs glitch a note.
 const GLITCH_TAB: usize = 1;
+/// The words for a sound's mode.
+const MODE_NAMES: [&str; 5] = ["One shot", "Gate", "Loop", "Stretch", "Repitch"];
 /// The tabs of Inst for the modulation matrix and its sources.
 const MOD_TAB: usize = 5;
 const LFO_TAB: usize = 6;

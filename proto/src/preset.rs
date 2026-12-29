@@ -257,11 +257,14 @@ fn setting(json: &mut Json, name: &str, slot: &mut Slot) -> Result<(), Error> {
         "root" => slot.root = byte(json.number()?),
         "keys" => [slot.low, slot.high] = pair(json)?.map(byte),
         "velocities" => [slot.softest, slot.hardest] = pair(json)?.map(byte),
+        "beats" => slot.beats = byte(json.number()?),
         "mode" => {
             let mut word = [0; 16];
             slot.mode = match json.string(&mut word)? {
                 "gate" => GATE,
                 "loop" => LOOP,
+                "stretch" => STRETCH,
+                "repitch" => REPITCH,
                 _ => ONE_SHOT,
             };
         }
@@ -408,6 +411,8 @@ fn part(slot: &Slot, sample: &str, info: &SampleInfo, to: &mut impl fmt::Write) 
     let mode = match slot.mode {
         GATE => "gate",
         LOOP => "loop",
+        STRETCH => "stretch",
+        REPITCH => "repitch",
         _ => "oneshot",
     };
     let filter = match slot.filter {
@@ -429,6 +434,9 @@ fn part(slot: &Slot, sample: &str, info: &SampleInfo, to: &mut impl fmt::Write) 
     decimals(gain, 1000, to)?;
     write!(to, ", \"pan\": {}, \"tune_cents\": {}", slot.pan, slot.tune)?;
     write!(to, ", \"loop_fade\": {}", slot.loop_fade)?;
+    if slot.beats != 0 {
+        write!(to, ", \"beats\": {}", slot.beats)?;
+    }
     write!(to, ", \"choke\": {}", slot.choke)?;
     write!(to, ", \"envelope\": {{\"attack_ms\": {}", slot.attack)?;
     write!(to, ", \"decay_ms\": {}", slot.decay)?;
@@ -522,6 +530,7 @@ mod tests {
                     loop_from: n,
                     loop_to: n * 3,
                     loop_fade: (n % 101) as u8,
+                    beats: (n % 8) as u8,
                     attack: n as u16,
                     decay: n as u16 * 300,
                     release: 65_535 - n as u16,

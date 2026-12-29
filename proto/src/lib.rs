@@ -44,6 +44,7 @@ pub mod sends;
 pub mod sidechain;
 pub mod slices;
 pub mod stream;
+pub mod stretch;
 pub mod system;
 pub mod tables;
 pub mod temperature;

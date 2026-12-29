@@ -210,7 +210,7 @@ pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
             }
             writeln!(
                 to,
-                "slot {track_number} {n} sample={} tune={} start={} end={} from={} to={} fade={} attack={} decay={} release={} root={} low={} \
+                "slot {track_number} {n} sample={} tune={} start={} end={} from={} to={} fade={} beats={} attack={} decay={} release={} root={} low={} \
                  high={} softest={} hardest={} mode={} choke={} volume={} pan={} sustain={} filter={} cutoff={} \
                  resonance={}",
                 slot.sample,
@@ -220,6 +220,7 @@ pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
                 slot.loop_from,
                 slot.loop_to,
                 slot.loop_fade,
+                slot.beats,
                 slot.attack,
                 slot.decay,
                 slot.release,
@@ -498,6 +499,7 @@ fn read_slot(project: &mut Project, mut words: Words) -> Result<(), Error> {
             "from" => slot.loop_from = fit(value)?,
             "to" => slot.loop_to = fit(value)?,
             "fade" => slot.loop_fade = fit(value)?,
+            "beats" => slot.beats = fit(value)?,
             "attack" => slot.attack = fit(value)?,
             "decay" => slot.decay = fit(value)?,
             "release" => slot.release = fit(value)?,
@@ -820,6 +822,7 @@ mod tests {
             loop_from: 10,
             loop_to: 800_000,
             loop_fade: 25,
+            beats: 7,
             attack: 1,
             decay: 2,
             release: 3,
@@ -928,6 +931,7 @@ mod tests {
             loop_from: i32::MAX as u32,
             loop_to: i32::MAX as u32,
             loop_fade: u8::MAX,
+            beats: u8::MAX,
             attack: u16::MAX,
             decay: u16::MAX,
             release: u16::MAX,

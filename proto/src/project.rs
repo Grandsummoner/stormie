@@ -36,6 +36,10 @@ pub const ONE_SHOT: u8 = 0;
 pub const GATE: u8 = 1;
 /// Play while held, going round the sample's loop.
 pub const LOOP: u8 = 2;
+/// A loop that lasts as many beats as it is set to, at its own pitch (#68).
+pub const STRETCH: u8 = 3;
+/// The same by playing it faster or slower, which changes the pitch.
+pub const REPITCH: u8 = 4;
 
 pub const NO_FILTER: u8 = 0;
 pub const LOW_PASS: u8 = 1;
@@ -147,6 +151,8 @@ pub struct Slot {
     /// How much of the loop's end is blended into what leads up to its start, so that the
     /// jump back doesn't click: percent of the loop, 0 is none.
     pub loop_fade: u8,
+    /// How long a stretched or repitched loop is: a number in [`crate::stretch::BEATS`].
+    pub beats: u8,
     /// Milliseconds.
     pub attack: u16,
     pub decay: u16,
@@ -184,6 +190,7 @@ impl Slot {
         loop_from: 0,
         loop_to: 0,
         loop_fade: 0,
+        beats: 0,
         attack: 0,
         decay: 0,
         release: 10,

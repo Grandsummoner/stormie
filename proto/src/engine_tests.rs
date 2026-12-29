@@ -1878,3 +1878,61 @@ fn the_matrix_sends_a_track_to_the_reverb() {
     setup.hear(100);
     assert_eq!(setup.engine.sends_of(&setup.project, 0), [40, 0]);
 }
+
+/// The kit's long sound as two seconds of a tone, a round every 100 moments, with a click
+/// at the start of its second beat, played in this mode at this tempo.
+fn looped(mode: u8, tempo: u16) -> (Setup, Vec<f32>) {
+    let mut setup = Setup::new();
+    for (n, value) in setup.data.iter_mut().take(96_000).enumerate() {
+        let turn = n as f32 / 100.0 * core::f32::consts::TAU;
+        *value = (libm::sinf(turn) * 8000.0) as i16;
+    }
+    setup.data[24_000..24_100].fill(HIGH);
+    setup.project.tracks[0].slots[0].mode = mode;
+    setup.project.tempo = tempo;
+    // Four beats, a bar.
+    setup.project.tracks[0].slots[0].beats = 3;
+    setup.on(FIRST_PAD);
+    let out = setup.hear(200_000);
+    (setup, out)
+}
+
+/// How often the sound goes from below to above nothing in a second from `from`.
+fn rounds(out: &[f32], from: usize) -> usize {
+    out[from..from + 48_000]
+        .windows(2)
+        .filter(|two| two[0] < 0.0 && two[1] >= 0.0)
+        .count()
+}
+
+/// Where the click is heard.
+fn taps(out: &[f32]) -> Vec<usize> {
+    let loud = |at: &usize| out[*at] > 0.3;
+    let mut at: Vec<usize> = (0..out.len()).filter(loud).collect();
+    at.dedup_by(|next, first| *next - *first < 3000);
+    at
+}
+
+#[test]
+fn a_stretched_loop_keeps_its_pitch_and_follows_the_tempo() {
+    // At the tempo it was made, it is as it was, and goes round after two seconds.
+    let (_, out) = looped(STRETCH, 1200);
+    assert!(rounds(&out, 30_000).abs_diff(480) <= 1);
+    let heard = taps(&out);
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert!(heard[1].abs_diff(120_000) < 100, "{heard:?}");
+    // At half of it the click comes half as fast, and the tone stays where it is.
+    let (_, out) = looped(STRETCH, 600);
+    let tone = rounds(&out, 100_000);
+    assert!(tone.abs_diff(480) < 8, "{tone}");
+    let heard = taps(&out);
+    assert!(heard[0].abs_diff(48_000) < 1300, "{heard:?}");
+}
+
+#[test]
+fn a_repitched_loop_changes_its_pitch_with_the_tempo() {
+    let (_, out) = looped(REPITCH, 600);
+    assert!(rounds(&out, 100_000).abs_diff(240) <= 1);
+    let heard = taps(&out);
+    assert!(heard[0].abs_diff(48_000) < 100, "{heard:?}");
+}

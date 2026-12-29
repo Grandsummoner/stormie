@@ -2013,3 +2013,17 @@ fn a_knob_turned_while_recording_goes_into_a_lane() {
     // A quarter of the pattern went by.
     assert!((30..40).contains(&written), "{written} {lane:?}");
 }
+
+#[test]
+fn a_loop_can_follow_the_tempo_and_has_its_length_on_a_knob() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    for _ in 0..3 {
+        setup.tap(Tap::Mode);
+    }
+    assert_eq!(setup.project.tracks[0].slots[0].mode, STRETCH);
+    // The first turn only shows what the knobs do.
+    setup.with(|ui, studio| ui.knob(7, 1, studio));
+    setup.with(|ui, studio| ui.knob(7, 3, studio));
+    assert_eq!(setup.project.tracks[0].slots[0].beats, 3);
+}

@@ -365,7 +365,7 @@ impl Ui {
     fn next_mode(&mut self, project: &mut Project) {
         let chosen = usize::from(self.chosen[self.track]);
         let track = &mut project.tracks[self.track];
-        let mode = (track.slots[chosen].mode + 1) % 3;
+        let mode = (track.slots[chosen].mode + 1) % (REPITCH + 1);
         if track.kind == SAMPLER {
             // All slices, as nobody wants to set each of them.
             let used = track.slots.iter_mut().filter(|slot| slot.sample != 0);
