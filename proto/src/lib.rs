@@ -38,6 +38,7 @@ pub mod reverb;
 pub mod sample;
 pub mod second_chip;
 pub mod sends;
+pub mod sidechain;
 pub mod slices;
 pub mod stream;
 pub mod system;

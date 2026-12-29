@@ -3,6 +3,7 @@
 use super::buttons::{DOWN, LEFT, PLAY, REC, RIGHT, STOP, UP};
 use super::pages::arrange;
 use super::*;
+use crate::sidechain;
 use crate::system::PadLevels;
 use crate::{effects, instrument, slices};
 
@@ -389,9 +390,12 @@ impl Ui {
                 let time = &mut studio.project.sends.returns[4];
                 *time = effects::other_unit(*time, tempo);
             }
-            Tap::Insert(_) | Tap::ChangeEffect(_) | Tap::ToggleEffect(_) | Tap::PingPong(_) => {
-                self.tap_effect(tap, studio.project);
-            }
+            Tap::Insert(_)
+            | Tap::ChangeEffect(_)
+            | Tap::ToggleEffect(_)
+            | Tap::PingPong(_)
+            | Tap::SideTrack(_)
+            | Tap::SideSound(_) => self.tap_effect(tap, studio.project),
             Tap::Scene(_)
             | Tap::SaveScene
             | Tap::OverwriteScene
@@ -463,6 +467,16 @@ impl Ui {
     }
 
     fn tap_effect(&mut self, tap: Tap, project: &mut Project) {
+        if let Tap::SideTrack(n) | Tap::SideSound(n) = tap {
+            self.insert = usize::from(n);
+            let slot = self.effect_slot();
+            let key = project.inserts[slot][self.insert].key;
+            project.inserts[slot][self.insert].key = match tap {
+                Tap::SideTrack(_) => next_key_track(key),
+                _ => next_key_sound(project, key),
+            };
+            return;
+        }
         let inserts = &mut project.inserts[self.effect_slot()];
         match tap {
             Tap::Insert(n) => self.insert = usize::from(n),
@@ -566,4 +580,23 @@ impl Ui {
             self.track
         }
     }
+}
+
+/// Off, then each track as a whole.
+fn next_key_track(key: u8) -> u8 {
+    match sidechain::heard(key) {
+        None => sidechain::code(0, None),
+        Some((track, _)) if track + 1 < TRACKS => sidechain::code(track + 1, None),
+        Some(_) => 0,
+    }
+}
+
+/// All of a kit, then each of its pads that has a sound.
+fn next_key_sound(project: &Project, key: u8) -> u8 {
+    let Some((track, pad)) = sidechain::heard(key) else {
+        return key;
+    };
+    let from = pad.map_or(0, |pad| pad + 1);
+    let next = (from..PADS).find(|pad| project.tracks[track].slots[*pad].sample != 0);
+    sidechain::code(track, next)
 }

@@ -94,6 +94,7 @@ impl<const N: usize> Returns<N> {
                 on: true,
                 settings: [time, feedback, DELAY_TONE, echo],
                 ping_pong: project.sends.ping_pong,
+                key: 0,
             };
             self.delay
                 .send_delay(insert, project.tempo, &mut self.delay_in, line);

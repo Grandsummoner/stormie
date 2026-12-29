@@ -473,7 +473,7 @@ effect has four knobs:
 | Filter | Type: low, high or band pass | Cutoff | Resonance | Mix |
 | Drive | Amount | Tone | Level | Mix |
 | Delay | Time | Feedback | Tone | Mix |
-| Compressor | Threshold | Ratio | Release | Gain |
+| Compressor | Threshold | Ratio | Release | Attack |
 | Crusher | Bits | Sample rate | Tone | Mix |
 | Chorus | Rate | Depth | Tone | Mix |
 
@@ -490,9 +490,22 @@ effect has four knobs:
   and voices fade out if it gets tight.
 - All of them sound. A reverb insert from an older project says "Makes no sound yet", and
   nothing is refused yet.
-- The compressor goes from -60 to 0 dB threshold, 1:1 to 20:1, 20 ms to 1 s release and 0 to
-  24 dB gain. Its attack is always 5 ms. The crusher goes down to 2 bits and 500 values a
+- The compressor goes from -60 to 0 dB threshold, 1:1 to 20:1, 20 ms to 1 s release and 0.1
+  to 100 ms attack. It makes up for half of what it takes off a sound at full scale. The
+  crusher goes down to 2 bits and 500 values a
   second, the chorus sways 0.05 to 5 times a second.
+
+### Sidechain
+
+Decided on 2026-12-27 (#72): the compressor has a fifth setting, "Key": off, or what to listen
+to. With a key it turns down its own track, or the whole mix on the master, when the key is
+loud, so that for example the kick makes room.
+
+- "Key" is a button on the compressor's card: off, then tracks 1 to 8, tap by tap. For a kit a
+  second button goes through all of it and each pad that has a sound.
+- The key is heard before its track's inserts. A muted track plays nothing, so it keys nothing.
+- With a key nothing is made up for: what is ducked comes back to as loud as it was.
+- Attack took the place of the gain knob. A project from before reads its old gain as attack.
 
 ## Scenes
 

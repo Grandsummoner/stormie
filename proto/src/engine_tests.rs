@@ -1,6 +1,7 @@
 use super::*;
 use crate::click;
 use crate::project::boxed;
+use crate::sidechain::code;
 use crate::transition::{Coming, Way};
 use crate::{instrument, slices, transition};
 
@@ -898,6 +899,41 @@ fn a_tracks_insert_changes_only_that_track() {
     assert!(loudest(&dry(low, 0)) < 0.1 * loudest(&plain));
     assert_eq!(dry(low, 1), plain);
     assert!(loudest(&dry(low, TRACKS)) < 0.1 * loudest(&plain));
+}
+
+/// How loud pad 2 is after half a second, with this insert on a chain and pad 1 as well.
+fn pad_2_with(insert: Insert, place: usize, kick: bool) -> Vec<f32> {
+    let mut setup = Setup::new();
+    setup.project.inserts[place][0] = insert;
+    if kick {
+        setup.on(FIRST_PAD);
+    }
+    setup.on(FIRST_PAD + 1);
+    setup.hear(100)
+}
+
+#[test]
+fn a_compressor_ducks_to_its_key() {
+    let squeeze = |key: u8| Insert {
+        settings: [0, 100, 50, 0],
+        key,
+        ..crate::effects::chosen(crate::effects::COMPRESSOR)
+    };
+    // Once the compressor has had a moment to act.
+    let loudest = |sound: &[f32]| sound[48..].iter().fold(0.0f32, |most, x| most.max(x.abs()));
+    let plain = pad_2_with(Insert::EMPTY, TRACKS, false);
+    // Keyed to a pad that stays silent, and to a track that does: nothing happens.
+    for key in [code(0, Some(5)), code(1, None)] {
+        assert_eq!(pad_2_with(squeeze(key), TRACKS, false), plain);
+        assert_eq!(pad_2_with(squeeze(key), 0, false), plain);
+    }
+    // Keyed to the pad itself, or to the whole track: it goes down, on track and master.
+    for key in [code(0, Some(1)), code(0, None)] {
+        for place in [0, TRACKS] {
+            let ducked = pad_2_with(squeeze(key), place, false);
+            assert!(loudest(&ducked) < 0.5 * loudest(&plain), "{key} {place}");
+        }
+    }
 }
 
 #[test]

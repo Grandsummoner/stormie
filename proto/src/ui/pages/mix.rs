@@ -3,6 +3,7 @@
 use super::tracks::{meter, shown_level};
 use crate::effects;
 use crate::engine::{DELAY_METER, MASTER_METER, REVERB_METER};
+use crate::sidechain;
 use crate::ui::canvas::*;
 use crate::ui::draw::{Style, COLUMN};
 use crate::ui::*;
@@ -165,7 +166,7 @@ impl Ui {
     pub(in crate::ui) fn draw_fx(&mut self, canvas: &mut Canvas, project: &Project) {
         let slot = self.effect_slot();
         for (n, insert) in project.inserts[slot].into_iter().enumerate() {
-            self.draw_insert(canvas, insert, n);
+            self.draw_insert(canvas, project, insert, n);
         }
         for (number, color) in TRACK_COLORS.into_iter().enumerate() {
             let rect = Rect::new(number as i32 * COLUMN + 4, 340, 152, 92);
@@ -185,7 +186,32 @@ impl Ui {
         }
     }
 
-    fn draw_insert(&mut self, canvas: &mut Canvas, insert: Insert, n: usize) {
+    /// What a compressor listens to, and for a kit which of its sounds.
+    fn draw_key(&mut self, canvas: &mut Canvas, project: &Project, key: u8, n: usize) {
+        let x = 4 + n as i32 * 640;
+        let heard = sidechain::heard(key);
+        let track = heard.map_or_else(
+            || text(format_args!("Key: off")),
+            |(track, _)| text(format_args!("Key: track {}", track + 1)),
+        );
+        let button = Rect::new(x + 20, 166, 290, 52);
+        let style = Style::on(heard.is_some(), Style::Plain);
+        let label = (track.as_str(), Face::S22);
+        self.push_button(canvas, button, label, style, Tap::SideTrack(n as u8));
+        let Some((track, pad)) = heard.filter(|(track, _)| project.tracks[*track].kind == DRUMS)
+        else {
+            return;
+        };
+        let sound = pad.map_or_else(
+            || text(format_args!("All of track {}", track + 1)),
+            |pad| text(format_args!("Only pad {}", pad + 1)),
+        );
+        let button = Rect::new(x + 322, 166, 290, 52);
+        let label = (sound.as_str(), Face::S22);
+        self.push_button(canvas, button, label, Style::Plain, Tap::SideSound(n as u8));
+    }
+
+    fn draw_insert(&mut self, canvas: &mut Canvas, project: &Project, insert: Insert, n: usize) {
         let x = 4 + n as i32 * 640;
         let card = Rect::new(x, 4, 632, 300);
         canvas.round(card, 8, PANEL);
@@ -204,6 +230,8 @@ impl Ui {
             let style = Style::on(insert.ping_pong, Style::Plain);
             let label = ("Ping-pong", Face::S22);
             self.push_button(canvas, button, label, style, Tap::PingPong(n as u8));
+        } else if insert.kind == effects::COMPRESSOR {
+            self.draw_key(canvas, project, insert.key, n);
         } else if insert.kind != effects::NONE && !effects::sounds(insert.kind) {
             let at = Rect::new(x, 172, 632, 40);
             let note = "Makes no sound yet";

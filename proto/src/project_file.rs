@@ -200,13 +200,18 @@ fn write_mix(n: usize, mix: &SceneMix, to: &mut impl Write) -> fmt::Result {
 
 fn write_insert(place: usize, n: usize, insert: &Insert, to: &mut impl Write) -> fmt::Result {
     let [first, second, third, fourth] = insert.settings;
-    writeln!(
+    write!(
         to,
         "insert {place} {n} kind={} on={} a={first} b={second} c={third} d={fourth} pingpong={}",
         insert.kind,
         u8::from(insert.on),
         u8::from(insert.ping_pong)
-    )
+    )?;
+    // Only where there is one, so that older builds open projects without a sidechain.
+    if insert.key != 0 {
+        write!(to, " key={}", insert.key)?;
+    }
+    writeln!(to)
 }
 
 fn write_sends(sends: &Sends, to: &mut impl Write) -> fmt::Result {
@@ -522,6 +527,7 @@ fn read_insert(project: &mut Project, mut words: Words) -> Result<(), Error> {
             "c" => insert.settings[2] = fit(value)?,
             "d" => insert.settings[3] = fit(value)?,
             "pingpong" => insert.ping_pong = value != 0,
+            "key" => insert.key = fit(value)?,
             _ => {}
         }
     }

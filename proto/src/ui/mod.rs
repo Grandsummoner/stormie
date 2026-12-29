@@ -366,6 +366,9 @@ enum Tap {
     ChangeEffect(u8),
     ToggleEffect(u8),
     PingPong(u8),
+    /// What a compressor listens to: the next track, or the next sound of a kit.
+    SideTrack(u8),
+    SideSound(u8),
     /// The send delay's ping-pong, and whether its time is a note value.
     SendPingPong,
     SendUnit,

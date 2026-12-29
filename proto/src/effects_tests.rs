@@ -150,25 +150,48 @@ fn the_other_unit_is_about_as_long() {
 
 #[test]
 fn a_compressor_turns_down_only_what_is_loud() {
-    // From -30 dB on, 20:1, no gain.
-    let squeezed = insert(COMPRESSOR, [50, 100, 20, 0]);
+    // From -30 dB on, 20:1, which is made up for with 14 dB of gain.
+    let squeezed = insert(COMPRESSOR, [50, 100, 20, 55]);
     let loud = loudness_at(squeezed, 1000.0);
-    assert!(loud > 0.03 && loud < 0.06, "{loud}");
+    assert!(loud > 0.15 && loud < 0.3, "{loud}");
     let quiet = vec![[0.01, -0.01]; 4800];
-    let out = run(squeezed, &quiet);
+    let louder = run(squeezed, &quiet)[4799][0];
+    assert!((louder - 0.0516).abs() < 0.001, "{louder}");
+    // At 1:1 nothing is taken off, so nothing is made up for.
+    let out = run(insert(COMPRESSOR, [50, 0, 0, 55]), &quiet);
     assert!((out[4799][0] - 0.01).abs() < 0.000_1, "{:?}", out[4799]);
-    // 24 dB of gain and nothing over the threshold.
-    let louder = run(insert(COMPRESSOR, [100, 0, 0, 100]), &quiet)[4799][0];
-    assert!((louder - 0.158).abs() < 0.002, "{louder}");
 }
 
 #[test]
 fn a_compressor_lets_go_again() {
     let mut input = vec![[0.9; 2]; 9600];
     input.resize(48_000, [0.01; 2]);
-    let out = run(insert(COMPRESSOR, [50, 100, 20, 0]), &input);
-    assert!(out[9700][0] < 0.002, "{:?}", out[9700]);
-    assert!(out[47_999][0] > 0.009_9, "{:?}", out[47_999]);
+    let out = run(insert(COMPRESSOR, [50, 100, 20, 55]), &input);
+    assert!(out[9700][0] < 0.01, "{:?}", out[9700]);
+    assert!(out[47_999][0] > 0.05, "{:?}", out[47_999]);
+}
+
+#[test]
+fn a_slow_attack_lets_the_start_through() {
+    let input = vec![[0.9; 2]; 480];
+    let fast = run(insert(COMPRESSOR, [50, 100, 40, 0]), &input)[479][0];
+    let slow = run(insert(COMPRESSOR, [50, 100, 40, 100]), &input)[479][0];
+    assert!(slow > 3.0 * fast, "{slow} {fast}");
+}
+
+#[test]
+fn a_keyed_compressor_follows_its_key_and_adds_nothing() {
+    let squeezed = insert(COMPRESSOR, [50, 100, 20, 0]);
+    let mut state = State::NONE;
+    let mut quiet = [[0.01; 2]; 32];
+    state.run_keyed(squeezed, &mut quiet, &[0.0; 4]);
+    assert_eq!(quiet, [[0.01; 2]; 32]);
+    let mut ducked = [[0.01; 2]; 32];
+    for _ in 0..100 {
+        ducked = [[0.01; 2]; 32];
+        state.run_keyed(squeezed, &mut ducked, &[0.9; 4]);
+    }
+    assert!(ducked[31][0] < 0.001, "{}", ducked[31][0]);
 }
 
 #[test]

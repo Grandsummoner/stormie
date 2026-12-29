@@ -3,6 +3,7 @@
 
 use crate::beeps::RATE;
 use crate::project::{Insert, BEAT, TRACKS};
+use crate::sidechain::LOOK;
 
 pub const NONE: u8 = 0;
 pub const DRIVE: u8 = 1;
@@ -111,7 +112,7 @@ pub fn knobs(kind: u8) -> [Knob; 4] {
             percent("Threshold", 60),
             percent("Ratio", 30),
             percent("Release", 40),
-            percent("Gain", 30),
+            percent("Attack", 55),
         ],
         CRUSHER => [
             percent("Bits", 60),
@@ -141,6 +142,7 @@ pub fn chosen(kind: u8) -> Insert {
         on: kind != NONE,
         settings: knobs.map(|knob| knob.start),
         ping_pong: false,
+        key: 0,
     }
 }
 
@@ -211,10 +213,6 @@ pub struct State {
     less: f32,
 }
 
-/// The compressor looks at this many moments at a time.
-const LOOK: usize = 8;
-/// How fast the compressor goes down, in seconds.
-const ATTACK: f32 = 0.005;
 /// How long the chorus's delay is in the middle, and how far it sways at most.
 const CHORUS_MIDDLE: f32 = 0.012 * RATE as f32;
 const CHORUS_SWAY: f32 = 0.006 * RATE as f32;
@@ -231,6 +229,18 @@ impl State {
         held: [0.0; 2],
         less: 0.0,
     };
+
+    /// A compressor that listens to `key`, how loud that is for each [`LOOK`] moments of
+    /// `block`, and turns `block` down by it.
+    pub fn run_keyed(&mut self, insert: Insert, block: &mut [[f32; 2]], key: &[f32]) {
+        if self.kind != COMPRESSOR {
+            *self = Self {
+                kind: COMPRESSOR,
+                ..Self::NONE
+            };
+        }
+        self.compress(insert.settings, block, Some(key));
+    }
 
     /// Change `block` as `insert` says. `line` is this effect's delay memory.
     pub fn run(
@@ -253,7 +263,7 @@ impl State {
         match kind {
             FILTER => self.filter(settings, block),
             DRIVE => self.drive(settings, block),
-            COMPRESSOR => self.compress(settings, block),
+            COMPRESSOR => self.compress(settings, block, None),
             CRUSHER => self.crush(settings, block),
             CHORUS => {
                 if let Some(line) = line.filter(|line| line.len() >= LINE_VALUES) {
@@ -326,22 +336,33 @@ impl State {
         }
     }
 
-    /// What is louder than the threshold is turned down, both sides alike.
-    fn compress(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
-        let [threshold, ratio, release, gain] = settings.map(part);
-        // -60 to 0 dB, 1:1 to 20:1, 20 ms to 1 s, 0 to 24 dB.
+    /// What is louder than the threshold is turned down, both sides alike. With a key it is
+    /// the key that has to be loud.
+    fn compress(&mut self, settings: [u8; 4], block: &mut [[f32; 2]], key: Option<&[f32]>) {
+        let [threshold, ratio, release, attack] = settings.map(part);
+        // -60 to 0 dB, 1:1 to 20:1, 20 ms to 1 s, 0.1 to 100 ms.
         let threshold = 60.0 * threshold - 60.0;
         let share = 1.0 - 1.0 / (1.0 + 19.0 * ratio * ratio);
         let step = |seconds: f32| 1.0 - libm::expf(-(LOOK as f32) / (seconds * RATE as f32));
-        let (down, up) = (step(ATTACK), step(0.02 * libm::powf(50.0, release)));
-        let factor = |less: f32| libm::powf(10.0, (24.0 * gain - less) / 20.0);
+        let down = step(0.000_1 * libm::powf(1000.0, attack));
+        let up = step(0.02 * libm::powf(50.0, release));
+        // Made up for: half of what is taken off a sound at full scale. Not with a key,
+        // where the point is to get out of the way.
+        let gain = match key {
+            Some(_) => 0.0,
+            None => (-0.5 * threshold * share).min(24.0),
+        };
+        let factor = |less: f32| libm::powf(10.0, (gain - less) / 20.0);
         let mut now = factor(self.less);
-        for piece in block.chunks_mut(LOOK) {
-            let peak = piece
-                .iter()
-                .flatten()
-                .fold(0.000_001f32, |peak, value| peak.max(libm::fabsf(*value)));
-            let over = (20.0 * libm::log10f(peak) - threshold).max(0.0);
+        for (n, piece) in block.chunks_mut(LOOK).enumerate() {
+            let loudest = match key {
+                Some(key) => key.get(n).copied().unwrap_or(0.0),
+                None => piece
+                    .iter()
+                    .flatten()
+                    .fold(0.0f32, |peak, value| peak.max(libm::fabsf(*value))),
+            };
+            let over = (20.0 * libm::log10f(loudest.max(0.000_001)) - threshold).max(0.0);
             let target = over * share;
             let speed = if target > self.less { down } else { up };
             self.less += (target - self.less) * speed;

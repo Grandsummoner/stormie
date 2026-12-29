@@ -1153,6 +1153,36 @@ fn the_system_monitor_keeps_the_highest_and_counts_from_the_reset() {
 }
 
 #[test]
+fn a_compressors_key_goes_through_tracks_and_pads() {
+    let mut setup = Setup::new();
+    setup.press(buttons::FX);
+    setup.project.tracks[0]
+        .slots
+        .fill(crate::project::Slot::EMPTY);
+    setup.project.tracks[0].slots[0].sample = 1;
+    setup.project.tracks[0].slots[3].sample = 2;
+    let slot = setup.ui.effect_slot();
+    setup.project.inserts[slot][0] = crate::effects::chosen(crate::effects::COMPRESSOR);
+    let key = |setup: &Setup| crate::sidechain::heard(setup.project.inserts[slot][0].key);
+    setup.draw();
+    setup.tap(Tap::SideTrack(0));
+    assert_eq!(key(&setup), Some((0, None)));
+    let pads: Vec<_> = (0..3)
+        .map(|_| {
+            setup.draw();
+            setup.tap(Tap::SideSound(0));
+            key(&setup).unwrap().1
+        })
+        .collect();
+    assert_eq!(pads, [Some(0), Some(3), None]);
+    for _ in 0..8 {
+        setup.draw();
+        setup.tap(Tap::SideTrack(0));
+    }
+    assert_eq!(key(&setup), None);
+}
+
+#[test]
 fn every_tab_has_an_icon_of_its_own() {
     let mut setup = Setup::new();
     for page in [Page::Inst, Page::Mixer, Page::Fx, Page::Proj] {

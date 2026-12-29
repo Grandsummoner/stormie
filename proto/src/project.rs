@@ -85,6 +85,8 @@ pub struct Insert {
     pub settings: [u8; 4],
     /// A delay's echoes go from side to side.
     pub ping_pong: bool,
+    /// What a compressor listens to, [`crate::sidechain::code`]. 0 is its own sound.
+    pub key: u8,
 }
 
 impl Insert {
@@ -93,6 +95,7 @@ impl Insert {
         on: false,
         settings: [0; 4],
         ping_pong: false,
+        key: 0,
     };
 }
 

@@ -12,6 +12,7 @@ use crate::granular::{Buffer, Clouds};
 use crate::limiter::Limiter;
 use crate::project::*;
 use crate::sends::Returns;
+use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
 use crate::transition::{self, Coming, Way};
 use crate::wavetable::{self, Oscillators};
@@ -29,6 +30,7 @@ const TOO_SLOW: u32 = 75;
 const EASY: u32 = 55;
 /// Sound is made in pieces of this many moments, or shorter up to a tick.
 const BLOCK: usize = 32;
+const _: () = assert!(BLOCK == sidechain::LOOK * sidechain::PIECES);
 /// The meters after those of the tracks: what comes back from the reverb and from the delay,
 /// and the master mix.
 pub const REVERB_METER: usize = TRACKS;
@@ -925,6 +927,8 @@ pub struct Engine {
     part_start: u32,
     /// What the sweep's filter remembers.
     sweep: effects::State,
+    /// What the compressors with a sidechain listen to.
+    keys: Keys,
     /// Which of the sounds that take turns was last played, for each track and pad (#67).
     turns: [[u16; PADS]; TRACKS],
     block: [[f32; 2]; BLOCK],
@@ -995,6 +999,7 @@ impl Engine {
             scene_next: None,
             part_start: 0,
             sweep: effects::State::NONE,
+            keys: Keys::NONE,
             turns: [[u16::MAX; PADS]; TRACKS],
             block: [[0.0; 2]; BLOCK],
             block_at: BLOCK,
@@ -1048,6 +1053,7 @@ impl Engine {
             addr_of_mut!((*new).scene_next).write(None);
             addr_of_mut!((*new).part_start).write(0);
             addr_of_mut!((*new).sweep).write(effects::State::NONE);
+            addr_of_mut!((*new).keys).write(Keys::NONE);
             addr_of_mut!((*new).turns).write([[u16::MAX; PADS]; TRACKS]);
             addr_of_mut!((*new).block).write_bytes(0, 1);
             addr_of_mut!((*new).block_at).write(BLOCK);
@@ -1819,6 +1825,7 @@ impl Engine {
         self.out_1_alone = tracks.iter().any(|track| track.output == OUT_1);
         self.fall();
         self.start_waiting(source);
+        self.keys.start(source.project);
         // Each track that sounds, or whose effects may, is mixed apart from the others
         // first, a bit each.
         let mut apart = 0u32;
@@ -1848,24 +1855,7 @@ impl Engine {
                 now = now.min(Self::frames_to_tick(self.count, tempo));
                 self.count += now as u32 * tempo * BEAT;
             }
-            for (number, voice) in self.voices.iter_mut().enumerate() {
-                if voice.stage != Stage::Off {
-                    let track = usize::from(voice.track);
-                    if apart & (1 << track) == 0 {
-                        apart |= 1 << track;
-                        self.buses[track] = [[0.0; 2]; BLOCK];
-                    }
-                    let out = &mut self.buses[track][done..done + now];
-                    if is_made(source.project.tracks[track].kind) {
-                        voice.render_made(source, &mut self.made, number, out);
-                        if voice.stage == Stage::Off {
-                            self.made.clouds.end(number);
-                        }
-                    } else {
-                        self.gaps += u32::from(voice.render(source, number, out));
-                    }
-                }
-            }
+            apart = self.render_voices(source, apart, done, now);
             for out in &mut self.clicks[done..done + now] {
                 *out = self.clicking.next();
             }
@@ -1873,6 +1863,43 @@ impl Engine {
         }
         self.run_effects(source, apart);
         self.limit();
+    }
+
+    /// Add every voice that sounds to its track, `now` moments from `done` on. Returns the
+    /// tracks that are mixed apart, with those of these voices.
+    fn render_voices(&mut self, source: &Source, mut apart: u32, done: usize, now: usize) -> u32 {
+        for (number, voice) in self.voices.iter_mut().enumerate() {
+            if voice.stage == Stage::Off {
+                continue;
+            }
+            let track = usize::from(voice.track);
+            if apart & (1 << track) == 0 {
+                apart |= 1 << track;
+                self.buses[track] = [[0.0; 2]; BLOCK];
+            }
+            let out = &mut self.buses[track][done..done + now];
+            let pad = usize::from(voice.slot) % PADS;
+            // A voice that a compressor listens to is made by itself first.
+            let keyed = self.keys.hears(track, pad);
+            let mut alone = [[0.0; 2]; BLOCK];
+            let into = if keyed { &mut alone[..now] } else { &mut *out };
+            if is_made(source.project.tracks[track].kind) {
+                voice.render_made(source, &mut self.made, number, into);
+                if voice.stage == Stage::Off {
+                    self.made.clouds.end(number);
+                }
+            } else {
+                self.gaps += u32::from(voice.render(source, number, into));
+            }
+            if keyed {
+                self.keys.hear(track, pad, done, &alone[..now]);
+                for (out, added) in out.iter_mut().zip(&alone) {
+                    out[0] += added[0];
+                    out[1] += added[1];
+                }
+            }
+        }
+        apart
     }
 
     /// See how loud this block of each mix is.
@@ -1955,7 +1982,10 @@ impl Engine {
         let chain = project.inserts[place];
         for (n, (insert, state)) in chain.into_iter().zip(&mut self.effects[place]).enumerate() {
             let line = delay_line(&mut self.delays, place * 2 + n);
-            state.run(insert, project.tempo, block, line);
+            match self.keys.of(place * 2 + n) {
+                Some(key) => state.run_keyed(insert, block, key),
+                None => state.run(insert, project.tempo, block, line),
+            }
         }
     }
 

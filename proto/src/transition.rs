@@ -86,6 +86,7 @@ pub fn sweep(share: f32) -> Insert {
         on: true,
         settings: [1, cutoff, SWEEP_RESONANCE, 100],
         ping_pong: false,
+        key: 0,
     }
 }
 
