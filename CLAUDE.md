@@ -214,6 +214,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | A **Clear** button on the lanes of the LFO tab, and no badge behind "Left pads" and "Right pads" | Seen in pictures over USB, 2026-12-29: Clear empties a drawn lane. Not tried by the user |
 | A loop from the first sample of its file fades out and in instead of clicking, build loaded over USB | **Works**, reported 2026-12-29: no tick, and Loop fade makes the dip longer |
 | Moving the Playhead back while playing (Tracks, knob 8), same branch | **Crashed**, 2026-12-29, then **fixed**: a subtraction below zero in the engine, from #71. It restarted into the flashed build and said why (#62). After the fix the playhead moved on and back over USB without a crash |
+| The pop when the sound starts (#98), test builds loaded over USB, none of it committed | **Not fixed**, parked 2026-12-29. After the outputs slept, waking them popped. 0x41 = 87 (sleep at the middle level) didn't reliably cure it, and a start without the sleep popped too |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
