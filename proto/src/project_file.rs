@@ -5,6 +5,7 @@
 //! tempo 1200
 //! swing 50
 //! key 0 0
+//! solo 8
 //! sample 0 /Kits/My kit/kick.wav
 //! track 0 kind=0 volume=100 pan=0 mute=0 voicing=0 glide=0
 //! own 0 250 50 60 70 15 50 0 0 0 0 0 0
@@ -80,6 +81,9 @@ pub fn write(project: &Project, to: &mut impl Write) -> fmt::Result {
     writeln!(to, "tempo {}", project.tempo)?;
     writeln!(to, "swing {}", project.swing)?;
     writeln!(to, "key {} {}", project.root, project.scale)?;
+    if project.solo != 0 {
+        writeln!(to, "solo {}", project.solo)?;
+    }
     for (n, path) in project.samples[..usize::from(project.sample_count)]
         .iter()
         .enumerate()
@@ -280,6 +284,7 @@ pub fn read(project: &mut Project, text: &str) -> Result<(), Error> {
             "key" => {
                 (project.root, project.scale) = (fit(words.index(12)? as i32)?, words.number()?)
             }
+            "solo" => project.solo = words.number()?,
             "sample" => read_sample(project, rest)?,
             "track" => read_track(project, words)?,
             "own" => read_own(project, words)?,

@@ -327,7 +327,7 @@ impl Machine {
         }
         let missing = self.refill();
         self.forget_history();
-        ui.opened(&self.studio());
+        ui.opened(&mut self.studio());
         self.saved = self.text(ui).unwrap_or_default();
         self.current = Some(name.clone());
         if missing > 0 {
@@ -473,7 +473,7 @@ impl Machine {
         self.project.clear();
         self.refill();
         self.forget_history();
-        ui.opened(&self.studio());
+        ui.opened(&mut self.studio());
         self.current = None;
         self.saved = self.text(ui).unwrap_or_default();
     }

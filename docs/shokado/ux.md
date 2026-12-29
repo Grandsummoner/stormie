@@ -329,6 +329,14 @@ Changing the root or scale leaves the notes that are there. New projects start i
 or what the System settings say: the "New key" knob goes through every root and scale, then
 "All" and "Random", which never picks "All".
 
+## Mute and solo
+
+A project keeps both (#117, decided by the user on 2026-12-28, built on 2026-12-29, not tried
+on the bento): a track that was soloed when saving is soloed again when the project is opened,
+and taking the solo off brings back the mutes made by hand. Claude's choices: the template
+and kept unsaved work keep a solo too, scenes don't, and Tracks says "SOLO" on a soloed track,
+so that it can be seen why the others are silent.
+
 ## Outputs
 
 #50, decided on 2026-12-27. On the bento since 2026-12-28. Each track goes to Main, Out 1,

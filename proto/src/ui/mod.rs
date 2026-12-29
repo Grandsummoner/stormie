@@ -901,7 +901,7 @@ impl Ui {
     }
 
     /// Another project was opened: forget what belonged to the old one.
-    pub fn opened(&mut self, studio: &Studio) {
+    pub fn opened(&mut self, studio: &mut Studio) {
         (self.scene, self.part, self.note) = (0, 0, None);
         (self.roll, self.last_tap) = ([roll::Roll::NEW; TRACKS], None);
         self.playhead = 0;
@@ -913,6 +913,8 @@ impl Ui {
         for (number, track) in studio.project.tracks.iter().enumerate() {
             self.muted |= u8::from(track.mute != 0) << number;
         }
+        self.soloed = studio.project.solo;
+        self.apply_mutes(studio.project);
     }
 
     /// The number of the chosen track's chosen sound.
@@ -925,13 +927,14 @@ impl Ui {
         self.chosen[track] = 0;
     }
 
-    /// The project's file. Solo is only for listening, so only the mutes made by hand go
-    /// into it.
+    /// The project's file, with the mutes made by hand and, apart from them, the solo.
     pub fn write_project(&self, project: &mut Project, out: &mut impl Write) -> core::fmt::Result {
         for (number, track) in project.tracks.iter_mut().enumerate() {
             track.mute = self.muted >> number & 1;
         }
+        let before = core::mem::replace(&mut project.solo, self.soloed);
         let written = project_file::write(project, out);
+        project.solo = before;
         self.apply_mutes(project);
         written
     }

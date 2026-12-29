@@ -98,6 +98,10 @@ impl Ui {
         } else if chords::plays_chords(track) {
             draw_badge(canvas, x + 100, 67, "CHORD");
         }
+        // The other tracks are silent, so it has to be seen here too.
+        if self.soloed >> number & 1 != 0 {
+            draw_badge(canvas, x + 102, 96, "SOLO");
+        }
     }
 
     fn draw_levels(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize, x: i32) {

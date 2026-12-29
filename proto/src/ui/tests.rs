@@ -456,7 +456,7 @@ fn solo_silences_the_others_and_gives_mutes_back() {
         .map(|track| track.mute)
         .collect();
     assert_eq!(muted, [1, 1, 1, 0, 1, 1, 1, 1]);
-    // Solo doesn't get saved, the mute made by hand does.
+    // The solo is saved apart from the mutes made by hand.
     let mut text = String::new();
     setup
         .ui
@@ -466,7 +466,23 @@ fn solo_silences_the_others_and_gives_mutes_back() {
     crate::project_file::read(&mut saved, &text).unwrap();
     let muted: Vec<u8> = saved.tracks.iter().map(|track| track.mute).collect();
     assert_eq!(muted, [0, 1, 0, 0, 0, 0, 0, 0]);
+    assert_eq!(saved.solo, 1 << 3);
     assert_eq!(setup.project.tracks[0].mute, 1);
+    assert_eq!(
+        setup.project.solo, 0,
+        "writing leaves the project as it was"
+    );
+
+    // Opened again, the solo is back, and taking it off leaves the mute made by hand.
+    let mut again = Setup::new();
+    crate::project_file::read(&mut again.project, &text).unwrap();
+    again.with(|ui, studio| ui.opened(studio));
+    assert_eq!(again.project.tracks[0].mute, 1);
+    assert_eq!(again.project.tracks[3].mute, 0);
+    again.press(MIXER);
+    again.tap(Tap::Solo(3));
+    assert_eq!(again.project.tracks[0].mute, 0);
+    assert_eq!(again.project.tracks[1].mute, 1);
     setup.tap(Tap::Solo(3));
     let muted: Vec<u8> = setup
         .project

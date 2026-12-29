@@ -484,6 +484,9 @@ pub struct Project {
     pub song_len: u8,
     /// The key: 0 is C.
     pub root: u8,
+    /// Tracks soloed when it was saved, a bit each. Only for the file: while the project is
+    /// open, the screens keep it, and put what it silences into the tracks' `mute`.
+    pub solo: u8,
     /// Which notes belong to it: a number in the screens' list of scales.
     pub scale: u8,
     pub samples: [SamplePath; SAMPLES],
@@ -506,7 +509,7 @@ impl Project {
     pub fn clear(&mut self) {
         (self.tempo, self.swing) = (1200, 50);
         (self.sample_count, self.scene_count, self.song_len) = (0, 0, 0);
-        (self.root, self.scale) = (0, 0);
+        (self.root, self.scale, self.solo) = (0, 0, 0);
         self.samples.fill(SamplePath::EMPTY);
         self.tracks.iter_mut().for_each(Track::clear);
         self.scenes = [[0; TRACKS]; SCENES];

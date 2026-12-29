@@ -1242,13 +1242,13 @@ impl Session {
     fn opened(&mut self, name: &str) {
         self.saved(name);
         self.history.reset(self.project);
-        let studio = Studio {
+        let mut studio = Studio {
             engine: self.engine,
             project: self.project,
             bank: self.bank,
             data: self.pool,
         };
-        self.screens.opened(&studio);
+        self.screens.opened(&mut studio);
     }
 
     /// Give the screens the names of the projects on the card.
