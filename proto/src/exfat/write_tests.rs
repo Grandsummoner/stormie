@@ -734,6 +734,27 @@ fn presets_are_browsed() {
     assert_eq!(entries, [folder("Keys"), folder("Kits")]);
     assert_eq!(beside, ["Presets"]);
     assert_eq!(browser.folder(), "/Presets");
+
+    // Read one thing at a time, it comes to the same, and until then nothing is chosen.
+    browser.at = 1;
+    browser
+        .start_walk(PresetAsk::Into(1), &volume, &mut disk, &mut shelf)
+        .unwrap();
+    let mut parts = 1;
+    while !browser
+        .go_on(&volume, &mut disk, &mut shelf, |_| true)
+        .unwrap()
+    {
+        assert!(browser.reading() && browser.preset(&shelf).is_none());
+        parts += 1;
+    }
+    assert!(parts > 4, "{parts}");
+    let names: Vec<_> = shelf.entries[..shelf.count]
+        .iter()
+        .map(|entry| entry.name.as_str())
+        .collect();
+    assert_eq!(names, ["Old", "Kit 2", "Kit 10", "Loose"]);
+    assert_eq!((shelf.beside_count, shelf.here), (2, 1));
 }
 
 /// A card without presets has nothing to browse, and that is no error.

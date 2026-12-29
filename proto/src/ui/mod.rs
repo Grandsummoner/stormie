@@ -26,6 +26,7 @@ mod split;
 #[cfg(test)]
 mod tests;
 mod wave;
+mod zoom;
 
 use crate::resample;
 use crate::system::{PadLevels, START_LAST};
@@ -339,6 +340,8 @@ enum Tap {
     Note(u8),
     /// The sampler's waveform: the slice under the finger.
     Slices,
+    /// The waveform closer, or further away.
+    Zoom(bool),
     /// Cut it again: at hits, or evenly.
     Cut(bool),
     /// Make a new instrument of this kind out of what is there.
@@ -606,6 +609,8 @@ pub struct Ui {
     pad_at: usize,
     /// Settings of the bento that were changed and not kept yet.
     system_changed: bool,
+    /// When a volume was last turned, if it isn't on the card yet.
+    volumes_turned: Option<u32>,
     /// What the pads played since the sequencer started.
     played: played::Played,
     /// A live jam being recorded into the song.
@@ -622,6 +627,7 @@ pub struct Ui {
     browser: Browser,
     /// The shape of the sound that the Sound page shows.
     wave: wave::Peaks,
+    zoom: zoom::Zoom,
     /// The open project, and whether it differs from the saved one.
     project_name: Text,
     changed: bool,
@@ -714,6 +720,7 @@ unsafe fn write_own(at: *mut Ui) {
         mix_row: 0,
         pad_at: 0,
         system_changed: false,
+            volumes_turned: None,
         played: played::Played::NONE,
         jam: jam::Jam::NONE,
         split: split::Split::NONE,
@@ -723,6 +730,7 @@ unsafe fn write_own(at: *mut Ui) {
         then: None,
         browser: Browser::EMPTY,
         wave: wave::Peaks::NONE,
+        zoom: zoom::Zoom::NONE,
         project_name: Text::EMPTY,
         changed: false,
         message: Text::EMPTY,
@@ -939,6 +947,16 @@ impl Ui {
         if self.system_changed && !there && self.request.is_none() {
             (self.system_changed, self.request) = (false, Some(Request::SaveSystem));
         }
+    }
+
+    /// Whether volumes wait to be saved and have been left alone for this long.
+    pub fn volumes_wait(&self, for_ms: u32) -> bool {
+        self.volumes_turned
+            .is_some_and(|at| self.now.wrapping_sub(at) >= for_ms)
+    }
+
+    pub fn volumes_saved(&mut self) {
+        self.volumes_turned = None;
     }
 
     pub fn take_request(&mut self) -> Option<Request> {

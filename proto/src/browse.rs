@@ -4,7 +4,7 @@
 
 use core::cmp::Ordering;
 
-use crate::exfat::{Disk, Entry as File, Error, Name, Volume, NOT_FOUND};
+use crate::exfat::{Disk, Entry as File, Error, Folder, Name, Volume, NOT_FOUND};
 use crate::project::{SamplePath, DRUMS, GRANULAR, SAMPLER, SAMPLE_PATH, WAVETABLE};
 use crate::ui::{Entry, Listing, PresetAsk, Ui, BESIDE, ENTRIES};
 use crate::{kit, preset};
@@ -41,6 +41,16 @@ pub struct Shelf {
     within: Name,
 }
 
+/// A folder that is being read into a [`Shelf`], a part at a time.
+#[derive(Debug, Clone, Copy)]
+struct Reading {
+    /// Where we are: in the parent for the folders next to it, then in the folder.
+    at: Folder,
+    beside: bool,
+    /// The folder that we came up out of, to be highlighted.
+    from: SamplePath,
+}
+
 /// Where in the card's folders the browser is.
 #[derive(Debug, Clone, Copy)]
 pub struct Browser {
@@ -49,6 +59,8 @@ pub struct Browser {
     /// The highlighted entry.
     pub at: usize,
     opened: bool,
+    /// What isn't read yet of the open folder.
+    reading: Option<Reading>,
     /// It goes through the samples, not the presets.
     samples: bool,
     /// Where it was among the others.
@@ -60,6 +72,7 @@ impl Browser {
         folder: SamplePath::EMPTY,
         at: 0,
         opened: false,
+        reading: None,
         samples: false,
         other: (SamplePath::EMPTY, 0, false),
     };
@@ -67,7 +80,7 @@ impl Browser {
     /// Go through the samples or through the presets, from where it last was there.
     pub fn turn_to(&mut self, samples: bool) {
         if self.samples != samples {
-            self.samples = samples;
+            (self.samples, self.reading) = (samples, None);
             let was = (self.folder, self.at, self.opened);
             (self.folder, self.at, self.opened) = self.other;
             self.other = was;
@@ -87,8 +100,32 @@ impl Browser {
         }
     }
 
-    /// Do what moves about ask for, and read what is then open.
+    /// Do what moves about ask for, and read all of what is then open.
     pub fn walk(
+        &mut self,
+        ask: PresetAsk,
+        volume: &Volume,
+        disk: &mut impl Disk,
+        shelf: &mut Shelf,
+    ) -> Result<(), Error> {
+        self.start_walk(ask, volume, disk, shelf)?;
+        self.go_on(volume, disk, shelf, |_| false)?;
+        Ok(())
+    }
+
+    /// The folder isn't all read yet: `go_on` reads on.
+    pub fn reading(&self) -> bool {
+        self.reading.is_some()
+    }
+
+    /// Give up what is being read.
+    pub fn stop_reading(&mut self) {
+        self.reading = None;
+    }
+
+    /// Do what moves about ask for, and begin to read what is then open. It can be asked
+    /// for again before that is done.
+    pub fn start_walk(
         &mut self,
         ask: PresetAsk,
         volume: &Volume,
@@ -131,17 +168,54 @@ impl Browser {
             }
             _ => return Ok(()),
         }
-        let mut read = shelf.read(volume, disk, self.folder.as_str(), self.samples);
-        if read == Err(NOT_FOUND) {
+        self.reading = None;
+        let mut begun = shelf.begin(volume, disk, self.folder.as_str(), self.samples);
+        if matches!(begun, Err(NOT_FOUND)) {
             // Another card, or the folder is gone.
             let top = SamplePath::new(self.top()).unwrap_or(SamplePath::EMPTY);
             (self.folder, self.at) = (top, 0);
-            read = shelf.read(volume, disk, self.top(), self.samples);
+            begun = shelf.begin(volume, disk, self.top(), self.samples);
         }
-        if read == Err(NOT_FOUND) {
+        match begun {
+            Ok(mut reading) => {
+                reading.from = from;
+                self.reading = Some(reading);
+                Ok(())
+            }
             // No presets on this card yet. Saving one makes the folder.
-            read = Ok(());
+            Err(NOT_FOUND) => {
+                self.at = 0;
+                Ok(())
+            }
+            Err(why) => Err(why),
         }
+    }
+
+    /// Read on until `enough` says to stop, which it is asked after each thing in the
+    /// folder. True when all of it is read.
+    pub fn go_on<D: Disk>(
+        &mut self,
+        volume: &Volume,
+        disk: &mut D,
+        shelf: &mut Shelf,
+        enough: impl FnMut(&mut D) -> bool,
+    ) -> Result<bool, Error> {
+        let Some(mut reading) = self.reading.take() else {
+            return Ok(true);
+        };
+        let path = self.folder;
+        if !shelf.step(
+            volume,
+            disk,
+            path.as_str(),
+            self.samples,
+            &mut reading,
+            enough,
+        )? {
+            self.reading = Some(reading);
+            return Ok(false);
+        }
+        let from = reading.from;
         if !from.as_str().is_empty() {
             let came = |entry: &Item| entry.name.as_str() == from.as_str();
             self.at = shelf.entries[..shelf.count]
@@ -150,7 +224,7 @@ impl Browser {
                 .unwrap_or(0);
         }
         self.at = self.at.min(shelf.count.saturating_sub(1));
-        read
+        Ok(true)
     }
 
     /// The open folder, like "/Presets/Mine".
@@ -160,6 +234,9 @@ impl Browser {
 
     /// The file of the highlighted entry, if that is a preset or a sample.
     pub fn preset(&self, shelf: &Shelf) -> Option<SamplePath> {
+        if self.reading() {
+            return None;
+        }
         let entry = shelf.entries[..shelf.count].get(self.at)?;
         if entry.kind == Entry::Folder {
             return None;
@@ -184,6 +261,8 @@ impl Browser {
             *to = from.as_str();
         }
         let mut entries = [("", Entry::Folder); ENTRIES];
+        // Nothing of a folder is shown until it is read and sorted.
+        let count = if self.reading() { 0 } else { shelf.count };
         for (to, from) in entries.iter_mut().zip(&shelf.entries) {
             *to = (from.name.as_str(), from.kind);
         }
@@ -191,108 +270,161 @@ impl Browser {
             path: if path.is_empty() { "Card" } else { path },
             beside: &beside[..shelf.beside_count],
             here: shelf.here,
-            entries: &entries[..shelf.count],
+            entries: &entries[..count],
             at: self.at,
             tries,
         });
+        if self.reading() {
+            ui.set_reading();
+        }
     }
 }
 
 impl Shelf {
-    /// Read the folder at `path`, and the folders next to it: its presets, or its samples.
-    pub fn read(
+    /// Begin to read the folder at `path`, and the folders next to it.
+    fn begin(
         &mut self,
         volume: &Volume,
         disk: &mut impl Disk,
         path: &str,
         samples: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<Reading, Error> {
         (self.count, self.beside_count, self.here, self.more) = (0, 0, 0, false);
         let (parent, open) = split(path);
-        if is_top(path, samples) {
+        let mut at = volume.folder_at(disk, path)?.ok_or(NOT_FOUND)?;
+        let beside = !is_top(path, samples);
+        if beside {
+            at = volume.folder_at(disk, parent)?.ok_or(NOT_FOUND)?;
+        } else {
             let open = if samples { "Card" } else { open };
             self.beside[0] = join(&[open]).unwrap_or(SamplePath::EMPTY);
             self.beside_count = 1;
-        } else {
-            self.read_beside(volume, disk, parent, samples)?;
-            let here = self.beside[..self.beside_count]
-                .iter()
-                .position(|name| name.as_str().eq_ignore_ascii_case(open));
-            self.here = here.unwrap_or(0);
         }
-
-        let mut folder = volume.folder_at(disk, path)?.ok_or(NOT_FOUND)?;
-        while let Some(file) = volume.next(disk, &mut folder, &mut self.name)? {
-            let name = self.name.as_str();
-            if hidden(name) || (samples && path.is_empty() && kept_apart(name)) {
-                continue;
-            }
-            let found = if samples {
-                let kind = match (file.folder, kit::is_sound(name)) {
-                    (true, _) => Some(Entry::Folder),
-                    (false, true) => Some(Entry::Sample),
-                    (false, false) => None,
-                };
-                kind.and_then(|kind| join(&[name]).map(|name| (name, kind, false)))
-            } else if file.folder {
-                match kind_inside(volume, disk, &file, name, &mut self.within)? {
-                    Some(kind) => join(&[name]).map(|name| (name, kind, true)),
-                    None => join(&[name]).map(|name| (name, Entry::Folder, false)),
-                }
-            } else {
-                match stem(name) {
-                    Some(stem) => kind_of(volume, disk, &file)?
-                        .and_then(|kind| join(&[stem]).map(|name| (name, kind, false))),
-                    None => None,
-                }
-            };
-            let Some((name, kind, in_folder)) = found else {
-                continue;
-            };
-            let Some(entry) = self.entries.get_mut(self.count) else {
-                self.more = true;
-                break;
-            };
-            *entry = Item {
-                name,
-                kind,
-                in_folder,
-            };
-            self.count += 1;
-        }
-        self.entries[..self.count].sort_unstable_by(before);
-        Ok(())
+        Ok(Reading {
+            at,
+            beside,
+            from: SamplePath::EMPTY,
+        })
     }
 
-    /// The folders in `parent`, without those that are presets.
-    fn read_beside(
+    /// Read on: its presets, or its samples. True when all of it is read.
+    fn step<D: Disk>(
+        &mut self,
+        volume: &Volume,
+        disk: &mut D,
+        path: &str,
+        samples: bool,
+        reading: &mut Reading,
+        mut enough: impl FnMut(&mut D) -> bool,
+    ) -> Result<bool, Error> {
+        let (parent, open) = split(path);
+        while reading.beside {
+            let Some(file) = volume.next(disk, &mut reading.at, &mut self.name)? else {
+                self.sort_beside(open);
+                reading.at = volume.folder_at(disk, path)?.ok_or(NOT_FOUND)?;
+                reading.beside = false;
+                break;
+            };
+            self.add_beside(volume, disk, &file, parent, samples)?;
+            if enough(disk) {
+                return Ok(false);
+            }
+        }
+        while let Some(file) = volume.next(disk, &mut reading.at, &mut self.name)? {
+            if !self.add_entry(volume, disk, &file, path, samples)? {
+                break;
+            }
+            if enough(disk) {
+                return Ok(false);
+            }
+        }
+        self.entries[..self.count].sort_unstable_by(before);
+        Ok(true)
+    }
+
+    /// What was just found in the folder, if it belongs to the list. False when that is
+    /// full.
+    fn add_entry(
         &mut self,
         volume: &Volume,
         disk: &mut impl Disk,
+        file: &File,
+        path: &str,
+        samples: bool,
+    ) -> Result<bool, Error> {
+        let name = self.name.as_str();
+        if hidden(name) || (samples && path.is_empty() && kept_apart(name)) {
+            return Ok(true);
+        }
+        let found = if samples {
+            let kind = match (file.folder, kit::is_sound(name)) {
+                (true, _) => Some(Entry::Folder),
+                (false, true) => Some(Entry::Sample),
+                (false, false) => None,
+            };
+            kind.and_then(|kind| join(&[name]).map(|name| (name, kind, false)))
+        } else if file.folder {
+            match kind_inside(volume, disk, file, name, &mut self.within)? {
+                Some(kind) => join(&[name]).map(|name| (name, kind, true)),
+                None => join(&[name]).map(|name| (name, Entry::Folder, false)),
+            }
+        } else {
+            match stem(name) {
+                Some(stem) => kind_of(volume, disk, file)?
+                    .and_then(|kind| join(&[stem]).map(|name| (name, kind, false))),
+                None => None,
+            }
+        };
+        let Some((name, kind, in_folder)) = found else {
+            return Ok(true);
+        };
+        let Some(entry) = self.entries.get_mut(self.count) else {
+            self.more = true;
+            return Ok(false);
+        };
+        *entry = Item {
+            name,
+            kind,
+            in_folder,
+        };
+        self.count += 1;
+        Ok(true)
+    }
+
+    /// One thing in `parent`: it is kept if it is a folder, and not a preset.
+    fn add_beside(
+        &mut self,
+        volume: &Volume,
+        disk: &mut impl Disk,
+        file: &File,
         parent: &str,
         samples: bool,
     ) -> Result<(), Error> {
-        let mut folder = volume.folder_at(disk, parent)?.ok_or(NOT_FOUND)?;
-        while let Some(file) = volume.next(disk, &mut folder, &mut self.name)? {
-            let name = self.name.as_str();
-            let apart = samples && parent.is_empty() && kept_apart(name);
-            if !file.folder || hidden(name) || apart {
-                continue;
-            }
-            if !samples && kind_inside(volume, disk, &file, name, &mut self.within)?.is_some() {
-                continue;
-            }
-            let Some(place) = self.beside.get_mut(self.beside_count) else {
-                break;
-            };
-            if let Some(name) = join(&[name]) {
-                *place = name;
-                self.beside_count += 1;
-            }
+        let name = self.name.as_str();
+        let apart = samples && parent.is_empty() && kept_apart(name);
+        if !file.folder || hidden(name) || apart {
+            return Ok(());
         }
+        if !samples && kind_inside(volume, disk, file, name, &mut self.within)?.is_some() {
+            return Ok(());
+        }
+        let Some(place) = self.beside.get_mut(self.beside_count) else {
+            return Ok(());
+        };
+        if let Some(name) = join(&[name]) {
+            *place = name;
+            self.beside_count += 1;
+        }
+        Ok(())
+    }
+
+    fn sort_beside(&mut self, open: &str) {
         self.beside[..self.beside_count]
             .sort_unstable_by(|left, right| kit::order(left.as_str(), right.as_str()));
-        Ok(())
+        let here = self.beside[..self.beside_count]
+            .iter()
+            .position(|name| name.as_str().eq_ignore_ascii_case(open));
+        self.here = here.unwrap_or(0);
     }
 }
 

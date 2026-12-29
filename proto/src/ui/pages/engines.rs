@@ -4,6 +4,7 @@ use crate::instrument::*;
 use crate::ui::canvas::*;
 use crate::ui::draw::Style;
 use crate::ui::wave::Wave;
+use crate::ui::zoom::View;
 use crate::ui::*;
 use crate::{granular, slices, wavetable};
 
@@ -18,12 +19,32 @@ fn column(at: u32, frames: u32) -> i32 {
     LEFT + (u64::from(at.min(frames)) * SPAN as u64 / u64::from(frames.max(1))) as i32
 }
 
+/// The same in the part of a sample that is shown: what is beside it stays at the edge.
+fn column_in(at: u32, view: View) -> i32 {
+    column(at.saturating_sub(view.from), view.len)
+}
+
 impl Ui {
     /// The moment of the sample under a column of the waveform.
     pub(in crate::ui) fn moment_at(&self, x: i32, studio: &Studio) -> u32 {
-        let frames = self.sample_info(studio).map_or(0, |info| info.frames);
+        let view = self.view_of(studio);
         let part = (x - LEFT).clamp(0, SPAN) as u64;
-        (part * u64::from(frames) / SPAN as u64) as u32
+        view.from + (part * u64::from(view.len) / SPAN as u64) as u32
+    }
+
+    /// The buttons that zoom the waveform, and how far it is zoomed.
+    pub(super) fn draw_zoom(&mut self, canvas: &mut Canvas, studio: &Studio, x: i32, y: i32) {
+        for (x, name, closer) in [(x, "Zoom -", false), (x + 104, "Zoom +", true)] {
+            let rect = Rect::new(x, y, 96, 40);
+            let label = (name, Face::B18);
+            self.push_button(canvas, rect, label, Style::Plain, Tap::Zoom(closer));
+        }
+        let level = self.zoom_level(studio.project);
+        if level > 0 {
+            let times = text(format_args!("x{}", 1u32 << level));
+            let at = Rect::new(x - 72, y, 64, 40);
+            canvas.text(at, times.as_str(), Face::B18, DIM, Align::Right);
+        }
     }
 
     pub(super) fn draw_sampler(&mut self, canvas: &mut Canvas, studio: &Studio) {
@@ -34,8 +55,10 @@ impl Ui {
         let chosen = usize::from(self.chosen[self.track]);
         let slot = track.slots[chosen];
         let end = if slot.end > 0 { slot.end } else { frames };
-        if frames > 0 && slot.sample != 0 {
-            let (from, to) = (column(slot.start, frames), column(end, frames));
+        let view = self.view_of(studio);
+        let seen = |from: u32, to: u32| from <= view.from + view.len && to >= view.from;
+        if frames > 0 && slot.sample != 0 && seen(slot.start, end) {
+            let (from, to) = (column_in(slot.start, view), column_in(end, view));
             canvas.fill(Rect::new(from, 60, to - from, 330), rgb(0x0026_415F));
         }
         let wave = Wave {
@@ -47,10 +70,15 @@ impl Ui {
         self.draw_chosen(canvas, studio, wave, TRACK_COLORS[self.track]);
         for (n, slice) in track.slots[..count].iter().enumerate() {
             let end = if slice.end > 0 { slice.end } else { frames };
-            let (from, to) = (column(slice.start, frames), column(end, frames));
+            if !seen(slice.start, end) {
+                continue;
+            }
+            let (from, to) = (column_in(slice.start, view), column_in(end, view));
             let line = if n == chosen { WHITE } else { DIM };
-            canvas.fill(Rect::new(from, 60, 2, 330), line);
-            if n == chosen {
+            if slice.start >= view.from {
+                canvas.fill(Rect::new(from, 60, 2, 330), line);
+            }
+            if n == chosen && end <= view.from + view.len {
                 canvas.fill(Rect::new(to - 2, 60, 2, 330), WHITE);
             }
             if to - from >= NARROW {
@@ -59,8 +87,12 @@ impl Ui {
                 canvas.text(label, number.as_str(), Face::B18, TEXT, Align::Left);
             }
         }
-        if slot.mode >= LOOP && slot.loop_to > slot.loop_from {
-            let (from, to) = (column(slot.loop_from, frames), column(slot.loop_to, frames));
+        if slot.mode >= LOOP && slot.loop_to > slot.loop_from && seen(slot.loop_from, slot.loop_to)
+        {
+            let (from, to) = (
+                column_in(slot.loop_from, view),
+                column_in(slot.loop_to, view),
+            );
             canvas.fill(Rect::new(from, 382, (to - from).max(4), 8), GREEN);
         }
         self.area(Rect::new(4, 56, 1272, 340), Tap::Slices);
@@ -79,6 +111,9 @@ impl Ui {
         if count > 0 {
             let at = Rect::new(LEFT, 398, 900, 34);
             canvas.text(at, line.as_str(), Face::S22, TEXT, Align::Left);
+        }
+        if slot.sample != 0 {
+            self.draw_zoom(canvas, studio, 1064, 394);
         }
         self.draw_title(canvas, studio, 680);
         for (x, wide, name, at_hits) in [

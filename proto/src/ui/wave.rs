@@ -3,6 +3,7 @@
 //! it is done once and kept.
 
 use super::canvas::*;
+use super::zoom::View;
 use crate::engine::SampleInfo;
 
 /// The most columns a waveform has.
@@ -12,8 +13,9 @@ const LOOKS: usize = 200;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Peaks {
-    /// Where the sound is, its moments, and how many columns: what `peaks` were made from.
-    from: (u32, u32, usize),
+    /// Where the sound is, which of its moments, and how many columns: what `peaks` were
+    /// made from.
+    from: (u32, u32, u32, usize),
     peaks: [u8; COLUMNS],
 }
 
@@ -29,14 +31,14 @@ pub(super) struct Wave {
 
 impl Peaks {
     pub(super) const NONE: Self = Self {
-        from: (0, 0, 0),
+        from: (0, 0, 0, 0),
         peaks: [0; COLUMNS],
     };
 
     /// Look through the sound, unless that was done for this one already. Of a streamed
     /// sound only the start is in memory, and only that has a shape.
-    fn read(&mut self, info: SampleInfo, data: &[i16], columns: usize) {
-        let from = (info.start, info.frames, columns);
+    fn read(&mut self, info: SampleInfo, data: &[i16], view: View, columns: usize) {
+        let from = (info.start, view.from, view.len, columns);
         if self.from == from {
             return;
         }
@@ -48,14 +50,15 @@ impl Peaks {
         } else {
             info.frames
         };
-        let all = info.frames as usize * channels;
+        let (first, shown) = (view.from as usize * channels, view.len as usize * channels);
         let start = info.start as usize;
         let Some(values) = data.get(start..start + held as usize * channels) else {
             return;
         };
         for (column, peak) in self.peaks.iter_mut().take(columns).enumerate() {
-            let low = all * column / columns;
-            let high = (all * (column + 1) / columns).min(values.len());
+            // In whole moments, as a view may be only a few of them for each column.
+            let low = first + shown * column / columns;
+            let high = (first + shown * (column + 1) / columns).min(values.len());
             let Some(part) = values.get(low..high) else {
                 break;
             };
@@ -71,10 +74,11 @@ impl Peaks {
         canvas: &mut Canvas,
         wave: Wave,
         (info, data): (SampleInfo, &[i16]),
+        view: View,
         color: u16,
     ) {
         let columns = (wave.span as usize / 4).min(COLUMNS);
-        self.read(info, data, columns);
+        self.read(info, data, view, columns);
         for (column, peak) in self.peaks.iter().take(columns).enumerate() {
             let high = (i32::from(*peak) * wave.half / 256).max(1);
             let x = wave.x + column as i32 * 4;

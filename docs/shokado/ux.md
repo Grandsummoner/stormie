@@ -221,6 +221,18 @@ Claude's choices:
 - There is no way yet to take one alternative away, or to add one to a zone of a multisample on
   the bento.
 
+## Zooming the waveform
+
+Asked for by the user on 2026-12-29, built the same day, not tried on the bento (#127). The
+Sample tab of a kit and of a sampler has "Zoom -" and "Zoom +". Claude's choices:
+
+- Each step shows half as much, up to 128 times closer.
+- Zoomed in, the point that was last turned is in the middle: start, end, or the loop's from or
+  to. So there is no knob or gesture to move along the sample.
+- The knobs of those points turn finer by as much as it is zoomed.
+- Another sample or track is shown whole. A sampler's slices share one sample, and its zoom.
+- Of a long sample only the start is in memory, and only that has a shape, zoomed or not.
+
 ## Envelope and Filter
 
 A screen each since 2026-12-28 (#120, #121), as the user asked. Before, these tabs of Inst showed
@@ -412,7 +424,10 @@ Out 2 or Out 3, set from the Tracks menu, "Output", and saved with the project. 
 master mix, on the headphones and Out 1. A track sent to Out 1, 2 or 3 leaves the master
 mix and is alone on that jack: its inserts apply, the sends and the master's effects don't.
 The headphones hear everything. On the Tracks page, knob 1 turns everything down and knobs 2
-to 4 are Out 1 to 3 on top of that. These volumes aren't saved.
+to 4 are Out 1 to 3 on top of that. All four are the bento's own, not the project's, and are kept
+in `system.json` (#128, built on 2026-12-29, not tried on the bento). Claude's choices: they are
+saved 3 s after the last turn, once nothing plays, as saving stops the sound for a moment, and
+also before turning off.
 
 "Out 1" is there since 2026-12-29 (#118), not tried on the bento yet: for recording three
 tracks into a computer, one on each output. That the master mix leaves Out 1 as soon as any
@@ -736,10 +751,15 @@ On the bento, browsing, loading, playing the highlighted preset from the pads an
   2026-12-28, built on 2026-12-29, not tried on the bento).
 - It loads a sample or so at a time, with the screen, the knobs and the pads served in between,
   and stops when the highlight moves on (#107, built on 2026-12-29). Pads whose samples are there
-  already play. The rest waits until they are silent, at most 2 s. Opening a folder still
-  reads all of it at once.
+  already play. The rest waits until they are silent, at most 2 s.
+- A long folder is read in slices too, with the screen and the knobs served in between (#107,
+  built on 2026-12-29, not tried on the bento). Claude's choice: its list is empty and says
+  "Reading the folder" until all of it is read, so that nothing moves under the finger.
 - The line under the path says "Loading preview", then "Preview ready". No messages pop up (#108).
 - While the sequencer plays, the tracks keep their own sounds.
+- What is tried is heard even if its track is muted, or another track is soloed (#142).
+- Before a trial is taken off, what sounds is faded out, as taking it off blocks for a while
+  (#143, built on 2026-12-29, not tried on the bento).
 - "Save here" asks for a name and suggests "Track 1 sound", after its track.
 
 ## Single samples

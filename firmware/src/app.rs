@@ -693,12 +693,38 @@ impl App {
         // Not `now`: a command may have loaded samples for seconds since that was read.
         let held = output.sending_picture(now);
         groove.draw(time.now(), held);
-        let request = groove.request(time.now());
+        let request = groove.request();
         if request == Some(Request::DevMode) {
             self.restart_into_dev_mode(time, output);
         } else if let Some(request) = request {
             self.listing = None;
             crate::groove_request(request, groove, sound, output, time);
+            timing::forget();
+            self.told_late = (0, now);
+        } else if groove.audition_moves(time.now()) {
+            // Silent, as for loading: see below.
+            sound.catch_up();
+            groove.audition(time.now());
+            sound.catch_up();
+            sound.forget_counts();
+            timing::forget();
+            self.told_late = (0, now);
+        } else if self.listing.is_none() && groove.volumes_wait() {
+            sound.catch_up();
+            groove.pause_card(time);
+            groove.save_volumes(time, output);
+            groove.resume_card(time);
+            groove.resync();
+            sound.catch_up();
+            sound.forget_counts();
+            timing::forget();
+            self.told_late = (0, now);
+        } else if self.listing.is_none() && groove.folder_waits() {
+            // Silent, as for loading: see below.
+            sound.catch_up();
+            groove.read_folder(time, output);
+            sound.catch_up();
+            sound.forget_counts();
             timing::forget();
             self.told_late = (0, now);
         } else if self.listing.is_none() && groove.preview_waits(time.now()) {

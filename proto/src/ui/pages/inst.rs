@@ -57,7 +57,9 @@ impl Ui {
         let chosen = usize::from(self.chosen[self.track]);
         let sample = self.sample_of(studio.project, chosen);
         if let Some(info) = sample.and_then(|n| studio.bank.get(n)) {
-            self.wave.draw(canvas, wave, (*info, studio.data), color);
+            let view = self.view_of(studio);
+            self.wave
+                .draw(canvas, wave, (*info, studio.data), view, color);
         }
     }
 
@@ -107,17 +109,22 @@ impl Ui {
             let slot = studio.project.tracks[self.track].slots[chosen];
             let frames = self.sample_info(studio).map_or(1, |info| info.frames);
             let end = if slot.end > 0 { slot.end } else { frames };
+            let view = self.view_of(studio);
             for moment in [slot.start, end] {
-                let part = u64::from(moment) * 1240 / u64::from(frames.max(1));
-                canvas.fill(Rect::new(16 + part.min(1240) as i32, 12, 4, 248), WHITE);
+                // Zoomed in, a mark may be beside the picture.
+                if moment >= view.from && moment <= view.from + view.len {
+                    let part = u64::from(moment - view.from) * 1240 / u64::from(view.len.max(1));
+                    canvas.fill(Rect::new(16 + part as i32, 12, 4, 248), WHITE);
+                }
             }
+            self.draw_zoom(canvas, studio, 772, 10);
             let mode = MODE_NAMES[usize::from(slot.mode.min(REPITCH))];
             self.small_button(canvas, 986, 118, mode, Tap::Mode);
         }
-        let at = Rect::new(32, 10, 930, 40);
+        let at = Rect::new(32, 10, 730, 40);
         canvas.text(
             at,
-            self.facts(studio).as_str(),
+            fitting(self.facts(studio).as_str(), Face::S22, 730),
             Face::S22,
             TEXT,
             Align::Left,

@@ -395,6 +395,7 @@ impl Ui {
             Tap::Filter(kind) => self.choose_filter(kind, studio.project),
             Tap::Note(pad) => self.choose_note(usize::from(pad), studio.project),
             Tap::Slices => self.choose_slice(at.0, studio),
+            Tap::Zoom(closer) => self.zoom_by(closer, studio),
             Tap::Cut(at_hits) => {
                 let own = &mut studio.project.tracks[self.track].own;
                 own[instrument::SLICE_AT_HITS] = u16::from(at_hits);

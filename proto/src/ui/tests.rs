@@ -1132,6 +1132,67 @@ fn the_pads_levels_are_set_on_their_own_screen_and_kept_on_leaving_it() {
 }
 
 #[test]
+fn turned_volumes_wait_to_be_saved() {
+    let mut setup = Setup::new();
+    setup.press(buttons::MIXER);
+    setup.wait(1);
+    assert!(!setup.ui.volumes_wait(0), "nothing was turned");
+    setup.press(buttons::TRACKS);
+    setup.turn(0, -5);
+    setup.wait(1);
+    assert!(setup.ui.extras.master < 100);
+    assert!(!setup.ui.volumes_wait(3_000), "not while being turned");
+    setup.wait(3_000);
+    assert!(setup.ui.volumes_wait(3_000));
+    setup.ui.volumes_saved();
+    assert!(!setup.ui.volumes_wait(0));
+}
+
+#[test]
+fn a_zoomed_waveform_stays_at_what_is_turned_and_turns_finer() {
+    let mut setup = Setup::new();
+    let number = usize::from(setup.project.tracks[0].slots[0].sample) - 1;
+    setup.bank[number].frames = 64_000;
+    setup.press(buttons::INST);
+    setup.turn(0, 30);
+    let coarse = setup.project.tracks[0].slots[0].start;
+    assert_eq!(coarse, 30 * 320, "a two hundredth of the sample each step");
+    setup.wait(5_000);
+    for _ in 0..3 {
+        setup.tap(Tap::Zoom(true));
+    }
+    let view = setup.with(|ui, studio| ui.view_of(studio));
+    assert_eq!((view.from, view.len), (5_600, 8_000), "around the start");
+    setup.turn(0, 10);
+    assert_eq!(setup.project.tracks[0].slots[0].start, coarse + 10 * 40);
+    let view = setup.with(|ui, studio| ui.view_of(studio));
+    assert_eq!(
+        view.from + view.len / 2,
+        coarse + 400,
+        "the start is in the middle"
+    );
+    // The end, at the other side of the sample.
+    setup.turn(1, -1);
+    let view = setup.with(|ui, studio| ui.view_of(studio));
+    assert_eq!((view.from, view.len), (56_000, 8_000));
+    setup.wait(5_000);
+    for _ in 0..20 {
+        setup.tap(Tap::Zoom(true));
+    }
+    assert_eq!(
+        setup.with(|ui, studio| ui.view_of(studio)).len,
+        500,
+        "no closer"
+    );
+    // Another track is shown whole.
+    setup.press(buttons::TRACKS);
+    setup.with(|ui, studio| ui.button(buttons::INST, true, studio));
+    setup.with(|ui, _| ui.track = 1);
+    let view = setup.with(|ui, studio| ui.view_of(studio));
+    assert_eq!((view.from, view.len), (0, 64_000));
+}
+
+#[test]
 fn the_system_monitor_keeps_the_highest_and_counts_from_the_reset() {
     let mut setup = Setup::new();
     setup.press(buttons::PROJ);

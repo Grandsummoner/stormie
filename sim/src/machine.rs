@@ -64,6 +64,7 @@ struct Tried {
     own: [u16; OWN],
     slots: [Slot; SOUNDS],
     preset: SamplePath,
+    mute: u8,
 }
 
 /// Read a WAV as the bento does. Also returns the root note its file or name gives.
@@ -520,6 +521,7 @@ impl Machine {
             let track = &mut self.project.tracks[tried.track];
             (track.kind, track.slots) = (tried.kind, tried.slots);
             (track.own, track.preset) = (tried.own, tried.preset);
+            track.mute = tried.mute;
         }
     }
 
@@ -587,7 +589,10 @@ impl Machine {
             own: on.own,
             slots: on.slots,
             preset: on.preset,
+            mute: on.mute,
         });
+        // What is being tried is heard, whatever is muted or soloed.
+        on.mute = 0;
         // The simulator's presets aren't all files, so only their names go here.
         on.preset = SamplePath::new(&format!("{shown}.json")).unwrap_or(SamplePath::EMPTY);
         (on.kind, on.own, on.slots) = (kind, own, slots);

@@ -92,6 +92,10 @@ pub const POOL_LEN: usize = (TAKE - POOL) as usize / 2;
 
 /// How often the progress bar moves while a project opens.
 const PROGRESS_EVERY_MS: u32 = 200;
+/// Volumes are saved once they have been left alone for this long (#128).
+const VOLUMES_REST_MS: u32 = 3_000;
+/// A long folder is read in slices of about this long (#107).
+const FOLDER_SLICE_MS: u32 = 20;
 /// How often the system monitor's numbers are taken.
 const MEASURE_EVERY_MS: u32 = 500;
 /// Our own files: the settings, the template and unsaved work.
@@ -161,6 +165,8 @@ pub struct Session {
     finger: Option<u8>,
     changes: Changes,
     browser: Browser,
+    /// When the reading of a folder began.
+    folder_since: u32,
     trying: audition::Audition,
     history: History,
     /// The settings file was read, or there is none: we may write it without being asked.
@@ -330,6 +336,7 @@ impl Session {
             finger: None,
             changes: Changes::default(),
             browser: Browser::NEW,
+            folder_since: 0,
             trying: audition::Audition::default(),
             history,
             settings_read: false,
@@ -571,7 +578,7 @@ impl Session {
     }
 
     /// What the screens want done with the card.
-    pub fn request(&mut self, now: u32) -> Option<Request> {
+    pub fn request(&mut self) -> Option<Request> {
         let mut request = self.screens.take_request();
         // Only a place in the list, which the card isn't needed for.
         if let Some(Request::Preset(PresetAsk::Highlight(at))) = request {
@@ -580,9 +587,6 @@ impl Session {
         }
         if request.is_none() && self.engine.take.state() == resample::State::Done {
             request = Some(Request::SaveTake);
-        }
-        if request.is_none() {
-            self.audition(now);
         }
         request
     }
@@ -721,20 +725,69 @@ impl Session {
                 let start = time.now();
                 let (card, volume) = files::open_card(time)?;
                 let mut disk = CardDisk::new(&card, time);
-                self.browser.walk(walk, &volume, &mut disk, shelf)?;
-                self.browser.show(shelf, true, self.screens);
-                let ms = time.now().wrapping_sub(start);
-                let _ = write!(
-                    say,
-                    "# groove presets: {} entries, read in {ms} ms\r\n",
-                    shelf.count
-                );
-                if shelf.more {
-                    self.screens.say("Too many to show them all");
-                }
+                self.browser.start_walk(walk, &volume, &mut disk, shelf)?;
+                self.folder_since = start;
+                // A short folder is read at once. The rest of a long one follows, in
+                // between the screens and the knobs (#107).
+                let done = self.browser.go_on(&volume, &mut disk, shelf, |disk| {
+                    disk.now().wrapping_sub(start) >= FOLDER_SLICE_MS
+                })?;
+                self.show_folder(done, time.now(), say);
             }
         }
         Ok(())
+    }
+
+    /// Give the screens the open folder, or say that it is still being read.
+    fn show_folder(&mut self, done: bool, now: u32, say: &mut impl Write) {
+        // Safe: only the preset browser uses that memory, and there is only one session.
+        let shelf = unsafe { &*(SHELF as *const Shelf) };
+        self.browser.show(shelf, true, self.screens);
+        if !done {
+            return;
+        }
+        let ms = now.wrapping_sub(self.folder_since);
+        let _ = write!(
+            say,
+            "# groove presets: {} entries, read in {ms} ms\r\n",
+            shelf.count
+        );
+        if shelf.more {
+            self.screens.say("Too many to show them all");
+        }
+    }
+
+    /// Whether a folder waits for its next slice to be read.
+    pub fn folder_waits(&self) -> bool {
+        self.browser.reading() && self.screens.browsing() && self.display.between_pictures()
+    }
+
+    /// Read on in the open folder.
+    pub fn read_folder(&mut self, time: &mut Millis, say: &mut impl Write) {
+        let done = self.read_on(time);
+        match done {
+            Ok(false) => {}
+            Ok(true) => self.show_folder(true, time.now(), say),
+            Err(why) => {
+                self.browser.stop_reading();
+                self.screens.say(why);
+                let _ = write!(say, "# groove failed to read the folder: {why}\r\n");
+            }
+        }
+    }
+
+    fn read_on(&mut self, time: &mut Millis) -> Result<bool, &'static str> {
+        let card = self.stream.lend(time)?;
+        let volume = files::mount(&card, time)?;
+        let start = time.now();
+        let mut disk = CardDisk::new(&card, time);
+        // Safe: only the preset browser uses that memory, and there is only one session.
+        let shelf = unsafe { &mut *(SHELF as *mut Shelf) };
+        let done = self.browser.go_on(&volume, &mut disk, shelf, |disk| {
+            disk.now().wrapping_sub(start) >= FOLDER_SLICE_MS
+        })?;
+        self.stream.take_back(card);
+        Ok(done)
     }
 
     /// Take the bento's own settings from the card, if it has any.
@@ -767,6 +820,9 @@ impl Session {
             self.screens.extras.as_played = settings.as_played;
             self.screens.extras.last_project = settings.last;
             self.screens.extras.new_key = settings.key;
+            let [master, outputs @ ..] = settings.volumes;
+            self.screens.extras.master = master;
+            self.screens.extras.outputs = outputs;
             // The project is still empty: it gets the key of a new one.
             self.new_key(time);
             break;
@@ -795,6 +851,12 @@ impl Session {
             pads: extras.levels,
             click: extras.click,
             key: extras.new_key,
+            volumes: [
+                extras.master,
+                extras.outputs[0],
+                extras.outputs[1],
+                extras.outputs[2],
+            ],
             start: extras.start,
             as_played: extras.as_played,
             last: extras.last_project,
@@ -806,7 +868,26 @@ impl Session {
         let mut disk = CardDisk::new(&card, time);
         volume.save(&mut disk, FOLDER, system::FILE, &text.bytes[..len])?;
         let _ = write!(say, "# groove ok: saved {FOLDER}/{}\r\n", system::FILE);
+        self.screens.volumes_saved();
         Ok(())
+    }
+
+    /// Whether turned volumes are to be saved now: saving stops the sound for a moment, so
+    /// only while nothing plays.
+    pub fn volumes_wait(&self) -> bool {
+        self.settings_read
+            && !self.engine.playing()
+            && self.engine.voices_on() == 0
+            && self.screens.volumes_wait(VOLUMES_REST_MS)
+    }
+
+    /// Save them, and also the other settings, which are in the same file.
+    pub fn save_volumes(&mut self, time: &mut Millis, say: &mut impl Write) {
+        if let Err(why) = self.write_system(time, say) {
+            // Not again until a volume is turned.
+            self.screens.volumes_saved();
+            let _ = write!(say, "# groove failed to save the volumes: {why}\r\n");
+        }
     }
 
     /// Read ahead for the streamed samples. Call often.

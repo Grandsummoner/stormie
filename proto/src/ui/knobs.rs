@@ -485,10 +485,12 @@ impl Ui {
             Master => {
                 let master = &mut self.extras.master;
                 *master = turned((*master).into(), steps, 2, 0, 100) as u8;
+                self.volumes_turned = Some(self.now);
             }
             Output(n) => {
                 let level = &mut self.extras.outputs[usize::from(n)];
                 *level = turned((*level).into(), steps, 2, 0, 100) as u8;
+                self.volumes_turned = Some(self.now);
             }
             Playhead => self.turn_playhead(steps, studio),
             Brightness => {
@@ -601,20 +603,31 @@ impl Ui {
 
     /// Where the chosen sound starts, ends or loops. All of it stays in order, and at least
     /// a few milliseconds apart.
-    fn trim(&self, setting: Setting, steps: i32, studio: &mut Studio) {
+    fn trim(&mut self, setting: Setting, steps: i32, studio: &mut Studio) {
         let Some(info) = self.sample_info(studio) else {
             return;
         };
+        // A zoomed waveform stays at what is turned.
+        self.zoom_around(match setting {
+            Setting::Start => zoom::Point::Start,
+            Setting::End => zoom::Point::End,
+            Setting::LoopStart => zoom::Point::LoopStart,
+            _ => zoom::Point::LoopEnd,
+        });
+        let level = self.zoom_level(studio.project);
         let track = &mut studio.project.tracks[self.track];
+        let kind = track.kind;
         let slot = &mut track.slots[usize::from(self.chosen[self.track])];
         let frames = info.frames as i32;
         let least = (frames / 200).clamp(1, SHORTEST);
-        // A pad is trimmed by hundredths of its sample, a slice much finer.
-        let by = if track.kind == SAMPLER {
-            (frames / 2000).max(1)
+        // A pad is trimmed by hundredths of its sample, a slice much finer. Zoomed in,
+        // both are finer still.
+        let by = if kind == SAMPLER {
+            frames / 2000
         } else {
-            (frames / 200).max(1)
+            frames / 200
         };
+        let by = (by >> level).max(1);
         let start = slot.start as i32;
         let end = if slot.end > 0 {
             slot.end as i32

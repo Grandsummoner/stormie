@@ -49,6 +49,10 @@ impl<'a> CardDisk<'a> {
         Self { card, time, kept }
     }
 
+    pub fn now(&mut self) -> u32 {
+        self.time.now()
+    }
+
     /// For a card that was just started, which may be another one.
     fn forget(&mut self) {
         self.kept.numbers = [None; 2];

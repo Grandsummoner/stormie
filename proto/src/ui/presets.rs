@@ -29,6 +29,8 @@ pub(super) struct Browser {
     /// The pads play the highlighted preset.
     tries: bool,
     trial: Trial,
+    /// The folder is still being read, so nothing of it is listed yet.
+    reading: bool,
     /// The program was asked to read the folder since the page came up.
     shown: bool,
     /// It goes through single samples, and this sound of the track is to get one (#55).
@@ -49,6 +51,7 @@ impl Browser {
         taken: None,
         tries: false,
         trial: Trial::None,
+        reading: false,
         shown: false,
         sample_for: None,
         occupied: false,
@@ -114,10 +117,16 @@ pub struct Listing<'a> {
 }
 
 impl Ui {
+    /// The folder that was just given isn't read yet.
+    pub fn set_reading(&mut self) {
+        self.browser.reading = true;
+    }
+
     /// What the preset browser shows.
     pub fn set_presets(&mut self, listing: &Listing) {
         let browser = &mut self.browser;
         browser.path = text(format_args!("{}", listing.path));
+        browser.reading = false;
         // Not as a whole array, which would take a lot of stack.
         browser.beside.fill(Text::EMPTY);
         for (to, name) in browser.beside.iter_mut().zip(listing.beside) {
@@ -185,7 +194,7 @@ impl Ui {
     }
 
     /// Is the preset browser on the screen?
-    pub(super) fn browsing(&self) -> bool {
+    pub fn browsing(&self) -> bool {
         self.page == Page::Inst && self.tab() == PRESETS_TAB
     }
 
@@ -341,7 +350,9 @@ impl Ui {
             on = text(format_args!("pad {}", self.sample_target() + 1));
         }
         let on = on.as_str();
-        if !self.browser.tries {
+        if self.browser.reading {
+            (text(format_args!("Reading the folder")), AMBER)
+        } else if !self.browser.tries {
             let hint = text(format_args!("Load puts the {what} on {on}"));
             (hint, DIM)
         } else if studio.engine.playing() {

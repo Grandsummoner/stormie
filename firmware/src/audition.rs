@@ -17,6 +17,9 @@ const SLICE_MS: u32 = 20;
 /// A slice makes the sound stop for a moment, so it waits while something sounds, but no
 /// longer than this: what is held on another track may go on forever.
 const QUIET_MS: u32 = 2_000;
+/// Taking a trial off blocks for a while, so the sound has to be silent for this long first,
+/// or what is left in its buffer plays round and round (#143).
+const SILENT_MS: u32 = 20;
 /// A preset on a track: which one, and on which track.
 type Wanted = (usize, SamplePath);
 
@@ -72,6 +75,10 @@ pub(super) struct Audition {
     own: Option<Own>,
     /// Samples that only a trial used are still in memory.
     left_over: bool,
+    /// The highlight moved on, and the trial's sounds are fading out before it goes.
+    fading: bool,
+    /// Since when nothing sounds, while it waits for that.
+    silent_since: Option<u32>,
 }
 
 impl Audition {
@@ -95,15 +102,47 @@ impl Session {
         Some((track, self.browser.preset(shelf)?))
     }
 
-    /// Call often. Puts the track's own sounds back as soon as the highlight moves on.
-    pub(super) fn audition(&mut self, now: u32) {
-        let wanted = self.wanted();
-        let same = match (&wanted, &self.trying.wanted) {
+    /// Whether the highlight is on what the pads were given.
+    fn still_wanted(&self, wanted: Option<&Wanted>) -> bool {
+        match (wanted, &self.trying.wanted) {
             (Some(new), Some(old)) => new.0 == old.0 && new.1.as_str() == old.1.as_str(),
             (None, None) => true,
             _ => false,
+        }
+    }
+
+    /// Call often. True when the highlight has moved on and `audition` may take the trial
+    /// off, which is slow: the sound must have nothing left to play. What sounds is faded
+    /// out first (#143).
+    pub fn audition_moves(&mut self, now: u32) -> bool {
+        let moved = !self.still_wanted(self.wanted().as_ref());
+        let slow = self.trying.own.is_some() || self.trying.left_over;
+        (self.trying.fading, self.trying.silent_since) = match (moved, slow) {
+            (true, true) => (true, self.trying.silent_since),
+            _ => (false, None),
         };
-        if !same {
+        if !moved {
+            return false;
+        }
+        // Nothing to take off, or the sequencer plays: then there is no silence to wait for,
+        // and what plays goes on.
+        if !slow || self.engine.playing() {
+            self.audition(now);
+            return false;
+        }
+        if self.engine.voices_on() > 0 {
+            self.engine.silence();
+            self.trying.silent_since = None;
+            return false;
+        }
+        let since = *self.trying.silent_since.get_or_insert(now);
+        now.wrapping_sub(since) >= SILENT_MS
+    }
+
+    /// Puts the track's own sounds back, and notes what the highlight is on now.
+    pub fn audition(&mut self, now: u32) {
+        let wanted = self.wanted();
+        if !self.still_wanted(wanted.as_ref()) {
             self.untry();
             (self.trying.wanted, self.trying.since) = (wanted, now);
         }
@@ -119,6 +158,7 @@ impl Session {
         };
         let quiet = self.engine.voices_on() == 0;
         trying.wanted.is_some()
+            && !trying.fading
             && begins
             // Without the second core a picture is drawn in many turns.
             && self.display.between_pictures()
@@ -128,6 +168,7 @@ impl Session {
     /// Put a track's own sounds back, if a preset was on trial there.
     pub(super) fn untry(&mut self) {
         (self.trying.wanted, self.trying.step) = (None, Step::Rest);
+        (self.trying.fading, self.trying.silent_since) = (false, None);
         self.screens.set_trial(Trial::None);
         if let Some(own) = self.trying.own.take() {
             self.rest_screen();
@@ -142,6 +183,7 @@ impl Session {
             track.slots.copy_from_slice(slots);
             (track.kind, track.voicing, track.glide) = (own.kind, own.voicing, own.glide);
             (track.own, track.preset) = (own.settings, own.preset);
+            self.screens.apply_mutes(self.project);
             self.trying.left_over = true;
         }
         // Forgetting samples moves others, which must not be sounding. While the sequencer
@@ -180,6 +222,8 @@ impl Session {
         to.preset = SamplePath::EMPTY;
         (to.kind, to.voicing, to.glide) = (kind, POLY, 0);
         to.own = instrument::usual(kind);
+        // What is being tried is heard, whatever is muted or soloed (#142).
+        to.mute = 0;
     }
 
     /// Load the next slice of the highlighted preset, for the pads to play.
@@ -343,6 +387,7 @@ impl Session {
         (self.trying.own, self.trying.wanted) = (None, None);
         self.trying.step = Step::Rest;
         self.rest_screen();
+        self.screens.apply_mutes(self.project);
         self.engine.cut();
         self.state.used = kit::tidy(self.project, self.bank, self.pool);
         true
