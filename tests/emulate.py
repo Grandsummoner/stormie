@@ -2749,7 +2749,11 @@ def test_streaming():
             yield from wait(0.03)
             chip.set()
             yield from wait(0.03)
-        yield from play(8, 2.0, looped[:60_000] + looped[40_000:60_000] * 3)
+        # The end of each time round is blended into what leads up to the loop (#67).
+        once = looped[40_000:60_000]
+        for n in range(96):
+            once[-96 + n] += (looped[39_904 + n] - once[-96 + n]) * (n + 1) / 96
+        yield from play(8, 2.0, looped[:40_000] + once * 4)
 
         # Closed while a sample plays, and with a card that is taken out.
         chip.set(pads={8: 40000})
