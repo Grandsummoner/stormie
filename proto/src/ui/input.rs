@@ -535,7 +535,7 @@ impl Ui {
     /// Ask for another instrument on the track, made out of what is there.
     fn make(&mut self, kind: u8, project: &Project) {
         let slot = &project.tracks[self.track].slots[usize::from(self.chosen[self.track])];
-        if kind != WAVETABLE && kind != RINGS && slot.sample == 0 {
+        if kind != WAVETABLE && !is_synth(kind) && slot.sample == 0 {
             self.say("There is no sample here");
         } else {
             (self.request, self.tabs[Page::Inst as usize]) = (Some(Request::Make(kind)), 0);

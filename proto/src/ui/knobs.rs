@@ -347,6 +347,16 @@ impl Ui {
                 Gain,
                 SoundPan,
             ],
+            Look::Plaits => [
+                Own(MODEL as u8),
+                Own(HARMONICS as u8),
+                Own(TIMBRE as u8),
+                Own(MORPH as u8),
+                Own(AUX as u8),
+                Attack,
+                Release,
+                Cutoff,
+            ],
             Look::Wavetable => [
                 Own(FIRST_WAVE as u8),
                 Own(SECOND_WAVE as u8),
@@ -748,9 +758,9 @@ impl Ui {
         let chosen = usize::from(self.chosen[self.track]);
         let track = &mut project.tracks[self.track];
         let keys = track.kind != DRUMS;
-        let bare = track.kind == RINGS;
         for (number, slot) in track.slots.iter_mut().enumerate() {
-            if (keys || number == chosen) && (slot.sample != 0 || bare && number == 0) {
+            let heard = slot.sample != 0 || (is_synth(track.kind) && number == 0);
+            if (keys || number == chosen) && heard {
                 slot.filter = kind.min(BAND_PASS);
             }
         }
@@ -781,10 +791,10 @@ impl Ui {
         let keys = track.kind != DRUMS && !one;
         // The sounds of a kit's pad that take turns are set together (#67).
         let pad = track.kind == DRUMS;
-        let bare = track.kind == RINGS;
         for (number, slot) in track.slots.iter_mut().enumerate() {
             let meant = number == chosen || (pad && number % PADS == chosen);
-            if (!keys && !meant) || (slot.sample == 0 && !(bare && number == 0)) {
+            let heard = slot.sample != 0 || (is_synth(track.kind) && number == 0);
+            if (!keys && !meant) || !heard {
                 continue;
             }
             let add = |value: i32, by, low, high| turned(value, steps, by, low, high);
@@ -1049,6 +1059,11 @@ impl Ui {
             (RINGS, BRIGHTNESS) => "Brightness",
             (RINGS, DAMPING) => "Ring",
             (RINGS, POSITION_OF_STRIKE) => "Position",
+            (PLAITS, MODEL) => "Model",
+            (PLAITS, HARMONICS) => "Harmonics",
+            (PLAITS, TIMBRE) => "Timbre",
+            (PLAITS, MORPH) => "Morph",
+            (PLAITS, _) => "Second out",
             _ => "Spread",
         };
         let shown = match (track.kind, at) {
@@ -1057,6 +1072,10 @@ impl Ui {
                 let model = usize::from(value.min(rings::STRING));
                 text(format_args!("{}", rings::MODELS[model]))
             }
+            (PLAITS, MODEL) => text(format_args!(
+                "{}",
+                MODELS[usize::from(value) % MODELS.len()]
+            )),
             (GRANULAR, POSITION) | (WAVETABLE, FIRST_WAVE | SECOND_WAVE) => {
                 text(format_args!("{}.{} %", value / 10, value % 10))
             }

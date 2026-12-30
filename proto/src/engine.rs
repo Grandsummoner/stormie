@@ -832,7 +832,9 @@ impl Voice {
                 own[place] = at.clamp(0.0, most) as u16;
             }
         }
-        if track.kind == WAVETABLE {
+        if track.kind == PLAITS {
+            made.plaits[number].render(&own, (step, moved.shape), raw);
+        } else if track.kind == WAVETABLE {
             let second = &track.slots[1];
             let tables = [slot, second].map(|slot| waves_of(source, slot));
             let apart = libm::exp2f(f32::from(second.tune - slot.tune) / 1200.0);
@@ -989,6 +991,7 @@ struct Made {
     clouds: Clouds<VOICES>,
     oscillators: [Oscillators; VOICES],
     rings: Rings,
+    plaits: [plaits::Notes; VOICES],
 }
 
 impl Made {
@@ -996,12 +999,22 @@ impl Made {
         clouds: Clouds::NEW,
         oscillators: [Oscillators::NEW; VOICES],
         rings: Rings::NEW,
+        plaits: [plaits::Notes::NEW; VOICES],
     };
+}
+
+impl Made {
+    /// A new note takes this voice.
+    fn begin(&mut self, number: usize) {
+        self.clouds.begin(number);
+        self.oscillators[number] = Oscillators::NEW;
+        self.plaits[number].begin();
+    }
 }
 
 /// Whether the engine makes the sound of this kind of track itself, not only plays samples.
 fn is_made(kind: u8) -> bool {
-    matches!(kind, GRANULAR | WAVETABLE | RINGS)
+    matches!(kind, GRANULAR | WAVETABLE | RINGS | PLAITS)
 }
 
 fn sample_of(source: &Source, slot: &Slot) -> Option<SampleInfo> {
@@ -1091,7 +1104,9 @@ struct Struck {
 
 /// How much a sound rises in each moment of its attack. With none it is there at once,
 /// unless that would click.
-fn attack_of(slot: &Slot, would_click: bool) -> f32 {
+fn attack_of(slot: &Slot, kind: u8, starts_inside: bool) -> f32 {
+    // Starting in the middle of a sample would click, and so would a wave.
+    let would_click = starts_inside || kind == WAVETABLE || kind == PLAITS;
     match slot.attack {
         0 if would_click => 1.0 / 48.0,
         0 => 1.0,
@@ -1159,7 +1174,7 @@ fn speed(source: &Source, kind: u8, slot: &Slot, key: u8) -> u64 {
     if kind == RINGS {
         return rings::speed(key, slot.tune);
     }
-    if kind == WAVETABLE {
+    if kind == WAVETABLE || is_synth(kind) {
         return wavetable::speed(f32::from(key) + f32::from(slot.tune) / 100.0);
     }
     // Pads play their sample as it is, whatever their note.
@@ -1201,6 +1216,7 @@ impl Lane {
 }
 
 mod modulate;
+mod plaits;
 mod play;
 mod repeats;
 mod stretched;
@@ -2003,8 +2019,7 @@ impl Engine {
         }) else {
             return;
         };
-        self.made.clouds.begin(number);
-        self.made.oscillators[number] = Oscillators::NEW;
+        self.made.begin(number);
         let (start, backwards) = starts_at(source, of.kind, slot, glitch);
         let step = speed(source, of.kind, slot, struck.key);
         let push = f32::from(struck.velocity.clamp(1, 127)) / 127.0;
@@ -2027,8 +2042,7 @@ impl Engine {
             target: step,
             slide: 0.0,
             level: 0.0,
-            // Starting in the middle of a sample would click, and so would a wave.
-            attack: attack_of(slot, start > 0 || backwards || of.kind == WAVETABLE),
+            attack: attack_of(slot, of.kind, start > 0 || backwards),
             decay: decay_of(slot.decay),
             release: curve(slot.release),
             fade: 0.0,

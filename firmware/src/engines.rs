@@ -123,6 +123,12 @@ impl Session {
         if kind == WAVETABLE {
             return self.random_waves(time, say);
         }
+        if kind == PLAITS {
+            let track = self.screens.track();
+            self.empty_track(track, kind);
+            self.project.tracks[track].slots[0] = Slot::SYNTH;
+            return Ok(());
+        }
         let start = time.now();
         let track = self.screens.track();
         if kind == RINGS {

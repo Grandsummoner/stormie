@@ -6,12 +6,14 @@ use super::*;
 use crate::instrument;
 
 /// What can be made from nothing.
-const KINDS: [(&str, u8); 5] = [
+const KINDS: [(&str, u8); 7] = [
     ("Drum kit", DRUMS),
     ("Multisample", KEYS),
     ("Sampler", SAMPLER),
     ("Granular", GRANULAR),
     ("Wavetable", WAVETABLE),
+    ("Resonator", RINGS),
+    ("Plaits synth", PLAITS),
 ];
 
 impl Ui {
@@ -53,6 +55,12 @@ impl Ui {
         track.preset = SamplePath::EMPTY;
         (track.kind, track.voicing, track.glide) = (kind, POLY, 0);
         track.own = instrument::usual(kind);
+        // Those that need no sample have one sound from the start.
+        match kind {
+            RINGS => track.make_resonator(),
+            PLAITS => track.slots[0] = Slot::SYNTH,
+            _ => {}
+        }
         self.chosen[self.track] = 0;
         self.tabs[Page::Inst as usize] = 0;
     }

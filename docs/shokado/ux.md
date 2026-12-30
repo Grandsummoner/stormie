@@ -159,7 +159,7 @@ The levels for full and empty, and the rules above, were Claude's choice.
 | Button | What it does | Tabs | Screen and touch | Knobs | Pads |
 |---|---|---|---|---|---|
 | Tracks | Choose tracks and play them | | 8 columns: an icon for the type, name, type or "Empty", meter, effects, preset. Touch one to choose it | 1 to 4: headphones and Out 1 to 3. 7: tempo. 8: playhead | Play the chosen track. Up and Down: octave. Left and Right: track |
-| Inst | Edit the track's sound, one page per instrument type: drum kit, multisample, sampler, granular, wavetable | The type's own, Envelope, Filter, Play (not for a kit or a sampler), Presets | Waveform, key zones or kit slots | The tab's settings. Presets: 1 the folder, 2 what is in it | Play the sound |
+| Inst | Edit the track's sound, one page per instrument type: drum kit, multisample, sampler, granular, wavetable, Plaits | The type's own, Envelope, Filter, Play (not for a kit or a sampler), Presets | Waveform, key zones or kit slots | The tab's settings. Presets: 1 the folder, 2 what is in it | Play the sound |
 | Seq | Edit the pattern | | A piano roll for every track, below. A drum kit's rows are its sounds | 1 and 2: scroll in time and pitch. 3 and 4: zoom time and pitch. 5 to 7: the selected note's velocity, length and chance. 8: grid | Play the track |
 | Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one. The current one is filled in the track's colour, or has an outline in it if it is empty | None | Patterns of the chosen track. Up, Down, Left and Right: track |
 | Scene | Whole scenes: how they sound and come in | | 16 tiles laid out as the pads, and under them the chosen scene's settings. Save what is playing, in the menu | 1: when it comes in. 2: with what. 4 to 6: bring back mutes, levels, effects | Start a scene. Up, Down, Left and Right: choose |
@@ -390,6 +390,31 @@ Claude's choices, to be changed if they are in the way:
   It is for the pads, a pattern's notes end where they end.
 - The settings belong to the track in the project. Loading another preset keeps them.
 - The Play tab has a green dot while one of them is on, and Tracks says ARP or CHORD.
+
+## Plaits
+
+Built on 2026-12-30 (#174): a track that makes its sound without samples, with models ported
+from Mutable Instruments Plaits by Émilie Gillet. Inst's menu has "Plaits synth", on any
+track. Nobody has heard it yet, on the PC or on the bento. All of what follows was Claude's
+choice, to be changed after trying it.
+
+- **Six models**, chosen for what fits (see below): Analog (two oscillators, the second also
+  synced), Shaper (waveshaper and wavefolder), FM (two operators), Formant, Additive (24
+  harmonics, or an organ's on the second output) and Noise (through a filter at the note).
+- The first tab, Model, has a button for each. Knobs: model, harmonics, timbre, morph, second
+  out (how much of the model's second output is heard in place of the first), attack, release,
+  cutoff. What harmonics, timbre and morph do depends on the model, and is in the manual.
+- Envelope, filter, chords, arpeggiator, voices, glide, the matrix and the LFOs are as for any
+  track. The "shape" of the matrix and of a lane moves the timbre.
+- As many notes at once as any track: chords don't need anything special.
+- It has no presets: "Save here" says that the track can't be saved. The settings are in the
+  project. The Presets tab is there to load another instrument.
+- **Not ported:** the swarm (written, about 900 bytes, left out for room), the chords and
+  wavetables (Shokado has both), strings and modal (Rings, #173), speech (large tables),
+  particles (needs memory for its diffuser), the drums (#174 leaves that open; each needs
+  about 1 KB) and the ten newer models of firmware 1.2.
+- **Not as the original:** its tables are calculated, only FM is oversampled, and there is no
+  low pass gate: our envelope and filter are used.
 
 ## Monitor
 

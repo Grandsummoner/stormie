@@ -457,6 +457,14 @@
       "w": 1280,
       "x": 4080,
       "y": 5760
+    },
+    "Plaits.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Plaits",
+      "w": 1280,
+      "x": 12240,
+      "y": 4000
     }
   },
   "createdOnFiles": {
@@ -598,7 +606,8 @@
     "NewInstrument.dc.html",
     "SystemAsk.dc.html",
     "Ready.dc.html",
-    "Lfo.dc.html"
+    "Lfo.dc.html",
+    "Plaits.dc.html"
   ],
   "pages": [],
   "title": "Shokado design A"

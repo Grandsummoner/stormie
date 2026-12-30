@@ -12,13 +12,14 @@ const NEWER: Error = "that is from a newer Shokado";
 const SAMPLE_NAME: usize = SAMPLE_PATH;
 
 /// What each kind of preset is called in its file, and the list of its sounds there.
-pub(crate) const KINDS: [(u8, &str, &str); 6] = [
+pub(crate) const KINDS: [(u8, &str, &str); 7] = [
     (DRUMS, "drumkit", "pads"),
     (KEYS, "multisample", "zones"),
     (SAMPLER, "sampler", "slices"),
     (GRANULAR, "granular", "sounds"),
     (WAVETABLE, "wavetable", "oscillators"),
     (RINGS, "rings", "sounds"),
+    (PLAITS, "plaits", "sounds"),
 ];
 
 /// One pad or zone of a preset.
@@ -332,7 +333,9 @@ pub fn write(
     to: &mut impl fmt::Write,
 ) -> Result<(), Error> {
     const NO_ROOM: Error = "the preset is too big";
-    let known = KINDS.iter().find(|known| known.0 == track.kind);
+    let known = KINDS
+        .iter()
+        .find(|known| known.0 == track.kind && !is_synth(track.kind));
     let &(_, kind, list) = known.ok_or("this kind of track can't be saved")?;
     let kit = track.kind == DRUMS;
     let sounds = track.slots.iter().take(most_sounds(track.kind));

@@ -378,7 +378,7 @@ enum Tap {
     Cut(bool),
     /// Make a new instrument of this kind out of what is there.
     Make(u8),
-    /// Which model a resonator is.
+    /// Which model a resonator or a Plaits track is.
     Model(u8),
     /// A switch of the kind of instrument, see [`crate::instrument`].
     Switch(u8),

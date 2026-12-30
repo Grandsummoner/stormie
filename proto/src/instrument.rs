@@ -37,6 +37,16 @@ pub const BRIGHTNESS: usize = 2;
 pub const DAMPING: usize = 3;
 pub const POSITION_OF_STRIKE: usize = 4;
 
+/// A Plaits track: which of [`MODELS`], its three settings, and how much of the model's
+/// second output is heard in place of the first.
+pub const HARMONICS: usize = 1;
+pub const TIMBRE: usize = 2;
+pub const MORPH: usize = 3;
+pub const AUX: usize = 4;
+
+/// The models of a Plaits track, in the order of `engine/plaits.rs`.
+pub const MODELS: [&str; 6] = ["Analog", "Shaper", "FM", "Formant", "Additive", "Noise"];
+
 /// Up and down for as long as the note sounds, or up once and then it stays.
 pub const WAYS: [&str; 2] = ["Back and forth", "Once"];
 
@@ -47,6 +57,7 @@ pub fn most(kind: u8, setting: usize) -> u16 {
         (SAMPLER, SLICE_COUNT) => SLICES as u16,
         (GRANULAR, POSITION) | (WAVETABLE, FIRST_WAVE | SECOND_WAVE) => 1000,
         (RINGS, MODEL) => 2,
+        (PLAITS, MODEL) => MODELS.len() as u16 - 1,
         _ => 100,
     }
 }
@@ -59,6 +70,7 @@ pub fn usual(kind: u8) -> [u16; OWN] {
         GRANULAR => own[..7].copy_from_slice(&[250, 50, 60, 70, 15, 50, 0]),
         WAVETABLE => own[..7].copy_from_slice(&[0, 500, 50, 40, 0, 50, 40]),
         RINGS => own[..5].copy_from_slice(&[0, 30, 50, 40, 30]),
+        PLAITS => own[..5].copy_from_slice(&[0, 30, 50, 50, 0]),
         _ => {}
     }
     own
@@ -73,6 +85,7 @@ pub fn names(kind: u8) -> &'static [&'static str] {
         ],
         WAVETABLE => &["first", "second", "move", "speed", "once", "mix", "spread"],
         RINGS => &["model", "structure", "brightness", "damping", "position"],
+        PLAITS => &["model", "harmonics", "timbre", "morph", "aux"],
         _ => &[],
     }
 }
@@ -153,7 +166,7 @@ mod tests {
 
     #[test]
     fn new_tracks_are_within_the_limits() {
-        for kind in [DRUMS, KEYS, SAMPLER, GRANULAR, WAVETABLE, RINGS] {
+        for kind in [DRUMS, KEYS, SAMPLER, GRANULAR, WAVETABLE, RINGS, PLAITS] {
             let own = usual(kind);
             let named = names(kind).len();
             assert!((0..OWN).all(|n| own[n] <= if n < named { most(kind, n) } else { 0 }));
