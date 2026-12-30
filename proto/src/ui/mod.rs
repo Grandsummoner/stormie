@@ -247,6 +247,12 @@ pub struct Extras {
     /// Percent, where the program around the screens knows it.
     pub battery: Option<u8>,
     pub charging: bool,
+    /// The battery's current, negative while it is being emptied.
+    pub milliamps: Option<i32>,
+    /// What is known of the battery, and what of it the card has (#39). The program around
+    /// the screens keeps them.
+    pub gauge: crate::gauge::Saved,
+    pub gauge_written: crate::gauge::Saved,
     /// Free room on the SD card, in gigabytes.
     pub card_free: Option<u32>,
     pub monitor: monitor::Monitor,
@@ -852,6 +858,9 @@ unsafe fn write_extras(at: *mut Extras) {
         highest: [0; 16],
         battery: None,
         charging: false,
+        milliamps: None,
+        gauge: crate::gauge::Saved::NONE,
+        gauge_written: crate::gauge::Saved::NONE,
         card_free: None,
         monitor: monitor::Monitor::default(),
     }
@@ -1029,6 +1038,11 @@ impl Ui {
         if self.system_changed && !there && self.request.is_none() {
             (self.system_changed, self.request) = (false, Some(Request::SaveSystem));
         }
+    }
+
+    /// Have the bento's settings saved, as after changing one.
+    pub fn keep_settings(&mut self) {
+        self.system_changed = true;
     }
 
     /// Whether volumes wait to be saved and have been left alone for this long.

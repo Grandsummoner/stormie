@@ -48,6 +48,9 @@ pub fn take_back_ship_mode(old: u8) -> Option<u8> {
 
 pub const STATUS: u8 = 0x1E;
 pub const VOLTAGE: u8 = 0x30;
+/// The current into the battery, negative out of it, only read. The meter for it is on with
+/// the others.
+pub const BATTERY_CURRENT: u8 = 0x2A;
 /// Allowed on 2026-12-26, only to read.
 pub const USB_VOLTAGE: u8 = 0x2C;
 
@@ -70,6 +73,12 @@ pub const BATTERY_MV: u16 = 1000;
 /// The battery's voltage. The meter counts in steps of 1.99 mV from bit 1 up.
 pub fn millivolts(raw: u16) -> u16 {
     ((u32::from(raw >> 1 & 0x0FFF) * 199) / 100) as u16
+}
+
+/// The battery's current: steps of 4 mA from bit 2 up, two's complement. None for the number
+/// that says the current turned round while it was measured.
+pub fn milliamps(raw: u16) -> Option<i32> {
+    (raw & !3 != 0x8000).then(|| i32::from(raw as i16 >> 2) * 4)
 }
 
 /// Is the status register's charge state one of the charging ones?
@@ -150,6 +159,9 @@ mod tests {
     #[test]
     fn readings() {
         assert_eq!(millivolts(0x0F00), 3820);
+        assert_eq!(milliamps(57 << 2), Some(228));
+        assert_eq!(milliamps((-160_i16 << 2) as u16), Some(-640));
+        assert_eq!(milliamps(0x8000), None);
         assert!(!charging(0) && charging(0b0000_1000) && charging(0b0001_0000));
     }
 

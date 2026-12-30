@@ -2,7 +2,6 @@
 
 use core::fmt::Write;
 
-use shokado_proto::charger::percent;
 use shokado_proto::crash::Why;
 use shokado_proto::ui::canvas::{Align, Canvas, Face, Rect, AMBER, BACKGROUND, DIM, GREEN, TEXT};
 
@@ -93,10 +92,11 @@ pub fn update(battery: Option<Battery>, last_restart: Option<Why>) {
         Some(Battery {
             millivolts,
             charging,
+            percent,
+            ..
         }) => write!(
             line,
-            "Ready. Battery {}%, {}.{:02} V{}",
-            percent(millivolts, charging),
+            "Ready. Battery {percent}%, {}.{:02} V{}",
             millivolts / 1000,
             millivolts % 1000 / 10,
             if charging { ", charging" } else { "" }
@@ -123,7 +123,7 @@ pub fn show_charging(battery: Option<Battery>) {
         bytes: [0; 64],
         len: 0,
     };
-    let full = battery.map_or(0, |battery| percent(battery.millivolts, battery.charging));
+    let full = battery.map_or(0, |battery| u32::from(battery.percent));
     let _ = match battery {
         None => write!(line, "Battery not known"),
         Some(Battery { charging: true, .. }) => write!(line, "{full}%, charging"),

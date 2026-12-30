@@ -27,10 +27,10 @@ use shokado_proto::reverb;
 
 use shokado_proto::beeps::{Frame, RATE};
 use shokado_proto::browse::{self, Browser, Shelf};
-use shokado_proto::charger::percent;
 use shokado_proto::controls::{Controls, Lights};
 use shokado_proto::engine::{Bank, Engine, SampleInfo, Source};
 use shokado_proto::exfat::{Entry, Folder, Name, Volume};
+use shokado_proto::gauge::Gauge;
 use shokado_proto::history::History;
 use shokado_proto::instrument::{self, Hold};
 use shokado_proto::project::*;
@@ -369,10 +369,23 @@ impl Session {
     }
 
     /// What the charger said last.
-    pub fn set_battery(&mut self, battery: Option<Battery>) {
+    pub fn set_battery(&mut self, battery: Option<Battery>, gauge: &mut Gauge) {
         let extras = &mut self.screens.extras;
-        extras.battery = battery.map(|battery| percent(battery.millivolts, battery.charging) as u8);
+        extras.battery = battery.map(|battery| battery.percent);
         extras.charging = battery.is_some_and(|battery| battery.charging);
+        extras.milliamps = battery.and_then(|battery| battery.milliamps);
+        // Not before the card's settings are read, or what it knows would be lost.
+        if battery.is_none() || !self.settings_read {
+            return;
+        }
+        gauge.restore(extras.gauge);
+        let saved = gauge.saved();
+        let learned = saved.capacity != extras.gauge.capacity;
+        extras.gauge = saved;
+        // At once, as a battery that is nearly empty may not last until it is turned off.
+        if learned {
+            self.screens.keep_settings();
+        }
     }
 
     /// Give the system monitor what was measured, about twice a second.
@@ -869,6 +882,8 @@ impl Session {
             self.screens.extras.mpe = settings.mpe;
             self.screens.extras.off_after = settings.off_after;
             self.screens.extras.last_project = settings.last;
+            self.screens.extras.gauge = settings.battery;
+            self.screens.extras.gauge_written = settings.battery;
             self.screens.extras.new_key = settings.key;
             let [master, outputs @ ..] = settings.volumes;
             self.screens.extras.master = master;
@@ -912,6 +927,7 @@ impl Session {
             saver_after: extras.saver_after,
             mpe: extras.mpe,
             off_after: extras.off_after,
+            battery: extras.gauge,
             last: extras.last_project,
         };
         system::write(&settings, &mut text).map_err(|_| "no room")?;
@@ -922,18 +938,21 @@ impl Session {
         volume.save(&mut disk, FOLDER, system::FILE, &text.bytes[..len])?;
         let _ = write!(say, "# groove ok: saved {FOLDER}/{}\r\n", system::FILE);
         self.screens.volumes_saved();
+        self.screens.extras.gauge_written = self.screens.extras.gauge;
         Ok(())
     }
 
-    /// Save turned volumes, with the other settings, which are in the same file. Only when the
-    /// groovebox is left: writing the card stops the sound and the screen for a moment (#162).
+    /// Save turned volumes and the battery's count, with the other settings, which are in the
+    /// same file. Only when the groovebox is left: writing the card stops the sound and the screen for a moment (#162).
     #[inline(never)]
     pub fn save_volumes(&mut self, time: &mut Millis, say: &mut impl Write) {
-        if !self.settings_read || !self.screens.volumes_wait(0) {
+        let extras = &self.screens.extras;
+        let counted = extras.gauge.differs(&extras.gauge_written);
+        if !self.settings_read || !(counted || self.screens.volumes_wait(0)) {
             return;
         }
         if let Err(why) = self.write_system(time, say) {
-            let _ = write!(say, "# groove failed to save the volumes: {why}\r\n");
+            let _ = write!(say, "# groove failed to save the settings: {why}\r\n");
         }
     }
 

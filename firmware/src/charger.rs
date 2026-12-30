@@ -3,15 +3,10 @@
 //! back on 2026-12-28.
 
 use shokado_proto::charger::*;
+pub use shokado_proto::gauge::Battery;
 
 use crate::clock::Millis;
 use crate::i2c::Charger;
-
-#[derive(Clone, Copy, Default)]
-pub struct Battery {
-    pub millivolts: u16,
-    pub charging: bool,
-}
 
 /// Stock's way of setting up, with charging off until a battery is seen.
 pub fn set_up(time: &mut Millis) -> Result<(), &'static str> {
@@ -44,7 +39,7 @@ pub fn look(time: &mut Millis, on: &mut bool) -> Result<Battery, &'static str> {
 #[derive(Default)]
 pub struct Look {
     steps_done: u8,
-    millivolts: u16,
+    battery: Battery,
 }
 
 impl Look {
@@ -77,9 +72,9 @@ impl Look {
             1 => {
                 let mut voltage = [0; 2];
                 charger.read(time, VOLTAGE, &mut voltage)?;
-                self.millivolts = millivolts(u16::from_le_bytes(voltage));
+                self.battery.millivolts = millivolts(u16::from_le_bytes(voltage));
             }
-            2 if !*on && self.millivolts >= BATTERY_MV => {
+            2 if !*on && self.battery.millivolts >= BATTERY_MV => {
                 let (register, value) = INPUT_WITH_BATTERY;
                 let [low, high] = value.to_le_bytes();
                 charger.write(time, &[register, low, high])?;
@@ -88,13 +83,21 @@ impl Look {
                 *on = true;
             }
             2 => {}
+            3 => {
+                let mut current = [0; 2];
+                charger.read(time, BATTERY_CURRENT, &mut current)?;
+                self.battery.milliamps = milliamps(u16::from_le_bytes(current));
+            }
+            4 => {
+                let mut voltage = [0; 2];
+                charger.read(time, USB_VOLTAGE, &mut voltage)?;
+                self.battery.powered = powered(u16::from_le_bytes(voltage));
+            }
             _ => {
                 let mut status = [0];
                 charger.read(time, STATUS, &mut status)?;
-                return Ok(Some(Battery {
-                    millivolts: self.millivolts,
-                    charging: charging(status[0]),
-                }));
+                self.battery.charging = charging(status[0]);
+                return Ok(Some(self.battery));
             }
         }
         Ok(None)

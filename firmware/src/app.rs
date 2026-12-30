@@ -32,6 +32,7 @@ use crate::usb_audio;
 use crate::usb_host;
 use crate::watchdog;
 use crate::{files, groove, load, screen, start, status, streams, Fingers, Output, Panel, Report};
+use shokado_proto::gauge::Gauge;
 
 const POWERING_DOWN: &str = "Powering down";
 const TOUCH_EVERY_MS: u32 = 10;
@@ -103,6 +104,8 @@ pub struct App {
     told_gaps: (u32, u32),
     /// What the charger said last, if it answered.
     battery: Option<Battery>,
+    /// How full it is, counted (#39).
+    gauge: Gauge,
     last_battery: u32,
     /// Halfway through asking the charger while the groovebox runs.
     battery_look: Option<charger::Look>,
@@ -196,6 +199,7 @@ impl App {
             battery: None,
             last_battery: 0,
             battery_look: None,
+            gauge: Gauge::default(),
             charging_on: false,
             charger_ready: false,
             showing_status: false,
@@ -346,7 +350,11 @@ impl App {
             self.charger_ready = charger::set_up(time).is_ok();
             return;
         }
-        self.battery = charger::look(time, &mut self.charging_on).ok();
+        let battery = charger::look(time, &mut self.charging_on).ok();
+        self.battery = battery.map(|mut battery| {
+            self.gauge.read(&mut battery, time.now());
+            battery
+        });
     }
 
     /// Run a command from the PC. The ones about the USB connection itself aren't ours.
@@ -715,7 +723,7 @@ impl App {
         self.groove = crate::start_groove(output, &mut self.link, time, loudness);
         self.told_gaps = (0, now);
         if let Some(groove) = &mut self.groove {
-            groove.set_battery(self.battery);
+            groove.set_battery(self.battery, &mut self.gauge);
             if let Err(why) = groove.offer_recovery(time) {
                 if !output.dumping() {
                     let _ = write!(output, "# groove recovery file: {why}\r\n");
@@ -881,9 +889,10 @@ impl App {
         let look = self.battery_look.get_or_insert_default();
         match look.next(time, &mut self.charging_on) {
             Ok(None) => return,
-            Ok(Some(battery)) => {
+            Ok(Some(mut battery)) => {
+                self.gauge.read(&mut battery, now);
                 self.battery = Some(battery);
-                groove.set_battery(self.battery);
+                groove.set_battery(self.battery, &mut self.gauge);
             }
             // Asked again the next time.
             Err(_) => {}
