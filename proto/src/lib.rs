@@ -21,6 +21,7 @@ pub mod chords;
 pub mod click;
 pub mod controls;
 pub mod crash;
+pub mod cutoff;
 pub mod effects;
 pub mod engine;
 pub mod exfat;

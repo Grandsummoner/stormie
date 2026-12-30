@@ -2,6 +2,7 @@
 //! Filter, Drive and Delay sound. The others can be chosen and set, and do nothing yet.
 
 use crate::beeps::RATE;
+use crate::cutoff;
 use crate::modulation::sine;
 use crate::project::{Insert, BEAT, TRACKS};
 use crate::sidechain::LOOK;
@@ -298,8 +299,7 @@ impl State {
     /// A state variable filter that stays stable while it is changed.
     fn filter(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
         let [kind, cutoff, resonance, mix] = settings;
-        let hz = (20.0 * libm::powf(1000.0, part(cutoff))).min(20_000.0);
-        let warped = libm::tanf(core::f32::consts::PI * hz / RATE as f32);
+        let warped = cutoff::warped(cutoff);
         let damping = 2.0 - 1.9 * part(resonance);
         let first = 1.0 / (1.0 + warped * (warped + damping));
         let [a1, a2, a3] = [first, warped * first, warped * warped * first];

@@ -7,6 +7,7 @@ use core::ptr::addr_of_mut;
 use crate::beeps::{LOUDEST, RATE};
 use crate::chords::{self, Arp};
 use crate::click;
+use crate::cutoff;
 use crate::effects::{self, CHAINS};
 use crate::fault;
 use crate::glitch::{Glitch, CUT, MOST_START};
@@ -255,9 +256,7 @@ impl Filter {
                 ..Self::NONE
             };
         }
-        let cutoff = f32::from(at.min(100)) / 100.0;
-        let hz = (20.0 * libm::powf(1000.0, cutoff)).min(20_000.0);
-        let warped = libm::tanf(core::f32::consts::PI * hz / RATE as f32);
+        let warped = cutoff::warped(at);
         let damping = 2.0 - 1.9 * f32::from(peak.min(100)) / 100.0;
         let first = 1.0 / (1.0 + warped * (warped + damping));
         Self {
