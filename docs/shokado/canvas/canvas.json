@@ -418,6 +418,14 @@
       "x": 9520,
       "y": 4000
     },
+    "NewInstrument.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Inst: new instrument",
+      "w": 1280,
+      "x": 9520,
+      "y": 4880
+    },
     "SystemAsk.dc.html": {
       "h": 800,
       "is_interactive": true,
@@ -578,6 +586,7 @@
     "Wavetable.dc.html",
     "WavetableKnobs.dc.html",
     "InstMenu.dc.html",
+    "NewInstrument.dc.html",
     "SystemAsk.dc.html",
     "Ready.dc.html",
     "Lfo.dc.html"

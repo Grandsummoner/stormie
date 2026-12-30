@@ -233,7 +233,7 @@ their own. Claude's choice.
 Loop crossfade (#67, decided by the user on 2026-12-27, built on 2026-12-29, not tried on the
 bento). Every loop is blended over at least 2 ms, which takes a click away without doing
 anything else. While the chosen sound loops, a knob sets "Loop fade", in percent of the loop: on
-a kit the eighth, on a multisample the eighth in place of Resonance (which is on the Filter tab),
+a kit the eighth, on a multisample the eighth (which is empty otherwise: resonance is on the Filter tab),
 on a sampler the fifth in place of Pan. Which knob, and the 2 ms, were Claude's choice.
 
 A loop that starts at the very start of its file has nothing before it to blend with (the user,
