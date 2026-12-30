@@ -189,7 +189,7 @@ impl Session {
             };
             let (own, slots) = wavetable::random(&mut dice);
             tables.remember(self.project, track);
-            result = self.put_waves(time, track, (own, slots, files), say);
+            result = self.put_waves(time, track, &(own, slots, files), say);
             if result.is_ok() {
                 self.screens.say("A new sound");
                 break;
@@ -197,7 +197,7 @@ impl Session {
             // What was there comes back, and other files may work.
             if let Some(before) = tables.step_back(track) {
                 let before = (before.own, before.slots, before.files);
-                let _ = self.put_waves(time, track, before, say);
+                let _ = self.put_waves(time, track, &before, say);
             }
         }
         result
@@ -213,7 +213,7 @@ impl Session {
         let before = tables().step_back(track);
         let before = before.ok_or("There is no sound before this one")?;
         let before = (before.own, before.slots, before.files);
-        self.put_waves(time, track, before, say)?;
+        self.put_waves(time, track, &before, say)?;
         self.screens.say("The sound before");
         Ok(())
     }
@@ -222,7 +222,7 @@ impl Session {
         &mut self,
         time: &mut Millis,
         track: usize,
-        (own, slots, files): ([u16; OWN], [Slot; 2], [SamplePath; 2]),
+        (own, slots, files): &([u16; OWN], [Slot; 2], [SamplePath; 2]),
         say: &mut impl Write,
     ) -> Result<(), &'static str> {
         let start = time.now();
@@ -231,10 +231,10 @@ impl Session {
         let played = (was.kind == WAVETABLE).then_some((was.voicing, was.glide));
         self.empty_track(track, WAVETABLE);
         let to = &mut self.project.tracks[track];
-        to.own = own;
+        to.own = *own;
         (to.voicing, to.glide) = played.unwrap_or((POLY, 0));
         let (card, volume) = files::open_card(time)?;
-        for (n, (slot, file)) in slots.into_iter().zip(files).enumerate() {
+        for (n, (slot, file)) in slots.iter().zip(files).enumerate() {
             if file.as_str().is_empty() {
                 continue;
             }
@@ -245,7 +245,7 @@ impl Session {
                 return Err(why);
             }
             let sample = number as u16 + 1;
-            self.project.tracks[track].slots[n] = Slot { sample, ..slot };
+            self.project.tracks[track].slots[n] = Slot { sample, ..*slot };
         }
         self.loaded(track, time.now().wrapping_sub(start), say);
         Ok(())
