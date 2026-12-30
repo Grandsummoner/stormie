@@ -1,10 +1,12 @@
 //! The microSD card on SDMMC1. Pins and speed are like in stock's disk mode:
 //! four data wires at 24 MHz and always 3.3 V. The card's power is always on.
 //!
-//! `Command` has everything we can send. Two change the card. One writes a single block,
-//! never block 0, and what it writes is up to `proto/src/exfat/write.rs`, which only saves
-//! files. The other writes any blocks, block 0 too, for the computer in microSD mode only
-//! (#103, the user, 2026-12-28). Nothing can erase or lock.
+//! `Command` has everything we can send. Two change the card: one writes a single block,
+//! the other many that follow each other. What saving writes with them is up to
+//! `proto/src/exfat/write.rs`, which only saves files and deletes projects, and it is never
+//! block 0 ([`Card::write_block`], and [`Card::write_blocks`] since #146, the user,
+//! 2026-12-30). Only for the computer in microSD mode may any block be written, block 0 too
+//! ([`Card::write_any`], #103, the user, 2026-12-28). Nothing can erase or lock.
 
 use shokado_proto::card::{block_count, name, Block, BLOCK};
 
@@ -52,6 +54,12 @@ const READ_TIMEOUT_MS: u32 = 500;
 const WRITE_TIMEOUT_MS: u32 = 1_000;
 /// The port counts up to 32 MB. This keeps each read short.
 const MOST_BLOCKS: u32 = 2048;
+/// The most that saving writes in one go: few enough that a slow card is done well within
+/// the time [`wait_for_data`] gives it.
+const MOST_SAVED: usize = 128;
+/// Memory that the card port can read by itself, of what we use: the internal memory that
+/// the stack is in, and the big memory. Not DTCM, and not flash.
+const READABLE: [core::ops::Range<usize>; 2] = [0x2400_0000..0x2408_0000, 0xC000_0000..0xC800_0000];
 
 const TROUBLE: &str = "the card had trouble while reading";
 const WRITE_TROUBLE: &str = "the card had trouble while writing";
@@ -192,6 +200,41 @@ impl Card {
         self.send_blocks(time, Command::Write, block, from as u32, BLOCK as u32)
     }
 
+    /// Whether the card port can read `data` where it is: in memory that it reaches, from a
+    /// multiple of 4.
+    pub fn reads_from(data: &[u8]) -> bool {
+        let from = data.as_ptr() as usize;
+        let end = from.checked_add(data.len());
+        from.is_multiple_of(4)
+            && end.is_some_and(|end| {
+                READABLE
+                    .iter()
+                    .any(|memory| memory.start <= from && end <= memory.end)
+            })
+    }
+
+    /// Write blocks that follow each other, for saving. Not the first one of the card.
+    /// `data` is whole blocks, and [`Card::reads_from`] it.
+    pub fn write_blocks(
+        &self,
+        time: &mut Millis,
+        block: u32,
+        data: &[u8],
+    ) -> Result<(), &'static str> {
+        let count = u32::try_from(data.len() / BLOCK).ok();
+        let behind = count.and_then(|count| block.checked_add(count));
+        let odd = !data.len().is_multiple_of(BLOCK) || !Self::reads_from(data);
+        if block == 0 || odd || behind.is_none_or(|end| end > self.blocks) {
+            return Err("those blocks are not for writing");
+        }
+        let starts = (block..).step_by(MOST_SAVED);
+        for (at, part) in starts.zip(data.chunks(MOST_SAVED * BLOCK)) {
+            let from = core::hint::black_box(part.as_ptr());
+            self.send_blocks(time, Command::WriteMany, at, from as u32, part.len() as u32)?;
+        }
+        Ok(())
+    }
+
     /// Write any blocks, the first of the card too: only for the computer in microSD mode.
     /// `data` is whole blocks, starts at a multiple of 4 and is where the card can read.
     pub fn write_any(
@@ -242,17 +285,21 @@ impl Card {
         write(DMA_CONTROL, 0);
         // Many blocks go on until it is told to stop. After trouble one may still wait.
         let stopped = if many || result.is_err() {
-            send(time, Command::Stop, 0).map(|_| ())
+            send(time, Command::Stop, 0)
         } else {
-            Ok(())
+            Ok(0)
         };
         write(DATA_CONTROL, 0);
         write(CLEAR, ALL_FLAGS);
+        // Also after trouble: it may still be busy with what it got.
+        let ready = wait_until_ready(time, self.address);
         result?;
-        if many {
-            stopped?;
+        // Trouble with the last blocks may only show in the answer to the stop, and is
+        // gone once it has been given.
+        if many && stopped? & CARD_ERRORS != 0 {
+            return Err(WRITE_TROUBLE);
         }
-        wait_until_ready(time, self.address)
+        ready
     }
 
     fn read_some(

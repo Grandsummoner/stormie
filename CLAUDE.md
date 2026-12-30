@@ -76,11 +76,14 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
   converter's (ADC3) registers for it, and switch on its clock. It only measures.
 - If we ever use a debug probe, never remove read protection: it erases the chip.
 - The SD card is only written by `proto/src/exfat/write.rs`, which only saves files and
-  deletes projects (`delete_project`: only files right in `/Projects`, the user, 2026-12-30),
-  except
-  in microSD mode (#103, the user, 2026-12-28): there the PC may write any block, block 0
-  included, and only while the mode is on (`Card::write_any`, from `card_mode.rs`). The
-  user allowed building that on 2026-12-23. Test any change to it on card images
+  deletes projects (`delete_project`: only files right in `/Projects`, the user, 2026-12-30).
+  Saving may write blocks that follow each other in one go (CMD25, the user, 2026-12-30,
+  #146), in the same order as one at a time: never block 0, both ends inside the filesystem,
+  from a multiple of 4 and not from DTCM (`Card::write_blocks`). It hasn't run on a real
+  card yet.
+  The one exception to the above is microSD mode (#103, the user, 2026-12-28): there the PC
+  may write any block, block 0 included, and only while the mode is on (`Card::write_any`,
+  from `card_mode.rs`). The user allowed building that on 2026-12-23. Test any change to it on card images
   (`cargo test`), and tell the user while it hasn't run on a real card.
 - Always tell the user what is tested on the real device and what isn't.
 - Don't tell the user to flash 0.0.1 until hello_world has worked and they have
@@ -384,8 +387,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
 - microSD mode (#103): `proto/src/mass_storage.rs` is the drive, `firmware/src/usb_storage.rs`
   its USB side and `card_mode.rs`, a part of app.rs, the mode. The drive is always there and
   has no card in it outside of the mode.
-- `firmware/src/card.rs`: the SD card. Reads, and writes one block at a time, never block 0
-  (but see microSD mode).
+- `firmware/src/card.rs`: the SD card. Reads, and writes one block at a time or many that
+  follow each other, never block 0 (but see microSD mode).
   The emulator fails on any other command, and on writes outside the tests that expect them.
 - The card's folders (#104): projects in `/Projects`, presets only in `/Presets`
   (`browse::holds`), our own files in `/Shokado`, samples anywhere else. `docs/shokado/ux.md`,

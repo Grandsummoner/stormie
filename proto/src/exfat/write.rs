@@ -39,6 +39,27 @@ const SPLIT_FOLDER: Error = "that folder can't get longer safely: copy it on a c
 
 pub trait DiskWrite: Disk {
     fn write(&mut self, block: u32, data: &Block) -> Result<(), Error>;
+
+    /// Write blocks that follow each other on the card. `data` is whole blocks. A disk that
+    /// can do it in one go does: what is on the card afterwards is the same.
+    fn write_many(&mut self, block: u32, data: &[u8]) -> Result<(), Error> {
+        write_one_by_one(self, block, data)
+    }
+}
+
+/// [`DiskWrite::write_many`] for a disk, or for data, that only goes a block at a time.
+pub fn write_one_by_one(
+    disk: &mut (impl DiskWrite + ?Sized),
+    block: u32,
+    data: &[u8],
+) -> Result<(), Error> {
+    let (blocks, rest) = data.as_chunks::<BLOCK>();
+    if !rest.is_empty() {
+        return Err("only whole blocks can be written");
+    }
+    (block..)
+        .zip(blocks)
+        .try_for_each(|(at, data)| disk.write(at, data))
 }
 
 /// Where a record of a folder is.
@@ -221,6 +242,16 @@ impl Volume {
             return Err(DAMAGED);
         }
         disk.write(block, data)
+    }
+
+    /// [`Volume::put`] for whole blocks that follow each other: all of them inside.
+    fn put_many(&self, disk: &mut impl DiskWrite, block: u32, data: &[u8]) -> Result<(), Error> {
+        let count = u32::try_from(data.len() / BLOCK).map_err(|_| DAMAGED)?;
+        let end = block.checked_add(count);
+        if block < self.start || end.is_none_or(|end| end > self.end) {
+            return Err(DAMAGED);
+        }
+        disk.write_many(block, data)
     }
 
     fn change(
@@ -406,20 +437,41 @@ impl Volume {
         Ok(())
     }
 
-    /// Write `data` into the chain that starts at `first`.
+    /// Write `data` into the chain that starts at `first`. Clusters that follow each other
+    /// on the card are written together.
     fn fill(&self, disk: &mut impl DiskWrite, first: u32, data: &[u8]) -> Result<(), Error> {
         let mut cluster = first;
         let each = self.blocks_per_cluster as usize * BLOCK;
-        for (n, part) in data.chunks(each).enumerate() {
-            if n > 0 {
-                cluster = self.table(disk, cluster)?;
-            }
+        let mut rest = data;
+        while !rest.is_empty() {
             let start = self.block_of(cluster)?;
-            for (block, bytes) in (start..).zip(part.chunks(BLOCK)) {
-                let mut whole = [0; BLOCK];
-                whole[..bytes.len()].copy_from_slice(bytes);
-                self.put(disk, block, &whole)?;
+            let mut len = each.min(rest.len());
+            while len < rest.len() {
+                let next = self.table(disk, cluster)?;
+                let follows = cluster.checked_add(1) == Some(next);
+                cluster = next;
+                if !follows {
+                    break;
+                }
+                len += each.min(rest.len() - len);
             }
+            let (run, after) = rest.split_at(len);
+            self.write_run(disk, start, run)?;
+            rest = after;
+        }
+        Ok(())
+    }
+
+    /// Write `data` from the block `start` on, with zeros behind it up to a whole block.
+    fn write_run(&self, disk: &mut impl DiskWrite, start: u32, data: &[u8]) -> Result<(), Error> {
+        let (whole, tail) = data.as_chunks::<BLOCK>();
+        if !whole.is_empty() {
+            self.put_many(disk, start, whole.as_flattened())?;
+        }
+        if !tail.is_empty() {
+            let mut last = [0; BLOCK];
+            last[..tail.len()].copy_from_slice(tail);
+            self.put(disk, start + whole.len() as u32, &last)?;
         }
         Ok(())
     }

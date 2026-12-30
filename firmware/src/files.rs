@@ -7,7 +7,9 @@ use core::ptr::addr_of_mut;
 use shokado_proto::beeps::Frame;
 use shokado_proto::card::{Block, BLOCK};
 use shokado_proto::crc32_more;
-use shokado_proto::exfat::{find_run, Disk, DiskWrite, Entry, Folder, Name, Run, Volume};
+use shokado_proto::exfat::{
+    find_run, write_one_by_one, Disk, DiskWrite, Entry, Folder, Name, Run, Volume,
+};
 use shokado_proto::wav::{self, Player};
 
 use crate::card::Card;
@@ -53,7 +55,8 @@ impl<'a> CardDisk<'a> {
         self.time.now()
     }
 
-    /// For a card that was just started, which may be another one.
+    /// For a card that was just started, which may be another one, or before many blocks
+    /// are written.
     fn forget(&mut self) {
         self.kept.numbers = [None; 2];
     }
@@ -94,6 +97,16 @@ impl DiskWrite for CardDisk<'_> {
         }
         watchdog::feed();
         self.card.write_block(self.time, block, data)
+    }
+
+    fn write_many(&mut self, block: u32, data: &[u8]) -> Result<(), &'static str> {
+        // One block, or memory that the card can't read by itself: copied, one at a time.
+        if data.len() <= BLOCK || !Card::reads_from(data) {
+            return write_one_by_one(self, block, data);
+        }
+        self.forget();
+        watchdog::feed();
+        self.card.write_blocks(self.time, block, data)
     }
 }
 
