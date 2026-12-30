@@ -2401,8 +2401,8 @@ impl Engine {
         let room = self.room.as_deref_mut();
         let back = self.returns.give(project, &mut self.block, line, room);
         for (place, back) in [REVERB_METER, DELAY_METER].into_iter().zip(back) {
-            for side in &mut self.levels[place] {
-                *side = side.max(back);
+            for (level, back) in self.levels[place].iter_mut().zip(back) {
+                *level = level.max(back);
             }
         }
         self.run_chain(project, TRACKS);

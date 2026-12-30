@@ -104,27 +104,33 @@ impl<const N: usize> Returns<N> {
     }
 
     /// Add what comes back to `block`, and forget what was taken for this piece. Returns the
-    /// loudest moment of what came back from the reverb and from the delay.
+    /// loudest moment of what came back from the reverb and from the delay, left and right.
     pub fn give(
         &mut self,
         project: &Project,
         block: &mut [[f32; 2]; N],
         line: Option<&mut [i16]>,
         room: Option<&mut [f32]>,
-    ) -> [f32; 2] {
+    ) -> [[f32; 2]; 2] {
         let [level, size, tone, echo, time, feedback] = project.sends.returns;
         let moments = N as u32;
-        let mut heard = [0.0f32; 2];
+        let mut heard = [[0.0f32; 2]; 2];
         if let Some(room) = room.filter(|_| self.reverb_runs.awake) {
             self.reverb.run(size, tone, &mut self.reverb_in, room);
             let level = part(level);
             for (out, back) in block.iter_mut().zip(&self.reverb_in) {
-                heard[0] = heard[0].max(back[0].abs()).max(back[1].abs());
+                heard[0] = [
+                    heard[0][0].max(back[0].abs()),
+                    heard[0][1].max(back[1].abs()),
+                ];
                 out[0] += back[0] * level;
                 out[1] += back[1] * level;
             }
             let sending = project.sends.reverb != [0; TRACKS];
-            if !self.reverb_runs.goes_on(sending, heard[0], moments) {
+            if !self
+                .reverb_runs
+                .goes_on(sending, heard[0][0].max(heard[0][1]), moments)
+            {
                 self.reverb = reverb::State::NONE;
             }
             self.reverb_in = [[0.0; 2]; N];
@@ -140,17 +146,23 @@ impl<const N: usize> Returns<N> {
             self.delay
                 .send_delay(insert, project.tempo, &mut self.delay_in, line);
             for (out, back) in block.iter_mut().zip(&self.delay_in) {
-                heard[1] = heard[1].max(back[0].abs()).max(back[1].abs());
+                heard[1] = [
+                    heard[1][0].max(back[0].abs()),
+                    heard[1][1].max(back[1].abs()),
+                ];
                 out[0] += back[0];
                 out[1] += back[1];
             }
             let sending = project.sends.delay != [0; TRACKS];
-            if !self.delay_runs.goes_on(sending, heard[1], moments) {
+            if !self
+                .delay_runs
+                .goes_on(sending, heard[1][0].max(heard[1][1]), moments)
+            {
                 self.delay = effects::State::NONE;
             }
             self.delay_in = [[0.0; 2]; N];
         }
-        [heard[0] * part(level), heard[1]]
+        [heard[0].map(|side| side * part(level)), heard[1]]
     }
 }
 
@@ -175,8 +187,8 @@ mod tests {
         while returns.delay_runs.awake {
             let mut block = [[0.0; 2]; PIECE];
             let back = returns.give(&project, &mut block, Some(&mut line), Some(&mut room));
-            assert!(!returns.reverb_runs.awake && back[0] == 0.0);
-            loudest = loudest.max(back[1]);
+            assert!(!returns.reverb_runs.awake && back[0] == [0.0; 2]);
+            loudest = loudest.max(back[1][0]).max(back[1][1]);
             blocks += 1;
             assert!(blocks < 60 * RATE / PIECE as u32, "never sleeps");
         }
