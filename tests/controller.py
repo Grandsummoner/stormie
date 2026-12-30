@@ -28,11 +28,14 @@ from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_READ
 LOCK = [(FLASH + 0x0C, 1), (FLASH + 0x18, 1), (FLASH + 0x04, 0), (FLASH + 0x08, 0)]
 # The bento's pins that are ours, by port. PF10 and others go to the QSPI chip.
 OUR_PINS = {
-    "A": {6, 7, 15}, "B": {1, 4, 5, 8}, "C": {4, 5, 10, 12}, "D": {5}, "E": {10, 11, 12}, "G": {11}, "I": {1, 2, 3, 4},
+    "A": {6, 7, 15}, "B": {1, 4, 5, 8}, "C": {4, 5, 10, 12}, "D": {5}, "E": {3, 4, 5, 6, 10, 11, 12}, "G": {11}, "I": {1, 2, 3, 4},
 }
 FIRMWARE = image.ROOT / "target/shokado-controller.bin"
 STOCK_FILE = image.STOCK / "bento2.bin"
 BYTE_US = 11  # the main chip sends at 0.75 MHz
+# The way for sound to the main chip and back (#79), allowed by the user on 2026-12-30: the
+# audio port, the second set of streams and what tells them when to move.
+SAI1, DMA2, DMAMUX1 = 0x40015800, 0x40020400, 0x40020800
 
 
 class Ours(Chip):
@@ -142,6 +145,7 @@ def test_not_locked():
 def test_touches_only_its_own():
     chip = Ours()
     allowed = [(RCC, 0x100), (ADC, 0x400), (SPI1, 0x60), (SPI2, 0x60), (SPI3, 0x60), (0xE000E000, 0x1000)]
+    allowed += [(SAI1, 0x400), (DMA2, 0x400), (DMAMUX1, 0x400)]
     allowed += [(GPIO + (ord(port) - 65) * 0x400, 0x28) for port in OUR_PINS]
     for addr, value in chip.writes[4:]:
         if addr == PWR + 0x0C:
@@ -169,6 +173,7 @@ def test_power_on():
 def test_clocked_first():
     """Without its clock a part ignores what is written to it."""
     clocks = {ADC: (0xD8, 5), SPI1: (0xF0, 12), SPI2: (0xE8, 14), SPI3: (0xE8, 15)}
+    clocks |= {SAI1: (0xF0, 22), DMA2: (0xD8, 1), DMAMUX1: (0xD8, 1)}
     clocks |= {GPIO + port * 0x400: (0xE0, port) for port in range(11)}
     on = {}
     for addr, value in Ours().writes:

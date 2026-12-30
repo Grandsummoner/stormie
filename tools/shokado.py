@@ -507,7 +507,7 @@ def second(port, path):
 
 def main():
     args = sys.argv[1:]
-    simple, with_value = ("hello", "info", "reboot", "charger", "screen", "memory", "card"), ("color", "light")
+    simple, with_value = ("hello", "info", "reboot", "charger", "screen", "memory", "card", "loopback"), ("color", "light")
     watched = ("touch", "controls")
     good = args and (
         (args[0] in simple and len(args) == 1)

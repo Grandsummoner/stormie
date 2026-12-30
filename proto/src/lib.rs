@@ -34,6 +34,7 @@ pub mod instrument;
 pub mod json;
 pub mod kit;
 pub mod limiter;
+pub mod loopback;
 pub mod mass_storage;
 pub mod midi;
 pub mod midi_clock;
@@ -149,6 +150,8 @@ pub enum Command {
     Open(Path),
     /// Show the battery charger's registers.
     Charger,
+    /// Send a pattern to the second chip and see what comes back (#79).
+    Loopback,
     /// Look what the main chip's second core does, and start our program on it if true.
     SecondCore(bool),
     /// Ask a patched second chip for 32 bytes at this address.
@@ -219,6 +222,7 @@ impl LineParser {
             b"reboot" => Some(Command::Reboot),
             b"screen" => Some(Command::Screen),
             b"charger" => Some(Command::Charger),
+            b"loopback" => Some(Command::Loopback),
             b"picture" => Some(Command::Picture),
             b"m4" => Some(Command::SecondCore(false)),
             b"m4 start" => Some(Command::SecondCore(true)),

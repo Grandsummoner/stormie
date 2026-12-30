@@ -174,6 +174,15 @@ impl Sound {
     }
 }
 
+/// Which half of the port gives its clocks to the other port, for loopback.rs. It can only be
+/// set while the port is off, so the sound stops for a moment.
+pub fn give_clocks(time: &mut Millis) {
+    modify(CR1, ON, 0);
+    time.wait_for(CR1, ON, 0);
+    write(SAI1, 1 << 4); // the first half
+    modify(CR1, 0, ON);
+}
+
 /// The outputs, and the moments that the chip plays round and round.
 pub const CHANNELS: usize = OUTPUTS;
 pub const RING: usize = 2 * HALF;

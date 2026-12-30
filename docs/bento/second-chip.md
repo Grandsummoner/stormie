@@ -149,6 +149,28 @@ chooses the half: BF for buttons 0 to 7 and pads 0 to 7, 7F for the others. The 
 buttons, the last three the pads, where the last bit to go out is the blue of the half's first pad,
 then green, red, and the next pad. 0 is lit.
 
+## Sound between the chips
+
+It is how the reverb gets its sound and gives it back. Read from stock's code on both chips, and
+**Seen** with our own: a pattern went to the second chip and came back with every bit right, both
+chips using the pins below.
+
+The main chip makes the audio clocks, on PE4 (frame) and PE5 (bit clock). The second chip takes
+them in on its own PE4 and PE5, so both run in step. Sound goes each way as the main chip's sound
+to the audio chip does: 48 kHz, eight samples of 32 bits in one go.
+
+| Way | Main chip | Second chip |
+|---|---|---|
+| To the second chip | PD11, SAI2 A, sends | PE6, SAI1 A, receives |
+| Back | PG10, SAI2 B, receives | PE3, SAI1 B, sends |
+
+On the main chip SAI2 runs in step with SAI1. PD11 leads to PE6 and PG10 to PE3. Both chips move
+the sound with DMA2. **Seen**
+
+The main chip has to take in each bit on the other clock edge from the one its sound is sent on
+(CKSTR set), or all of it comes back one bit late. In our test what came back was also one sample
+later than a whole number of moments, so one channel on. Why isn't known yet.
+
 ## How we read its bootloader
 
 The second chip's flash can't be reached from the main chip, but `bento2.bin` can read it. So we

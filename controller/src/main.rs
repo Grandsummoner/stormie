@@ -14,6 +14,7 @@
 #![no_main]
 
 mod chip;
+mod echo;
 mod lights;
 mod link;
 mod protection;
@@ -25,6 +26,7 @@ use shokado_proto::controls::{parse_lights, reading};
 use shokado_proto::second_chip::{Knobs, Pads};
 
 use chip::Time;
+use echo::Echo;
 use lights::Lights;
 use link::Link;
 use scan::{Buttons, Scan};
@@ -48,12 +50,14 @@ extern "C" fn main() -> ! {
     for knob in 0..8 {
         knobs.update(knob, &scan.rounds);
     }
+    let mut echo = Echo::start();
     let mut last = time.now();
     let mut lights = Lights::start(last);
     let mut link = Link::start(reading(buttons.poll(), &knobs.angles(), &pushes));
     let mut press = 0;
     loop {
         chip::feed_watchdog();
+        echo.poll();
         let now = time.now();
         scan.poll();
         lights.poll(now);

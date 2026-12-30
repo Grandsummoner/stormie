@@ -21,6 +21,7 @@ mod groove;
 mod handover;
 mod i2c;
 mod load;
+mod loopback;
 mod memory_protection;
 mod midi;
 mod mmio;

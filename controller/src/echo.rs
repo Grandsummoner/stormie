@@ -1,0 +1,110 @@
+//! Sound from the main chip, straight back to it (#79). A first test of the way between the
+//! chips, before anything is done to the sound here.
+//!
+//! The main chip makes the clocks, so nothing happens while its sound doesn't run. One stream
+//! writes what arrives into a buffer, another sends the same buffer back, one round later.
+//! The processor never touches the buffer, so its cache doesn't matter.
+
+use crate::chip::{modify, read, write, Pin};
+
+const AHB1ENR: u32 = 0x5802_44D8;
+const AHB2ENR: u32 = 0x5802_44DC;
+const APB2ENR: u32 = 0x5802_44F0;
+const DMA2_CLOCK: u32 = 1 << 1;
+const SRAM1_CLOCK: u32 = 1 << 29;
+const SAI1_CLOCK: u32 = 1 << 22;
+
+const SAI1: u32 = 0x4001_5800;
+/// The two halves of the port: where the registers of each start.
+const RECEIVES: u32 = SAI1 + 0x04;
+const SENDS: u32 = SAI1 + 0x24;
+const ON: u32 = 1 << 16;
+const TAKES_DMA: u32 = 1 << 17;
+/// 32 bits, and the other side makes the clocks.
+const RECEIVER: u32 = 0xE0 | 0b11;
+/// The same, in step with the receiving half.
+const SENDER: u32 = 0xE0 | 0b10 | 0b01 << 10;
+/// 256 bits, high for the first half.
+const FRAME: u32 = 0x0002_7FFF;
+/// Eight samples of 32 bits.
+const SLOTS: u32 = 0xFFFF_0780;
+/// A moment started too early or too late: the port has to start over.
+const OUT_OF_STEP: u32 = 1 << 5 | 1 << 6;
+
+/// Far longer than a moment.
+const OFF_TRIES: u32 = 100_000;
+
+const DMA2: u32 = 0x4002_0400;
+const DMAMUX: u32 = 0x4002_0800;
+/// Round and round, 32 bits at a time, and before anything else.
+const ROUND: u32 = 0x0003_5500;
+const FROM_MEMORY: u32 = 1 << 6;
+/// In the memory next to the other peripherals, which streams can reach.
+const BUFFER: u32 = 0x3000_0000;
+/// 8 moments of eight samples: 0.17 ms.
+const WORDS: u32 = 8 * 8;
+
+pub struct Echo;
+
+impl Echo {
+    pub fn start() -> Self {
+        modify(AHB1ENR, 0, DMA2_CLOCK);
+        modify(AHB2ENR, 0, SRAM1_CLOCK);
+        modify(APB2ENR, 0, SAI1_CLOCK);
+        read(APB2ENR);
+        // What we send, frame and bit clock, what we get. PE3 to PE6.
+        for number in [3, 4, 5, 6] {
+            Pin(4, number).function(6);
+        }
+        run();
+        Self
+    }
+
+    /// Call often. The main chip stops and starts its clocks, which can put us out of step.
+    pub fn poll(&mut self) {
+        if (read(RECEIVES + 0x14) | read(SENDS + 0x14)) & OUT_OF_STEP != 0 {
+            run();
+        }
+    }
+}
+
+/// From the start, both halves together.
+fn run() {
+    for half in [SENDS, RECEIVES] {
+        modify(half, ON | TAKES_DMA, 0);
+        // It ends with the moment it is in, which never comes if the clocks have stopped.
+        for _ in 0..OFF_TRIES {
+            if read(half) & ON == 0 {
+                break;
+            }
+        }
+    }
+    for (half, mode) in [(RECEIVES, RECEIVER), (SENDS, SENDER)] {
+        write(half, mode);
+        write(half + 0x04, 1 << 3 | 1); // empty its queue, ask at a quarter
+        write(half + 0x08, FRAME);
+        write(half + 0x0C, SLOTS);
+        write(half + 0x18, 0x7F); // forget what went wrong
+    }
+    stream(0, RECEIVES, 87, ROUND);
+    stream(1, SENDS, 88, ROUND | FROM_MEMORY);
+    // The one that waits for the other's clock first.
+    modify(SENDS, 0, TAKES_DMA);
+    modify(SENDS, 0, ON);
+    modify(RECEIVES, 0, TAKES_DMA);
+    modify(RECEIVES, 0, ON);
+}
+
+/// One of DMA2's streams, between a half of the port and the buffer.
+fn stream(number: u32, half: u32, request: u32, how: u32) {
+    let at = DMA2 + 0x10 + number * 0x18;
+    modify(at, 1, 0);
+    while read(at) & 1 != 0 {}
+    write(DMAMUX + (8 + number) * 4, request);
+    write(DMA2 + 0x08, 0x3D << (number * 6)); // its flags
+    write(at + 0x04, WORDS);
+    write(at + 0x08, half + 0x1C);
+    write(at + 0x0C, BUFFER);
+    write(at, how);
+    modify(at, 0, 1);
+}

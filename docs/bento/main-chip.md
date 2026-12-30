@@ -141,7 +141,7 @@ each moment, 12.288 MHz from PLL2. **Seen**
 | PE5 | bit clock |
 | PB2 | samples to the outputs |
 | PE3 | probably the inputs, SAI1 B. **Guess** |
-| PD11, PG10 | SAI2, probably to and from the second chip's reverb. **Guess** |
+| PD11, PG10 | SAI2 A sends to the second chip, SAI2 B receives from it, see [second-chip.md](second-chip.md#sound-between-the-chips). **Read** |
 | PI14 | low resets the sound chip |
 
 It is the biggest single user of power that we found. Measured from USB at about 4.9 V, battery

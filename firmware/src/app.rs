@@ -408,6 +408,7 @@ impl App {
                 self.panel = Panel::start(output, &mut self.link, time);
             }
             Command::Sound(loudness) => self.beep(loudness, time, output, now),
+            Command::Loopback => self.loopback(time, output),
             Command::Color(color) => {
                 self.touch = None;
                 self.stop_sound(time);
@@ -614,6 +615,7 @@ impl App {
                 | Command::Get(_)
                 | Command::Memory(_)
                 | Command::Sound(_)
+                | Command::Loopback
                 | Command::Color(_)
                 | Command::Touch
                 | Command::Controls
@@ -650,6 +652,20 @@ impl App {
 
     fn stop_panel(&mut self, time: &mut Millis) {
         crate::stop_panel(&mut self.panel, &mut self.link, time);
+    }
+
+    /// The sound runs for this, silent, as it makes the clocks.
+    #[inline(never)]
+    fn loopback(&mut self, time: &mut Millis, output: &mut Output) {
+        self.stop_sound(time);
+        self.playing = None;
+        match Sound::start(time) {
+            Ok(_) => crate::loopback::test(time, output),
+            Err(why) => {
+                let _ = write!(output, "# loopback failed: {why}\r\n");
+            }
+        }
+        crate::sound::stop(time);
     }
 
     /// The first eight pads beep.
