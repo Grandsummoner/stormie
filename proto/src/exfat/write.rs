@@ -1,5 +1,5 @@
 //! Writing files. A mistake here can damage the whole card, so it does little: it saves a
-//! file, making its folders as needed, and nothing else is ever changed.
+//! file, making its folders as needed, and deletes a project. Nothing else is ever changed.
 //!
 //! The order keeps what was there if the power goes: first the card is marked as being
 //! changed, then the new data goes into free space, then the folder is made to point at it,
@@ -12,9 +12,14 @@ use super::*;
 /// written in one go.
 pub const SAVE_NAME_MAX: usize = 64;
 
+/// The only folder that anything is deleted from (#110, the user, 2026-12-30).
+pub const PROJECTS_FOLDER: &str = "Projects";
+
 const END: u32 = 0xFFFF_FFFF;
 const DIRTY: u8 = 0b10;
 const RECORD: usize = 32;
+/// In a record's type: it is used.
+const IN_USE: u8 = 0x80;
 /// Records of one file: the file, its stream and up to 17 for the name.
 const SET_MAX: usize = 19;
 /// Type of a record that isn't used, but isn't the end of the folder either.
@@ -27,6 +32,9 @@ const CONTIGUOUS: u8 = 2;
 
 const FULL: Error = "the card is full";
 const SPLIT_FILE: Error = "that file can't be replaced safely: use another name";
+const SPLIT_DELETE: Error = "that file can't be deleted safely: do it on a computer";
+const NOT_THERE: Error = "there is no such project";
+const MARKED: Error = "the card wasn't removed cleanly: check it on a computer first";
 const SPLIT_FOLDER: Error = "that folder can't get longer safely: copy it on a computer";
 
 pub trait DiskWrite: Disk {
@@ -103,7 +111,7 @@ impl Volume {
 
         let boot = disk.read(self.start)?;
         if boot[106] & DIRTY != 0 {
-            return Err("the card wasn't removed cleanly: check it on a computer first");
+            return Err(MARKED);
         }
         let bitmap = self.bitmap(disk)?;
 
@@ -162,6 +170,48 @@ impl Volume {
                 self.add(disk, &bitmap, &mut target, &file)?;
             }
         }
+        self.mark(disk, 0)
+    }
+
+    /// Delete the file `name` of the projects folder. If the power goes, the file is still
+    /// there or it isn't, and at worst its space is lost until a computer checks the card.
+    pub fn delete_project(&self, disk: &mut impl DiskWrite, name: &str) -> Result<(), Error> {
+        check_name(name)?;
+        if disk.read(self.start)?[106] & DIRTY != 0 {
+            return Err(MARKED);
+        }
+        let bitmap = self.bitmap(disk)?;
+        let top = Target {
+            first: self.root,
+            contiguous: false,
+            clusters: self.chain_length(disk, self.root)?,
+            set: None,
+        };
+        let projects = self.look(disk, &top, PROJECTS_FOLDER)?.ok_or(NOT_THERE)?;
+        if !projects.entry.folder {
+            return Err(NOT_THERE);
+        }
+        let folder = Target {
+            first: projects.entry.first,
+            contiguous: projects.entry.contiguous,
+            clusters: self.clusters_of(projects.entry.size)?,
+            set: Some(projects.set),
+        };
+        let found = self.look(disk, &folder, name)?.ok_or(NOT_THERE)?;
+        if found.entry.folder {
+            return Err("that is a folder");
+        }
+        if found.set.split() {
+            return Err(SPLIT_DELETE);
+        }
+        self.mark(disk, DIRTY)?;
+        // All of its records are in one block: gone in one write.
+        self.change(disk, found.set.at[0].block, |data| {
+            for at in &found.set.at[..found.set.len] {
+                data[at.offset] &= !IN_USE;
+            }
+        })?;
+        self.release(disk, &bitmap, &found.entry)?;
         self.mark(disk, 0)
     }
 

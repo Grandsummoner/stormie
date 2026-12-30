@@ -786,3 +786,83 @@ fn a_card_without_presets_shows_an_empty_folder() {
         assert_eq!((shelf.count, browser.folder()), (0, FOLDER));
     }
 }
+
+fn delete(card: &mut Ram, name: &str) -> Result<(), Error> {
+    Volume::mount(card)?.delete_project(card, name)
+}
+
+#[test]
+fn a_project_is_deleted_and_nothing_else() {
+    let mut disk = card("delete", 16, "4K");
+    let kept = content(1, 9000);
+    save(&mut disk, "/Projects", "Kept.shk", &kept).unwrap();
+    save(
+        &mut disk,
+        "/Projects",
+        "A rather long name of a project.shk",
+        &content(2, 20_000),
+    )
+    .unwrap();
+    save(&mut disk, "/Projects", "Empty.shk", &[]).unwrap();
+    save(&mut disk, "/Shokado", "Kept.shk", &kept).unwrap();
+    for name in ["a rather long name of a project.SHK", "Empty.shk"] {
+        delete(&mut disk, name).unwrap();
+        assert_eq!(read_file(&mut disk, &format!("/Projects/{name}")), None);
+        fsck(&disk, "delete");
+        assert_eq!(delete(&mut disk, name), Err(NOT_THERE));
+    }
+    assert_eq!(
+        read_file(&mut disk, "/Projects/Kept.shk"),
+        Some(kept.clone())
+    );
+    assert_eq!(read_file(&mut disk, "/Shokado/Kept.shk"), Some(kept));
+    // Its room is used again.
+    let new = content(3, 20_000);
+    save(&mut disk, "/Projects", "New.shk", &new).unwrap();
+    assert_eq!(read_file(&mut disk, "/Projects/New.shk"), Some(new));
+    fsck(&disk, "delete2");
+}
+
+#[test]
+fn only_a_project_can_be_deleted() {
+    let mut disk = card("delete-not", 16, "4K");
+    assert_eq!(
+        delete(&mut disk, "Kit.shk"),
+        Err(NOT_THERE),
+        "no folder yet"
+    );
+    save(&mut disk, "/", "Kit.shk", &content(1, 100)).unwrap();
+    save(&mut disk, "/Projects/Kit.shk", "inside", &content(2, 100)).unwrap();
+    let before = disk.data.clone();
+    assert!(delete(&mut disk, "Kit.shk").is_err(), "a folder");
+    assert!(delete(&mut disk, "../Kit.shk").is_err(), "not a name");
+    assert_eq!(delete(&mut disk, "inside"), Err(NOT_THERE));
+    assert_eq!(disk.data, before);
+}
+
+#[test]
+fn power_going_while_deleting_keeps_the_others() {
+    let mut start = card("delete-cut", 16, "4K");
+    let gone = content(1, 30_000);
+    let kept = content(2, 9000);
+    save(&mut start, "/Projects", "Gone.shk", &gone).unwrap();
+    save(&mut start, "/Projects", "Kept.shk", &kept).unwrap();
+    for cut in 0.. {
+        let mut disk = start.clone();
+        disk.left = cut;
+        let done = delete(&mut disk, "Gone.shk").is_ok();
+        disk.left = usize::MAX;
+        let there = read_file(&mut disk, "/Projects/Gone.shk");
+        assert!(there.is_none() || there == Some(gone.clone()), "cut {cut}");
+        assert_eq!(
+            read_file(&mut disk, "/Projects/Kept.shk"),
+            Some(kept.clone())
+        );
+        // At worst space is lost, and a computer can put the card right.
+        check_bitmap(&mut repair(&disk, "delete-cut"), false);
+        if done {
+            fsck(&disk, "delete-cut");
+            return;
+        }
+    }
+}

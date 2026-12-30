@@ -71,7 +71,9 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 - Chip temperature (allowed on 2026-12-27): `firmware/src/temperature.rs` may write the third
   converter's (ADC3) registers for it, and switch on its clock. It only measures.
 - If we ever use a debug probe, never remove read protection: it erases the chip.
-- The SD card is only written by `proto/src/exfat/write.rs`, which only saves files, except
+- The SD card is only written by `proto/src/exfat/write.rs`, which only saves files and
+  deletes projects (`delete_project`: only files right in `/Projects`, the user, 2026-12-30),
+  except
   in microSD mode (#103, the user, 2026-12-28): there the PC may write any block, block 0
   included, and only while the mode is on (`Card::write_any`, from `card_mode.rs`). The
   user allowed building that on 2026-12-23. Test any change to it on card images
@@ -228,6 +230,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | USB MIDI controller plugged into the bento (#58), build of `midi` loaded over USB | **Not tried with a controller**, 2026-12-30. With nothing plugged in the port reports that, and the screen looks normal with the changed pixel clock (reported by the user). Logic tested on the PC against a made-up keyboard, the register code not at all |
 | MIDI clock in and out (#73), build of `midi` loaded over USB | **Not tried with any gear**, 2026-12-30. Following works on the bento with a clock sent from the computer (test command): Start and Stop, 100.0 BPM from 100 sent. Sending only against a made-up keyboard. See `docs/shokado/ux.md`, MIDI clock |
 | microSD mode (#103), build of `midi` loaded over USB, on a Linux PC | **Works**, 2026-12-30: the PC mounts the card (15.7 GB exFAT), 166 files read back identical to their backup at about 5 MB/s, 31 MB of new files written in 17 s and the same after a remount, `fsck.exfat` found nothing new (only the bootloader's `TESTDATA.BIN`). Ejecting ends the mode and the last project reopens. The user saw that Linux's "safely remove" left the mode on: a plain stop counts as eject since then, not tried on the bento. That "safely remove" also takes the serial port and sound away until the cable is plugged in again. Not tried: Windows, macOS, the Left button by hand, unplugging while writing |
+| Delete on the Load screen (#110), build of `midi` loaded over USB | **Works**, 2026-12-30, driven from the PC: two test projects deleted, one of them the open one. It became "New project", `system.json` forgot it, `fsck.exfat` found nothing new and the other files were as before. Not tried by hand. The list shows the first 16 projects only |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.

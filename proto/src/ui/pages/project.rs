@@ -186,6 +186,10 @@ impl Ui {
             let at = Rect::new(24, 70, 600, 40);
             canvas.text(at, "None saved yet", Face::B26, DIM, Align::Left);
         }
+        // Far from Load, so that neither is hit for the other.
+        let delete = Rect::new(4, 390, 152, 46);
+        let label = ("Delete", Face::S22);
+        self.push_button(canvas, delete, label, Style::Danger, Tap::Delete);
         let cancel = Rect::new(964, 390, 152, 46);
         let label = ("Cancel", Face::S22);
         self.push_button(canvas, cancel, label, Style::Plain, Tap::Done);

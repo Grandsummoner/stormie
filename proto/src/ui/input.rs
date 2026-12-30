@@ -665,6 +665,9 @@ impl Ui {
                 (self.view, self.request) = (View::Load, Some(Request::Projects));
             }
             Tap::Load if self.project_count > 0 => self.leave_for(Request::Open(self.project_at)),
+            Tap::Delete if self.project_count > 0 => {
+                self.asking = Some(Request::Delete(self.project_at));
+            }
             Tap::New => self.leave_for(Request::New),
             Tap::Idea if self.idea => self.request = Some(Request::Idea),
             Tap::Idea => self.leave_for(Request::Idea),

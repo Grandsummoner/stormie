@@ -193,6 +193,8 @@ struct Changes {
     /// Kept work was brought back and isn't saved yet: it differs from the card, and the
     /// recovery file holds it until it is saved.
     recovered: bool,
+    /// Its file was deleted: it counts as never saved.
+    deleted: bool,
     /// The project is a random idea (#88), and whether nothing was done to it since.
     idea: bool,
     untouched: bool,
@@ -208,7 +210,7 @@ impl Changes {
         self.at += CHECK;
         if self.at >= words {
             let same = *self.saved.get_or_insert(self.sum) == self.sum;
-            self.changed = !same || self.recovered || self.idea;
+            self.changed = !same || self.recovered || self.deleted || self.idea;
             self.untouched = self.idea && same;
             (self.at, self.sum) = (0, 0);
         }
@@ -642,6 +644,7 @@ impl Session {
         }
         match request {
             Request::Projects => self.list_projects(time),
+            Request::Delete(number) => self.delete_project(time, number, say),
             Request::Open(number) => {
                 let mut name = Label::EMPTY;
                 let found = self.screens.project_at(number).ok_or("no such project")?;

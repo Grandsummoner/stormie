@@ -246,6 +246,18 @@ impl Ui {
                     ("Dev mode", Tap::Answer(true)),
                 ],
             );
+        } else if let Some(Request::Delete(number)) = self.asking {
+            let name = self.project_at(number).unwrap_or("it");
+            let title = text(format_args!("Delete {name}?"));
+            self.draw_question(
+                canvas,
+                title.as_str(),
+                "It can't be brought back. Its samples stay on the card.",
+                &[
+                    ("Keep it", Tap::Answer(false)),
+                    ("Delete", Tap::Answer(true)),
+                ],
+            );
         } else if self.asking.is_some() {
             self.draw_question(
                 canvas,

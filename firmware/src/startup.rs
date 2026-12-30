@@ -97,6 +97,44 @@ impl Session {
         Ok(())
     }
 
+    /// Delete a project of the list (#110). The open one stays, as one that was never
+    /// saved, and one that was to open at the next start is not looked for then.
+    #[inline(never)]
+    pub(super) fn delete_project(
+        &mut self,
+        time: &mut Millis,
+        number: usize,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        let mut name = Label::EMPTY;
+        let found = self.screens.project_at(number).ok_or("no such project")?;
+        let _ = name.write_str(found);
+        let mut file = [0; 64];
+        let file = file_name(&mut file, name.as_str())?;
+        watchdog::feed();
+        let (card, volume) = files::open_card(time)?;
+        let mut disk = CardDisk::new(&card, time);
+        volume.delete_project(&mut disk, file)?;
+        // The card doesn't tell capitals apart, so neither do we.
+        if self
+            .screens
+            .project_name()
+            .eq_ignore_ascii_case(name.as_str())
+        {
+            (self.changes.deleted, self.changes.changed) = (true, true);
+            self.screens.set_project("", true);
+        }
+        let last = self.screens.extras.last_project;
+        if self.settings_read && last.as_str().eq_ignore_ascii_case(name.as_str()) {
+            self.screens.extras.last_project = Label::EMPTY;
+            self.write_system(time, say)?;
+        }
+        self.list_projects(time)?;
+        self.screens.say("Deleted");
+        let _ = write!(say, "# groove ok: deleted {PROJECTS}/{file}\r\n");
+        Ok(())
+    }
+
     /// After a project was opened or saved: it is the one to start with next time.
     pub(super) fn remember(&mut self, time: &mut Millis, say: &mut impl Write) {
         let mut name = Label::EMPTY;

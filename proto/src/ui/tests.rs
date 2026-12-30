@@ -337,6 +337,25 @@ fn microsd_mode_saves_first_if_asked_to() {
 }
 
 #[test]
+fn deleting_a_project_is_asked_about() {
+    let mut setup = Setup::new();
+    setup.ui.set_projects(["One", "Two"].into_iter());
+    setup.press(PROJ);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::ShowLoad);
+    assert_eq!(setup.ui.take_request(), Some(Request::Projects));
+    setup.press(buttons::DOWN);
+    setup.tap(Tap::Delete);
+    setup.tap(Tap::Answer(false));
+    assert_eq!(setup.ui.take_request(), None, "kept");
+    setup.tap(Tap::Delete);
+    // Moving on in the list while it asks doesn't change what was asked about.
+    setup.press(buttons::UP);
+    setup.tap(Tap::Answer(true));
+    assert_eq!(setup.ui.take_request(), Some(Request::Delete(1)));
+}
+
+#[test]
 fn unsaved_changes_are_asked_about() {
     let mut setup = Setup::new();
     setup.ui.set_projects(["One", "Two"].into_iter());

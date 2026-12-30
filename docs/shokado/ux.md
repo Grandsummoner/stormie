@@ -961,6 +961,12 @@ the scale's notes, volume, and what is in it. The menu has new, load, save, save
 template and rename. Leaving a project with unsaved changes asks first: save, don't save or cancel.
 A project that opens without some of its samples says how many and names them, until OK is tapped.
 
+**Delete**, on the Load screen, takes the highlighted project off the card (#110), after asking
+with its name. Only projects, and only from `/Projects`: their samples stay. It can't be undone.
+The open project can be deleted too: it stays open and counts as never saved, and the next start
+doesn't look for it. A project whose records a computer split over two blocks of the card is left
+alone, with a note to delete it on a computer.
+
 What the groovebox opens with (#74, decided on 2026-12-27; on the bento since 2026-12-28)
 is chosen on the System settings, "Start with": Empty, Last project (the usual one) or
 Template. "Save as template" in the Proj menu makes the template, which opens as a new
