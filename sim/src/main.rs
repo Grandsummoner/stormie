@@ -80,6 +80,7 @@ fn serve(request: Request, ui: &mut Ui, machine: &mut Machine) {
         }
         Request::SaveSystem => "Pad settings are only kept on the bento".to_string(),
         Request::Delete(_) => "Projects are only deleted on the bento".to_string(),
+        Request::Rename => "Projects are only renamed on the bento".to_string(),
         Request::CardMode => "microSD mode is only on the bento".to_string(),
         Request::Idea => "Random ideas are only made on the bento".to_string(),
         Request::ExportStems | Request::NextStem => {
