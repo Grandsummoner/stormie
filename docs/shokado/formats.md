@@ -193,7 +193,7 @@ to 51 for pad 16, and on up to 99 for a sampler's slice 64.
 
 **Scenes and song.** `mixes` has the mix that a scene remembers: `scene`, `saved`, `muted` (a
 bit for each track), `keeps`, `when`, `with`, `over`, `fill`, and `volume` and `pan` for the 8
-tracks. `loop` is the first and the last part that the song repeats, a last of 0 being the
+tracks. A scene that kept the effects has `reverb`, `delay`, `eq` and `inserts` too. `loop` is the first and the last part that the song repeats, a last of 0 being the
 song's end.
 
 **Effects.** `inserts` lists them: `track` (9 is the master) and `insert` with `slot` (1 or 2),

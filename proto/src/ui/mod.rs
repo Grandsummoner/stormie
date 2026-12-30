@@ -46,7 +46,7 @@ pub use lights::Lit;
 use looks::Look;
 use presets::Browser;
 pub use presets::{Entry, Listing, Trial, BESIDE, ENTRIES};
-pub use scenes::{SceneSound, COMES_IN};
+pub use scenes::COMES_IN;
 
 pub const WIDTH: usize = 1280;
 pub const HEIGHT: usize = 480;
@@ -218,7 +218,6 @@ pub struct Extras {
     pub highest: [u16; 16],
     pub track_names: [Text; TRACKS],
     pub scene_names: [Text; SCENES],
-    pub scene_sounds: [SceneSound; SCENES],
     /// Loudness of the headphones, in percent.
     pub master: u8,
     /// And of Out 1 to 3.
@@ -796,7 +795,6 @@ unsafe fn write_extras(at: *mut Extras) {
         apart: [],
         track_names: [Text::EMPTY; TRACKS],
         scene_names: [Text::EMPTY; SCENES],
-        scene_sounds: [SceneSound::EMPTY; SCENES],
         master: 100,
         outputs: [100; 3],
         brightness: 50,
@@ -1035,7 +1033,6 @@ impl Ui {
         self.split = split::Split::NONE;
         (self.muted, self.soloed) = (0, 0);
         (self.coming, self.song_part) = (None, None);
-        self.extras.scene_sounds = [SceneSound::EMPTY; SCENES];
         self.chosen = Default::default();
         self.missing = which_are_missing(studio);
         for (number, track) in studio.project.tracks.iter().enumerate() {

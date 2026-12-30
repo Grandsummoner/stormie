@@ -369,6 +369,9 @@ fn write_scenes(project: &Project, to: &mut impl Write) -> fmt::Result {
         numbers(&mix.volume, to)?;
         to.write_str(", \"pan\": ")?;
         numbers(&mix.pan, to)?;
+        if mix.sound.kept != 0 {
+            write_scene_sound(&mix.sound, to)?;
+        }
         to.write_char('}')?;
     }
     to.write_str("],\n")
@@ -406,11 +409,25 @@ fn write_insert(slot: usize, insert: &Insert, to: &mut impl Write) -> fmt::Resul
     )
 }
 
-/// The inserts, a list for each track and one for the master, and the sends' returns.
-fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
-    to.write_str("\"inserts\": [")?;
+/// The effects that a scene brings back.
+fn write_scene_sound(sound: &SceneSound, to: &mut impl Write) -> fmt::Result {
+    to.write_str(", \"reverb\": ")?;
+    numbers(&sound.reverb, to)?;
+    to.write_str(", \"delay\": ")?;
+    numbers(&sound.delay, to)?;
+    to.write_str(", \"eq\": [")?;
+    for (n, value) in sound.eq.as_flattened().iter().enumerate() {
+        let between = if n == 0 { "" } else { ", " };
+        write!(to, "{between}{value}")?;
+    }
+    to.write_str("], \"inserts\": [")?;
+    write_inserts(&sound.inserts, to)?;
+    to.write_char(']')
+}
+
+fn write_inserts(inserts: &[[Insert; 2]; TRACKS + 1], to: &mut impl Write) -> fmt::Result {
     let mut between = Commas::default();
-    for (place, chain) in project.inserts.iter().enumerate() {
+    for (place, chain) in inserts.iter().enumerate() {
         for (slot, insert) in chain.iter().enumerate() {
             if insert.kind == 0 {
                 continue;
@@ -422,6 +439,13 @@ fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
             to.write_char('}')?;
         }
     }
+    Ok(())
+}
+
+/// The inserts, a list for each track and one for the master, and the sends' returns.
+fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
+    to.write_str("\"inserts\": [")?;
+    write_inserts(&project.inserts, to)?;
     to.write_str("],\n\"returns\": {")?;
     for (name, value) in RETURNS.iter().zip(project.sends.returns) {
         write!(to, "\"{name}\": {value}, ")?;

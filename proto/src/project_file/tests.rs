@@ -100,6 +100,16 @@ fn there_and_back() {
         gate: 100,
     };
     let mix = &mut project.mixes[15];
+    mix.sound.kept = 1;
+    mix.sound.reverb[1] = 40;
+    mix.sound.delay[7] = 12;
+    mix.sound.eq[8] = [-100, 4, 100];
+    mix.sound.inserts[8][1] = Insert {
+        kind: crate::effects::TAPE,
+        on: true,
+        settings: [1, 2, 3, 4],
+        ..Insert::EMPTY
+    };
     (
         mix.saved,
         mix.muted,

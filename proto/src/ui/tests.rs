@@ -411,15 +411,18 @@ fn a_scenes_mix_is_the_projects() {
     let mut setup = Setup::new();
     setup.project.tracks[2].volume = 40;
     setup.project.tracks[2].pan = -30;
+    setup.project.sends.reverb[2] = 70;
     setup.with(|ui, studio| ui.keep_sound(1, studio.project));
     setup.project.tracks[2].volume = 100;
     setup.project.tracks[2].pan = 0;
+    setup.project.sends.reverb[2] = 0;
     // As after opening the saved project: the screens are new.
     setup.with(|ui, studio| ui.opened(studio));
     setup.with(|ui, studio| ui.launch_scene(1, studio));
     setup.with(|ui, studio| ui.follow(studio));
     let track = &setup.project.tracks[2];
     assert_eq!((track.volume, track.pan), (40, -30));
+    assert_eq!(setup.project.sends.reverb[2], 70);
 }
 
 #[test]

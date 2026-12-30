@@ -1,5 +1,5 @@
 //! A scene is more than its patterns: it can remember how the mix sounds, and says how it
-//! comes in. The effects' part of the mix isn't saved in the project.
+//! comes in.
 
 use super::canvas::*;
 use super::draw::Style;
@@ -49,26 +49,6 @@ fn with_name(mix: &SceneMix) -> Text {
 /// What a scene can keep of the sound.
 pub(super) const KEPT: [&str; 3] = ["Mutes", "Levels", "Effects"];
 
-/// What a scene found on the effects, which don't sound yet and aren't saved. The rest of
-/// its mix is the project's, see [`SceneMix`].
-#[derive(Debug, Clone, Copy)]
-pub struct SceneSound {
-    /// The effects were kept since the project was opened.
-    kept: bool,
-    sends: [u8; TRACKS],
-    delays: [u8; TRACKS],
-    inserts: [[Insert; 2]; TRACKS + 1],
-}
-
-impl SceneSound {
-    pub const EMPTY: Self = Self {
-        kept: false,
-        sends: [0; TRACKS],
-        delays: [0; TRACKS],
-        inserts: [[Insert::EMPTY; 2]; TRACKS + 1],
-    };
-}
-
 impl Ui {
     /// Remember the mix as it is now in this scene.
     pub fn keep_sound(&mut self, scene: usize, project: &mut Project) {
@@ -77,11 +57,13 @@ impl Ui {
         mix.muted = self.muted;
         mix.volume = core::array::from_fn(|track| project.tracks[track].volume);
         mix.pan = core::array::from_fn(|track| project.tracks[track].pan);
-        let extras = &mut self.extras;
-        let sound = &mut extras.scene_sounds[scene];
-        (sound.sends, sound.delays) = (project.sends.reverb, project.sends.delay);
-        sound.inserts = project.inserts;
-        sound.kept = true;
+        mix.sound = SceneSound {
+            kept: 1,
+            reverb: project.sends.reverb,
+            delay: project.sends.delay,
+            eq: project.sends.eq,
+            inserts: project.inserts,
+        };
     }
 
     fn bring_back(&mut self, scene: usize, project: &mut Project) {
@@ -98,12 +80,11 @@ impl Ui {
                 (track.volume, track.pan) = (mix.volume[number], mix.pan[number]);
             }
         }
-        // Only what was kept since the project was opened: a saved scene doesn't have them.
-        let sound = self.extras.scene_sounds[scene];
-        if mix.keeps(2) && sound.kept {
+        if mix.keeps(2) && mix.sound.kept != 0 {
             self.hands.brought_back();
-            (project.sends.reverb, project.sends.delay) = (sound.sends, sound.delays);
-            project.inserts = sound.inserts;
+            let sound = mix.sound;
+            (project.sends.reverb, project.sends.delay) = (sound.reverb, sound.delay);
+            (project.sends.eq, project.inserts) = (sound.eq, sound.inserts);
         }
     }
 

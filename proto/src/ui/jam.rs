@@ -132,7 +132,7 @@ impl Ui {
         let mut parts = 0;
         let mut short = false;
         for run in &self.jam.runs[..self.jam.count] {
-            let Some(scene) = scene_of(&mut self.extras, studio.project, run.patterns) else {
+            let Some(scene) = scene_of(studio.project, run.patterns) else {
                 short = true;
                 break;
             };
@@ -165,7 +165,7 @@ impl Ui {
 }
 
 /// The scene with these patterns, or a new one. None when there is no room.
-fn scene_of(extras: &mut Extras, project: &mut Project, patterns: Patterns) -> Option<usize> {
+fn scene_of(project: &mut Project, patterns: Patterns) -> Option<usize> {
     let count = usize::from(project.scene_count).min(SCENES);
     if let Some(there) = project.scenes[..count]
         .iter()
@@ -177,7 +177,6 @@ fn scene_of(extras: &mut Extras, project: &mut Project, patterns: Patterns) -> O
     project.scenes[free] = patterns;
     // It only picks patterns: it brings no mix or effects with it.
     project.mixes[free] = SceneMix::EMPTY;
-    extras.scene_sounds[free] = SceneSound::EMPTY;
     project.scene_count += 1;
     Some(free)
 }

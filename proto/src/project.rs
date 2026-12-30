@@ -580,6 +580,30 @@ pub struct SceneMix {
     pub fill: u8,
     pub volume: [u8; TRACKS],
     pub pan: [i8; TRACKS],
+    /// The effects as the scene found them.
+    pub sound: SceneSound,
+}
+
+/// What a scene keeps of the effects: the sends, the EQ and the inserts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(C)]
+pub struct SceneSound {
+    /// The effects were kept.
+    pub kept: u8,
+    pub reverb: [u8; TRACKS],
+    pub delay: [u8; TRACKS],
+    pub eq: [[i8; 3]; TRACKS + 1],
+    pub inserts: [[Insert; 2]; TRACKS + 1],
+}
+
+impl SceneSound {
+    pub const EMPTY: Self = Self {
+        kept: 0,
+        reverb: [0; TRACKS],
+        delay: [0; TRACKS],
+        eq: [[0; 3]; TRACKS + 1],
+        inserts: [[Insert::EMPTY; 2]; TRACKS + 1],
+    };
 }
 
 impl SceneMix {
@@ -593,6 +617,7 @@ impl SceneMix {
         fill: 1,
         volume: [100; TRACKS],
         pan: [0; TRACKS],
+        sound: SceneSound::EMPTY,
     };
 
     pub fn keeps(&self, what: usize) -> bool {

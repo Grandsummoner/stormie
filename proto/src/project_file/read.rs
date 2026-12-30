@@ -77,7 +77,7 @@ pub fn read(project: &mut Project, text: &str) -> Result<(), Error> {
                 project.song_from = (from as u8).saturating_sub(1);
                 project.song_to = to as u8;
             }
-            "inserts" => json.array(|json| insert(project, json))?,
+            "inserts" => json.array(|json| insert(&mut project.inserts, json))?,
             "returns" => returns(&mut project.sends, json)?,
             _ => json.skip()?,
         }
@@ -403,6 +403,13 @@ fn mix(project: &mut Project, json: &mut Json) -> Result<(), Error> {
             "fill" => mix.fill = int(json)?,
             "volume" => list(json, &mut mix.volume)?,
             "pan" => list(json, &mut mix.pan)?,
+            "reverb" => {
+                mix.sound.kept = 1;
+                list(json, &mut mix.sound.reverb)?;
+            }
+            "delay" => list(json, &mut mix.sound.delay)?,
+            "eq" => list(json, mix.sound.eq.as_flattened_mut())?,
+            "inserts" => json.array(|json| insert(&mut mix.sound.inserts, json))?,
             _ => json.skip()?,
         }
         Ok(())
@@ -427,13 +434,13 @@ fn part(project: &mut Project, json: &mut Json) -> Result<(), Error> {
 }
 
 /// An insert of a track, or of the master, which is track 9.
-fn insert(project: &mut Project, json: &mut Json) -> Result<(), Error> {
+fn insert(inserts: &mut [[Insert; 2]; TRACKS + 1], json: &mut Json) -> Result<(), Error> {
     let mut place = None;
     json.object(|json, name| {
         match name {
             "track" => place = Some(index(json, TRACKS + 1)?),
             "insert" => {
-                let chain = &mut project.inserts[place.ok_or(DAMAGED)?];
+                let chain = &mut inserts[place.ok_or(DAMAGED)?];
                 let mut slot = None;
                 json.object(|json, name| {
                     if name == "slot" {
