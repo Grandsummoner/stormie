@@ -216,7 +216,7 @@ impl Ui {
                 SceneKeeps(1),
                 SceneKeeps(2),
             ]),
-            (Page::Mixer, 0) => tracks(match self.mix_row {
+            (Page::Mixer, tab @ (0 | 1)) => tracks(match self.shown_row(tab) {
                 0 => TrackVolume,
                 1 => TrackPan,
                 2 => TrackSend,

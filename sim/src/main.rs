@@ -79,6 +79,8 @@ fn serve(request: Request, ui: &mut Ui, machine: &mut Machine) {
             "New project".to_string()
         }
         Request::SaveSystem => "Pad settings are only kept on the bento".to_string(),
+        Request::Delete(_) => "Projects are only deleted on the bento".to_string(),
+        Request::CardMode => "microSD mode is only on the bento".to_string(),
         Request::Idea => "Random ideas are only made on the bento".to_string(),
         Request::ExportStems | Request::NextStem => {
             "Stems are only exported on the bento".to_string()
@@ -191,6 +193,7 @@ fn shots(folder: &Path, machine: &mut Machine, ui: &mut Ui) -> std::io::Result<(
         (buttons::SONG, "song"),
         (buttons::MIXER, "mixer"),
         (buttons::MIXER, "mixer-sends"),
+        (buttons::MIXER, "mixer-master"),
         (buttons::FX, "fx"),
         (buttons::PROJ, "proj"),
     ] {

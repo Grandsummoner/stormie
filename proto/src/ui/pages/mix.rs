@@ -5,23 +5,40 @@ use crate::effects;
 use crate::engine::{DELAY_METER, MASTER_METER, REVERB_METER};
 use crate::sidechain;
 use crate::ui::canvas::*;
-use crate::ui::draw::{Style, COLUMN};
+use crate::ui::draw::{draw_amount, Style, COLUMN};
 use crate::ui::*;
 
 impl Ui {
     pub(in crate::ui) fn draw_mixer(&mut self, canvas: &mut Canvas, studio: &Studio) {
-        if self.shown_tab(studio.project) == 0 {
-            for number in 0..TRACKS {
-                self.draw_strip(canvas, studio, number);
-            }
-            // What the knobs turn.
-            let row = match self.mix_row {
-                0 => Rect::new(2, 42, 1276, 164),
-                n => Rect::new(2, 209 + i32::from(n - 1) * 29, 1276, 30),
-            };
-            canvas.outline(row, 8, WHITE, 2);
-        } else {
+        let tab = self.shown_tab(studio.project);
+        if tab == MASTER_TAB {
             self.draw_sends(canvas, studio);
+            return;
+        }
+        for number in 0..TRACKS {
+            if tab == 0 {
+                self.draw_strip(canvas, studio, number);
+            } else {
+                self.draw_shares(canvas, studio, number);
+            }
+        }
+        // What the knobs turn.
+        let row = match self.shown_row(tab) {
+            0 => Rect::new(2, 42, 1276, 260),
+            1 => Rect::new(2, 303, 1276, 34),
+            n => Rect::new(2, 44 + i32::from(n - 2) * 130, 1276, 128),
+        };
+        canvas.outline(row, 8, WHITE, 2);
+    }
+
+    /// The row whose value the knobs turn on this tab of the Mixer: volume or pan of the
+    /// tracks, or what they send to the reverb, to the delay, or their fault.
+    pub(in crate::ui) fn shown_row(&self, tab: usize) -> u8 {
+        match (tab, self.mix_row) {
+            (0, row @ 0..=1) => row,
+            (0, _) => 0,
+            (_, row @ 2..) => row,
+            _ => 2,
         }
     }
 
@@ -38,54 +55,65 @@ impl Ui {
         let name = self.track_name(studio.project, number);
         canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
         let volume = f32::from(track.volume) / 200.0;
-        meter(canvas, Rect::new(x + 64, 46, 24, 155), volume, color);
+        meter(canvas, Rect::new(x + 64, 46, 24, 250), volume, color);
         // What is heard of the track, beside what its volume is set to.
         for (left, level) in [114, 126].into_iter().zip(studio.engine.level(number)) {
-            let bar = Rect::new(x + left, 46, 8, 155);
+            let bar = Rect::new(x + left, 46, 8, 250);
             meter(canvas, bar, shown_level(level), color);
         }
-        let cap = 46 + 155 - 155 * i32::from(track.volume.min(200)) / 200;
+        let cap = 46 + 250 - 250 * i32::from(track.volume.min(200)) / 200;
         canvas.round(Rect::new(x + 46, cap - 3, 60, 7), 3, WHITE);
-        self.area(Rect::new(x, 44, 152, 161), Tap::MixRow(0));
-        self.draw_strip_values(canvas, studio, number, x);
-        let mute = Rect::new(x + 8, 330, 136, 50);
+        self.area(Rect::new(x, 44, 152, 256), Tap::MixRow(0));
+        let pan = match track.pan {
+            0 => text(format_args!("Center")),
+            1.. => text(format_args!("R {}", track.pan)),
+            _ => text(format_args!("L {}", -i16::from(track.pan))),
+        };
+        let rect = Rect::new(x + 8, 305, 136, 30);
+        canvas.round(rect, 4, SOFT);
+        let inner = Rect::new(rect.x + 6, rect.y, rect.wide - 12, rect.high);
+        canvas.text(inner, "Pan", Face::M17, DIM, Align::Left);
+        canvas.text(inner, pan.as_str(), Face::B18, TEXT, Align::Right);
+        self.area(rect, Tap::MixRow(1));
+        let mute = Rect::new(x + 8, 342, 136, 46);
         let muted = self.muted >> number & 1 != 0;
         let style = Style::on(muted, Style::Soft);
         let tap = Tap::Mute(number as u8);
         self.push_button(canvas, mute, ("Mute", Face::S22), style, tap);
-        let solo = Rect::new(x + 8, 384, 136, 46);
+        let solo = Rect::new(x + 8, 390, 136, 42);
         let soloed = self.soloed >> number & 1 != 0;
         let style = Style::on(soloed, Style::Soft);
         let tap = Tap::Solo(number as u8);
         self.push_button(canvas, solo, ("Solo", Face::S22), style, tap);
     }
 
-    fn draw_strip_values(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize, x: i32) {
-        let track = &studio.project.tracks[number];
-        let pan = match track.pan {
-            0 => text(format_args!("Center")),
-            1.. => text(format_args!("R {}", track.pan)),
-            _ => text(format_args!("L {}", -i16::from(track.pan))),
-        };
+    /// What one track sends to the reverb and the delay, and its fault.
+    fn draw_shares(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize) {
+        let project = &*studio.project;
+        let x = number as i32 * COLUMN + 4;
+        let color = TRACK_COLORS[number];
+        let column = Rect::new(x, 4, 152, 432);
+        canvas.round(column, 8, PANEL);
+        self.area(column, Tap::Track(number as u8));
+        let chip = Rect::new(x + 8, 10, 136, 28);
+        canvas.round(chip, 6, color);
+        let name = self.track_name(project, number);
+        canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
         let rows = [
-            ("Pan", pan),
-            (
-                "Reverb",
-                text(format_args!("{}", studio.project.sends.reverb[number])),
-            ),
-            (
-                "Delay",
-                text(format_args!("{}", studio.project.sends.delay[number])),
-            ),
-            ("Fault", text(format_args!("{}", track.fault))),
+            ("Reverb", project.sends.reverb[number]),
+            ("Delay", project.sends.delay[number]),
+            ("Fault", project.tracks[number].fault),
         ];
         for (n, (label, value)) in rows.into_iter().enumerate() {
-            let rect = Rect::new(x + 8, 211 + n as i32 * 29, 136, 26);
-            canvas.round(rect, 4, SOFT);
-            let inner = Rect::new(rect.x + 6, rect.y, rect.wide - 12, rect.high);
-            canvas.text(inner, label, Face::M17, DIM, Align::Left);
-            canvas.text(inner, value.as_str(), Face::B18, TEXT, Align::Right);
-            self.area(rect, Tap::MixRow(n as u8 + 1));
+            let rect = Rect::new(x + 8, 46 + n as i32 * 130, 136, 124);
+            canvas.round(rect, 6, SOFT);
+            let at = |down, high| Rect::new(rect.x + 8, rect.y + down, rect.wide - 16, high);
+            canvas.text(at(8, 24), label, Face::S19, DIM, Align::Left);
+            let shown = text(format_args!("{value}"));
+            canvas.text(at(40, 56), shown.as_str(), Face::B41, TEXT, Align::Center);
+            let bed = Rect::new(rect.x + 8, rect.y + 108, rect.wide - 16, 7);
+            draw_amount(canvas, bed, value, color);
+            self.area(rect, Tap::MixRow(n as u8 + 2));
         }
     }
 
