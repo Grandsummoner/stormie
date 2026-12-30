@@ -34,6 +34,8 @@
 <li><a href="#mixer">Mixer</a><ul><li><a href="#outputs">Outputs</a></li></ul></li>
 <li><a href="#fx">FX</a></li>
 <li><a href="#proj">Proj</a><ul><li><a href="#resample">Resample</a></li><li><a href="#system">System</a></li><li><a href="#monitor">Monitor</a></li></ul></li>
+<li><a href="#computer">With a computer</a><ul><li><a href="#usbsound">Sound over USB</a></li><li><a href="#microsd">microSD mode</a></li></ul></li>
+<li><a href="#midi">MIDI</a></li>
 <li><a href="#power">On, off and saving</a></li>
 <li><a href="#missing">Not there yet</a></li>
 </ul></nav></details>
@@ -347,7 +349,9 @@ drum pad, is loud, so that the kick makes room for itself.</p>
 </section>
 <section id="proj">
 <h2>Proj: project and settings</h2>
-<p>The first tab is the open project. ☰ has New, Load, Save, Save as a copy, Save as template and Resample.</p>
+<p>The first tab is the open project. ☰ has New, Load, Save, Save as a copy, Save as template and Resample.
+<strong>Delete</strong>, on the Load screen, takes the chosen project off the card after asking. Its samples stay, and it
+can't be undone. The list shows the first 16 projects, by name.</p>
 <figure>
   <img loading="lazy" src="screens/project.png" width="1280" height="480" alt="The Project tab with its menu open">
 </figure>
@@ -389,6 +393,26 @@ moments when the SD card was too slow.</p>
   <img loading="lazy" src="screens/monitor.png" width="1280" height="480" alt="The Monitor tab while a song plays">
 </figure>
 </section>
+<section id="computer">
+<h2>With a computer</h2>
+<h3 id="usbsound">Sound over USB</h3>
+<p>Connected by USB, the bento is also a sound card with eight channels at 48 kHz: the main mix, Out 1, Out 2 and
+Out 3, each in stereo. There is nothing to switch on. It was tried on Linux only.</p>
+<h3 id="microsd">microSD mode</h3>
+<p><strong>microSD mode</strong>, at the top right of <a href="#system">System</a>, hands the SD card to the computer
+as a USB drive. Unsaved changes are asked about first. Eject the drive on the computer before anything else, which also
+ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is slow: about 2 MB a second when writing.</p>
+</section>
+<section id="midi">
+<h2>MIDI</h2>
+<p><strong>New, and not yet tried with a controller or any other gear</strong>, only with messages sent from a computer.</p>
+<ul>
+  <li>A USB controller plugged into the bento, or a keyboard on the MIDI in, plays the chosen track and records like the
+  pads do. A drum kit's sounds are keys 36 and up. The sustain pedal works, other controls don't yet.</li>
+  <li>A MIDI clock that comes in is followed, with its Start and Stop.</li>
+  <li>While none comes in, the bento sends its own clock to a USB controller, not yet to the MIDI out jack.</li>
+</ul>
+</section>
 <section id="power">
 <h2>On, off and saving</h2>
 <table>
@@ -407,10 +431,10 @@ moments when the SD card was too slow.</p>
 <section id="missing">
 <h2>Not there yet</h2>
 <ul>
-  <li>MIDI, in or out.</li>
-  <li>Recording from the inputs, and sound over USB.</li>
+  <li>MIDI out on the jack, pitch bend and controller knobs.</li>
+  <li>Recording from the inputs.</li>
   <li>Loading a whole folder of samples as one instrument. <strong>Load folder</strong> only says so.</li>
-  <li>Renaming, moving or deleting projects and presets on the bento. Use a computer.</li>
+  <li>Renaming or moving projects and presets on the bento, and deleting presets. Use a computer.</li>
   <li>Names for tracks and scenes.</li>
   <li>Pad touch and Velocity on System can be set but do nothing.</li>
 </ul>

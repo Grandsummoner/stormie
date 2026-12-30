@@ -77,19 +77,20 @@ both are replaced, a <code>bento2.bin</code> that didn't run was swapped for a g
   <tr><th scope="row">anywhere else</th><td>samples, as WAV files</td></tr>
   </tbody>
 </table></div>
-<p><strong>The bento's own sounds.</strong> A script makes Shokado presets from the drum kits and multisamples that came with
-your bento. The samples stay where they are, in <code>/Patches</code>. With the card, or a copy of it, at
-<code>/media/card</code>:</p>
+<p><strong>The bento's own sounds.</strong> A script makes Shokado presets from all the kits and instruments that came
+with your bento, and from those you made in <code>/UserPatches</code>. The samples stay where they are. With the card, or a
+copy of it, at <code>/media/card</code>:</p>
 <pre><code>tools/port_presets.py /media/card new-presets</code></pre>
-<p>Then copy the <code>Presets</code> folder from <code>new-presets</code> to the top folder of the card. Random also finds the
-wavetables in <code>/Patches</code>.</p>
+<p>Then copy the <code>Presets</code> folder from <code>new-presets</code> to the top folder of the card. Effects, modulation
+and filters that the original presets moved are not carried over. Random also finds the wavetables in
+<code>/Patches</code>.</p>
 <p><strong>Your own sounds.</strong> A preset is a small text file that names its samples. The
 <a href="https://github.com/blablack/shokado-firmware/blob/main/docs/shokado/formats.md">file formats</a> are described on GitHub, with examples.</p>
 </section>
 <section id="usb">
 <h2>What changes with the USB port</h2>
-<p>microSD Mode is gone, so files go onto the card with a card reader. Connected to a computer, Shokado is a serial port for
-development. With <code>tools/shokado.py</code> it can load a test build without installing it, and take pictures of the
+<p>Files go onto the card with a card reader, or with <a href="manual.html#microsd">microSD mode</a>. Connected to a computer,
+Shokado is also a sound card and a serial port. With <code>tools/shokado.py</code> it can load a test build without installing it, and take pictures of the
 screen, as for this site.</p>
 </section>
 </main>
