@@ -88,6 +88,16 @@ STOCK_CLOCK = {
 MPU_RNR, MPU_RASR = 0xE000ED98, 0xE000EDA0
 MPU_CTRL = 0xE000ED94
 DSI, LTDC, TIM8 = 0x50000000, 0x50001000, 0x40010400
+TIM6 = 0x40001000
+# Our only interrupt, TIM6's (allowed on 2026-12-30): the timer's registers that
+# start it, and in the processor the interrupt controller's words that turn all others off
+# and this one on, and the one that drops a waiting PendSV or SysTick.
+TICK_TIMER = {TIM6, TIM6 + 0x0C, TIM6 + 0x10, TIM6 + 0x2C}
+TICK_INTERRUPT = (
+    {0xE000E104, 0xE000ED04}
+    | {0xE000E180 + 4 * word for word in range(8)}
+    | {0xE000E280 + 4 * word for word in range(8)}
+)
 FMC, SDRAM = 0x52004000, 0xC0000000
 ADC3, SYSTEM_MEMORY = 0x58026000, 0x1FF00000
 IMAGE_START = 0x24010000  # where a loaded build runs
@@ -1530,6 +1540,8 @@ def check_writes(b, off=False):
             continue  # checked in check_power
         if a in TEMPERATURE:
             continue  # the converter that reads the chip's temperature, allowed on 2026-12-27
+        if a in TICK_TIMER or a in TICK_INTERRUPT:
+            continue
         unexpected.add(f"{a:08x}")
     assert not unexpected, (
         f"writes outside USB, clock and watchdog: {sorted(unexpected)}"
@@ -1566,6 +1578,7 @@ def check_writes(b, off=False):
         0xE000ED84,
         0xE000EF60,
     }
+    allowed |= TICK_INTERRUPT
     assert core <= allowed, [hex(a) for a in core - allowed]
 
 
