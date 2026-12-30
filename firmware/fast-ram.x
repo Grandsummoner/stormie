@@ -17,6 +17,10 @@
     *(.text.*13shokado_proto6engine*6Engine6values*)
     *(.text.*13shokado_proto6engine*6Engine8sends_of*)
     *(.text.*13shokado_proto6engine*6Engine9strike_of*)
+    /* Only when a card or a file of it is opened, not while it is read. */
+    *(.text.*13shokado_proto5exfatNt*6Volume5mount*)
+    *(.text.*13shokado_proto5exfatNt*6Volume4find*)
+    *(.text.*13shokado_proto5exfatNt*4Name3set*)
   } > CODE
 
 /* Code that runs from the fast memory next to the processor (ITCM): a build loaded over USB

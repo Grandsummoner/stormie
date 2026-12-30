@@ -716,9 +716,81 @@ impl Voice {
             (true, true, true) => Self::mix::<true, true, true>,
             (false, true, true) => Self::mix::<false, true, true>,
         };
-        mix(self, &playing, &filter, gain, out);
+        // Most pieces of most sounds are nowhere near an end or a fade, and have a quicker
+        // way (#150).
+        if !exact && filter.kind == NO_FILTER && self.plain(&playing, out.len()) {
+            if playing.channels == 2 {
+                self.mix_plain::<2>(&playing, gain, out);
+            } else {
+                self.mix_plain::<1>(&playing, gain, out);
+            }
+        } else {
+            mix(self, &playing, &filter, gain, out);
+        }
         self.step = own;
         playing.missed.get()
+    }
+
+    /// Whether everything that this many moments read is in memory, just as it was recorded:
+    /// no end, no jump back and no fade is near.
+    fn plain(&self, playing: &Playing, moments: usize) -> bool {
+        let first = (self.position >> 32) as u32;
+        let over = self
+            .position
+            .saturating_add(self.step.saturating_mul(moments as u64));
+        // The curve reads one moment back, and two on.
+        let back = if playing.rise > 0 {
+            playing.from + playing.rise
+        } else {
+            0
+        };
+        let on = playing.to.min(playing.fade_from).min(playing.frames);
+        !playing.streamed()
+            && !playing.cut_short
+            && first > back
+            && (over >> 32) + 3 < u64::from(on)
+    }
+
+    /// [`Voice::mix`] for a piece that is [`Voice::plain`], without a filter and not at the
+    /// sample's own speed: it has nothing to ask at each moment.
+    fn mix_plain<const CHANNELS: usize>(
+        &mut self,
+        playing: &Playing,
+        gain: [f32; 2],
+        out: &mut [[f32; 2]],
+    ) {
+        let data = playing.data.as_chunks::<CHANNELS>().0;
+        let (mut stage, mut level, mut position) = (self.stage, self.level, self.position);
+        let step = self.step;
+        for moment in out {
+            if stage == Stage::Off {
+                break;
+            }
+            (stage, level) = self.envelope(stage, level);
+            let before = (position >> 32) as usize - 1;
+            let around = data.get(before..).and_then(<[_]>::first_chunk::<4>);
+            let Some(around) = around else {
+                break;
+            };
+            let part = position as u32 as f32 * (1.0 / 4_294_967_296.0);
+            let side = |side: usize| {
+                let [before, from, to, after] =
+                    around.map(|values| f32::from(values[side]) / 32768.0);
+                between(before, from, to, after, part)
+            };
+            // Exactly on a moment there is no curve to draw.
+            let [left, right] = if position as u32 == 0 {
+                [around[1][0], around[1][CHANNELS - 1]].map(|value| f32::from(value) / 32768.0)
+            } else {
+                [side(0), side(CHANNELS - 1)]
+            };
+            moment[0] += left * level * gain[0];
+            moment[1] += right * level * gain[1];
+            position += step;
+        }
+        (self.stage, self.level, self.position) = (stage, level, position);
+        // The other way fills it anew when it is its turn again.
+        self.window_at = NO_WINDOW;
     }
 
     /// The same for a track that makes its sound another way than playing its sample.
