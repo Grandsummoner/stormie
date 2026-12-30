@@ -594,6 +594,7 @@ pub struct Ui {
     pads: [Pad; 16],
     /// The keys of a MIDI keyboard.
     keys: midi::Keys,
+    sync: midi::Sync,
     selection: select::Selection,
     buttons_down: u16,
     /// Rec is held, and whether Left or Right was pressed meanwhile: if not, letting go of
@@ -715,6 +716,7 @@ unsafe fn write_own(at: *mut Ui) {
         soloed: 0,
         pads: [Pad::UP; 16],
         keys: midi::Keys::NONE,
+        sync: midi::Sync::NONE,
         buttons_down: 0,
         rec_held: None,
         hands: history::Hands::NONE,

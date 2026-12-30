@@ -2121,7 +2121,7 @@ fn a_loop_can_follow_the_tempo_and_has_its_length_on_a_knob() {
 fn a_midi_keyboard_plays_the_chosen_track_and_records() {
     use crate::midi::Message;
     let mut setup = Setup::new();
-    let message = |setup: &mut Setup, message| setup.with(|ui, studio| ui.midi(message, studio));
+    let message = |setup: &mut Setup, message| setup.with(|ui, studio| ui.midi(message, 0, studio));
     let on = Message::NoteOn {
         key: 38,
         velocity: 90,
@@ -2156,4 +2156,32 @@ fn a_midi_keyboard_plays_the_chosen_track_and_records() {
         message(&mut setup, Message::NoteOff { key });
     }
     assert!(setup.ui.keys_down() == 0);
+}
+
+#[test]
+fn a_clock_from_outside_starts_stops_and_sets_the_tempo() {
+    use crate::midi::Message;
+    let mut setup = Setup::new();
+    let mut now = 0;
+    let send = |setup: &mut Setup, message, now| {
+        setup.with(|ui, studio| ui.midi(message, now, studio));
+    };
+    // With Rec on, which would count in if Play was pressed.
+    setup.press(buttons::REC);
+    send(&mut setup, Message::Start, now);
+    assert!(!setup.engine.playing(), "it waits for the first clock");
+    // 100 beats a minute: a clock every 25 ms, 1200 moments of sound.
+    for _ in 0..100 {
+        send(&mut setup, Message::Clock, now);
+        setup.hear(1_200);
+        now += 25;
+    }
+    assert!(setup.engine.playing() && setup.engine.counting() == 0);
+    assert_eq!(setup.project.tempo, 1000);
+    // The next clock, the 100th after the first, is 400 ticks in.
+    let ticks = setup.engine.ticks();
+    assert!(ticks.abs_diff(400) <= 6, "{ticks}");
+    assert!(setup.with(|ui, _| ui.follows_clock(now)));
+    send(&mut setup, Message::Stop, now);
+    assert!(!setup.engine.playing());
 }

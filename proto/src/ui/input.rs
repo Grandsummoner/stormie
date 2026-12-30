@@ -78,17 +78,7 @@ impl Ui {
             }
             // Acts when it is let go, as it may be half of undo or redo.
             REC => self.rec_held = Some(false),
-            PLAY if !studio.engine.playing() && !self.browsing() => {
-                studio.engine.set_click(self.extras.click);
-                self.played.clear();
-                studio.engine.play(studio.project, self.page == Page::Song);
-                if self.recording {
-                    studio.engine.count_in();
-                }
-                if self.playhead > 0 {
-                    studio.engine.seek(studio.project, self.playhead * BAR);
-                }
-            }
+            PLAY => self.start_playing(self.recording, studio),
             STOP => {
                 if studio.engine.playing() {
                     studio.engine.stop();
@@ -98,6 +88,22 @@ impl Ui {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Start the sequencer from the playhead, unless it runs or a preset is being tried.
+    pub(super) fn start_playing(&mut self, count_in: bool, studio: &mut Studio) {
+        if studio.engine.playing() || self.browsing() {
+            return;
+        }
+        studio.engine.set_click(self.extras.click);
+        self.played.clear();
+        studio.engine.play(studio.project, self.page == Page::Song);
+        if count_in {
+            studio.engine.count_in();
+        }
+        if self.playhead > 0 {
+            studio.engine.seek(studio.project, self.playhead * BAR);
         }
     }
 

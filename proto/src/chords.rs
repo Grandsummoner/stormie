@@ -272,7 +272,7 @@ impl Arp {
         }
         let mode = usize::from(play.mode) % MODES.len();
         if mode != PLAYED {
-            notes[..count].sort_unstable();
+            crate::sort::by(&mut notes[..count], |left, right| left < right);
         }
         let places = count * usize::from(play.octaves.clamp(1, OCTAVES));
         let place = self.place(mode, places, random);

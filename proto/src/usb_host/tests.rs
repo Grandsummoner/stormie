@@ -33,6 +33,9 @@ struct Fake {
     /// Say "not yet" every other time.
     slow: bool,
     said_nak: bool,
+    /// What we sent it.
+    got: Vec<u8>,
+    out_toggle: Pid,
 }
 
 impl Fake {
@@ -50,6 +53,8 @@ impl Fake {
             events: Vec::new(),
             slow: false,
             said_nak: false,
+            got: Vec::new(),
+            out_toggle: Pid::Data0,
         }
     }
 }
@@ -108,7 +113,16 @@ impl Bus for Fake {
             self.answer.drain(..len);
             return Some(Outcome::Done(len));
         }
-        assert_eq!((transaction.endpoint, transaction.input), (1, true));
+        if !transaction.input {
+            assert_eq!(
+                (transaction.endpoint, transaction.pid),
+                (2, self.out_toggle)
+            );
+            self.out_toggle = other(self.out_toggle);
+            self.got.extend_from_slice(&output);
+            return Some(Outcome::Done(output.len()));
+        }
+        assert_eq!(transaction.endpoint, 1);
         assert_eq!(self.configured, 1);
         assert_eq!(transaction.pid, self.toggle, "the toggle is out of step");
         let Some(packet) = (!self.events.is_empty()).then(|| self.events.remove(0)) else {
@@ -191,4 +205,15 @@ fn one_that_never_answers_is_given_up() {
         host.step(now, &mut Silent, &mut |_| {});
     }
     assert_eq!(host.state(), State::Unusable("it doesn't answer"));
+}
+
+#[test]
+fn clocks_are_sent_one_event_each() {
+    let (mut host, mut fake) = (Host::new(), Fake::new(&MIDI_DEVICE));
+    host.send(0xF8); // before it is ready: lost
+    run(&mut host, &mut fake, 0, 400);
+    host.send(0xFA);
+    host.send(0xF8);
+    run(&mut host, &mut fake, 400, 10);
+    assert_eq!(fake.got, [0x0F, 0xFA, 0, 0, 0x0F, 0xF8, 0, 0]);
 }

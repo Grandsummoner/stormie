@@ -15,6 +15,11 @@ pub enum Message {
     },
     /// The sustain pedal went down or up.
     Sustain(bool),
+    /// 24 of these to a beat.
+    Clock,
+    Start,
+    Continue,
+    Stop,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -33,7 +38,13 @@ impl Parser {
     pub fn push(&mut self, byte: u8) -> Option<Message> {
         // Clock and the like may come between the bytes of another message.
         if byte >= 0xF8 {
-            return None;
+            return match byte {
+                0xF8 => Some(Message::Clock),
+                0xFA => Some(Message::Start),
+                0xFB => Some(Message::Continue),
+                0xFC => Some(Message::Stop),
+                _ => None,
+            };
         }
         if byte >= 0x80 {
             // What isn't for a channel ends the running status, and its data is skipped.
@@ -88,7 +99,8 @@ mod tests {
     #[test]
     fn other_messages_stay_out_of_the_way() {
         // A clock tick inside a note.
-        assert_eq!(read(&[0x90, 0xF8, 60, 0xFE, 100]), [on(60, 100)]);
+        let ticked = [Message::Clock, on(60, 100)];
+        assert_eq!(read(&[0x90, 0xF8, 60, 0xFE, 100]), ticked);
         // System exclusive, a program change and another controller.
         assert_eq!(read(&[0xF0, 1, 2, 3, 0xF7, 4, 5]), []);
         assert_eq!(read(&[0xC0, 5, 6, 0xB0, 1, 127]), []);

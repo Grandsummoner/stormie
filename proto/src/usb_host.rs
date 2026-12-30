@@ -17,6 +17,8 @@ const RETRIES: u8 = 3;
 /// How often it is asked for what was played.
 const POLL_MS: u32 = 1;
 const ADDRESS: u8 = 1;
+/// Bytes that wait to be sent, such as a start and its first clock.
+const QUEUE: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pid {
@@ -127,6 +129,13 @@ pub struct Host {
     ids: (u16, u16),
     configuration: u8,
     midi: Endpoint,
+    /// Where it takes MIDI from us, if it does.
+    output: Option<Endpoint>,
+    queue: [u8; QUEUE],
+    queued: usize,
+    /// The transaction under way sends the first of the queue.
+    sending: bool,
+    out_toggle: Pid,
     read: usize,
     description: [u8; DESCRIPTION],
 }
@@ -154,6 +163,11 @@ impl Host {
                 kind: Kind::Bulk,
                 largest: 0,
             },
+            output: None,
+            queue: [0; QUEUE],
+            queued: 0,
+            sending: false,
+            out_toggle: Pid::Data0,
             read: 0,
             description: [0; DESCRIPTION],
         }
@@ -165,6 +179,15 @@ impl Host {
             Phase::Listening => State::Listening(self.ids.0, self.ids.1),
             Phase::Unusable(why) => State::Unusable(why),
             _ => State::Starting,
+        }
+    }
+
+    /// Send a clock, start or stop: a single byte of MIDI. Lost if nothing takes it.
+    pub fn send(&mut self, byte: u8) {
+        let listens = self.phase == Phase::Listening && self.output.is_some();
+        if listens && self.queued < QUEUE {
+            self.queue[self.queued] = byte;
+            self.queued += 1;
         }
     }
 
@@ -317,8 +340,8 @@ impl Host {
             }
             Question::ShortDescription => self.ask(Question::Description, now),
             Question::Description => match find_midi(&self.description[..read]) {
-                Some((configuration, midi)) => {
-                    (self.configuration, self.midi) = (configuration, midi);
+                Some((configuration, midi, output)) => {
+                    (self.configuration, self.midi, self.output) = (configuration, midi, output);
                     self.ask(Question::Configure, now);
                 }
                 None => self.phase = Phase::Unusable("it has no MIDI of the standard kind"),
@@ -332,19 +355,27 @@ impl Host {
 
     fn listen(&mut self, now: u32, bus: &mut impl Bus, heard: &mut impl FnMut(u8)) {
         if !self.waiting {
-            if now.wrapping_sub(self.since) < POLL_MS {
-                return;
-            }
-            self.since = now;
+            self.sending = self.queued > 0;
+            let (endpoint, input, pid) = match self.output.filter(|_| self.sending) {
+                Some(endpoint) => (endpoint, false, self.out_toggle),
+                None if now.wrapping_sub(self.since) < POLL_MS => return,
+                None => {
+                    self.since = now;
+                    (self.midi, true, self.toggle)
+                }
+            };
             let transaction = Transaction {
                 address: self.address,
-                endpoint: self.midi.number,
-                kind: self.midi.kind,
-                input: true,
-                pid: self.toggle,
-                largest: self.midi.largest,
+                endpoint: endpoint.number,
+                kind: endpoint.kind,
+                input,
+                pid,
+                largest: endpoint.largest,
             };
-            bus.start(&transaction, &[]);
+            // The byte alone in an event of its own.
+            let event = [0x0F, self.queue[0], 0, 0];
+            let output: &[u8] = if input { &[] } else { &event };
+            bus.start(&transaction, output);
             self.waiting = true;
             return;
         }
@@ -354,14 +385,20 @@ impl Host {
         };
         self.waiting = false;
         match outcome {
+            Outcome::Done(_) if self.sending => {
+                (self.out_toggle, self.errors) = (other(self.out_toggle), 0);
+                self.queue.copy_within(1.., 0);
+                self.queued -= 1;
+            }
             Outcome::Done(len) => {
                 (self.toggle, self.errors) = (other(self.toggle), 0);
                 for event in packet[..len.min(PACKET)].as_chunks::<4>().0 {
                     event_bytes(*event).iter().for_each(|&byte| heard(byte));
                 }
             }
-            Outcome::Nak => self.errors = 0,
-            Outcome::Stall => self.phase = Phase::Unusable("it stopped sending"),
+            // What it won't take now is old by the time it would.
+            Outcome::Nak => (self.queued, self.errors) = (0, 0),
+            Outcome::Stall => self.phase = Phase::Unusable("it stopped talking"),
             Outcome::Error => {
                 self.errors += 1;
                 if self.errors > 100 {
@@ -405,13 +442,16 @@ impl core::ops::Deref for Bytes {
     }
 }
 
-/// The configuration of a device's description, and the endpoint of its MIDI interface
-/// that sends to us.
-pub fn find_midi(description: &[u8]) -> Option<(u8, Endpoint)> {
+/// The configuration of a device's description, and the endpoints of its MIDI interface:
+/// the one that sends to us, and the one that takes from us if there is one.
+pub fn find_midi(description: &[u8]) -> Option<(u8, Endpoint, Option<Endpoint>)> {
     let configuration = *description.get(5)?;
     let (mut rest, mut in_midi) = (description, false);
+    let (mut input, mut output) = (None, None);
     while let [len, kind, ..] = *rest {
-        let entry = rest.get(..usize::from(len).max(2))?;
+        let Some(entry) = rest.get(..usize::from(len).max(2)) else {
+            break;
+        };
         rest = &rest[entry.len()..];
         match (kind, entry) {
             // An interface: audio (1), MIDI streaming (3)?
@@ -423,20 +463,26 @@ pub fn find_midi(description: &[u8]) -> Option<(u8, Endpoint)> {
                     _ => continue,
                 };
                 let largest = u16::from_le_bytes([*low, *high]) & 0x7FF;
-                if address & 0x80 != 0 && (1..=PACKET as u16).contains(&largest) {
-                    let number = address & 0xF;
-                    let endpoint = Endpoint {
-                        number,
-                        kind,
-                        largest,
-                    };
-                    return Some((configuration, endpoint));
+                if !(4..=PACKET as u16).contains(&largest) {
+                    continue;
                 }
+                let number = address & 0xF;
+                let endpoint = Endpoint {
+                    number,
+                    kind,
+                    largest,
+                };
+                let side = if address & 0x80 != 0 {
+                    &mut input
+                } else {
+                    &mut output
+                };
+                side.get_or_insert(endpoint);
             }
             _ => {}
         }
     }
-    None
+    input.map(|input| (configuration, input, output))
 }
 
 #[cfg(test)]

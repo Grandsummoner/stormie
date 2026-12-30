@@ -8,6 +8,7 @@ use shokado_proto::controls::{Controls, PowerButton, WayOut};
 use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
 use shokado_proto::midi::Parser;
+use shokado_proto::midi_clock::Sender;
 use shokado_proto::ui::{draw_splash, Request, Studio, Ui};
 use shokado_proto::Command;
 use shokado_proto::{crc32, put_target};
@@ -82,6 +83,8 @@ pub struct App {
     /// One for each MIDI input, one for the bytes that the PC sends, and the last one for
     /// the controller's USB port.
     midi: [Parser; midi::PORTS + 2],
+    /// Our MIDI clock, for the controller.
+    clock: Sender,
     listing: Option<files::Listing>,
     streams: Option<streams::Test>,
     playing: Option<files::Playing>,
@@ -161,6 +164,7 @@ impl App {
             told_heat: 0,
             beeps: Beeps::new(0),
             midi: [Parser::NEW; midi::PORTS + 2],
+            clock: Sender::NEW,
             listing: None,
             streams: None,
             playing: None,
@@ -404,7 +408,7 @@ impl App {
             }
             Command::Picture => output.start_picture(screen::picture(), now),
             Command::Press(_) | Command::Tap(..) | Command::Turn(..) | Command::Midi(..) => {
-                self.by_hand(&command, output);
+                self.by_hand(&command, output, now);
             }
             Command::Card(megabytes) => {
                 self.stop_sound(time);
@@ -471,9 +475,9 @@ impl App {
     }
 
     /// Push a button, tap the screen, turn a knob or play over MIDI for the PC.
-    fn by_hand(&mut self, command: &Command, output: &mut Output) {
+    fn by_hand(&mut self, command: &Command, output: &mut Output, now: u32) {
         if let Command::Midi(bytes, count) = command {
-            return self.midi_by_hand(&bytes[..*count], output);
+            return self.midi_by_hand(&bytes[..*count], output, now);
         }
         let what = match command {
             Command::Press(_) => "press",
@@ -505,9 +509,9 @@ impl App {
     }
 
     /// What the MIDI inputs heard since the last time.
-    fn run_midi(&mut self) {
+    fn run_midi(&mut self, now: u32) {
         while let Some((port, byte)) = midi::take() {
-            self.midi_byte(port, byte);
+            self.midi_byte(port, byte, now);
         }
     }
 
@@ -523,17 +527,27 @@ impl App {
             }
         });
         for &byte in &bytes[..count] {
-            self.midi_byte(midi::PORTS + 1, byte);
+            self.midi_byte(midi::PORTS + 1, byte, now);
         }
         if let Some(state) = changed.filter(|_| !output.dumping()) {
             crate::tell_controller(output, state);
         }
+        let Some(groove) = &self.groove else {
+            return;
+        };
+        // Whoever follows a clock doesn't send one, or the two would chase each other.
+        if groove.follows_clock(now) {
+            self.clock.forget();
+        } else {
+            let (playing, tempo) = groove.transport();
+            self.clock.step(now, playing, tempo, &mut usb_host::send);
+        }
     }
 
     /// Bytes from the PC, as if they came in over MIDI.
-    fn midi_by_hand(&mut self, bytes: &[u8], output: &mut Output) {
+    fn midi_by_hand(&mut self, bytes: &[u8], output: &mut Output, now: u32) {
         for &byte in bytes {
-            self.midi_byte(midi::PORTS, byte);
+            self.midi_byte(midi::PORTS, byte, now);
         }
         output.text(if self.groove.is_some() {
             "# midi ok\r\n"
@@ -542,10 +556,10 @@ impl App {
         });
     }
 
-    fn midi_byte(&mut self, port: usize, byte: u8) {
+    fn midi_byte(&mut self, port: usize, byte: u8, now: u32) {
         let message = self.midi[port].push(byte);
         if let (Some(message), Some(groove)) = (message, self.groove.as_mut()) {
-            groove.work(|screens, studio| screens.midi(message, studio));
+            groove.work(|screens, studio| screens.midi(message, now, studio));
         }
     }
 
@@ -719,7 +733,7 @@ impl App {
         self.run_battery(time, now);
         self.run_touch(time, output, now);
         self.run_controls(time, output, now);
-        self.run_midi();
+        self.run_midi(now);
         self.run_controller(time, output, now);
         self.run_sound(output, now);
         self.run_stream(time, output, now);

@@ -375,6 +375,23 @@ the MIDI in. Claude's choices, to be changed where the user dislikes them:
 Not built: a channel for each track, controller knobs. Tried only with bytes sent from a
 computer: not yet with a USB controller or on the jack.
 
+## MIDI clock
+
+Keeping time with other gear (#73). Claude's choices, to be changed where the user dislikes them:
+
+- A clock that comes in, from the USB controller's port or the MIDI in, is followed: the
+  song's tempo becomes its tempo (40 to 240, and the project counts as changed), and its
+  Start, Continue and Stop do what Play and Stop do. No count-in then.
+- Start plays from the beginning, Continue from the playhead, which isn't where Stop stopped.
+- It takes a beat to learn the tempo, then the sequencer is sped up or slowed by at most 5
+  until it is in step.
+- While none comes in, ours goes to the USB controller's port: Start, 24 clocks a beat and
+  Stop, while the song plays. After a count-in, not during it. Nothing while stopped.
+- Nothing to set up. There is no way out to the MIDI out jack yet.
+
+Sent from the main loop, so each clock can be a few milliseconds early or late. Not tried
+with any gear.
+
 ## Pad lights
 
 "Pad lights" goes from 5 to 100 %. Below 25 % a lit pad used to go dark (#144), as the second

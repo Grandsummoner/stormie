@@ -528,6 +528,16 @@ impl Session {
         frame
     }
 
+    /// Is the song running, past a count-in, and at what tempo, in tenths.
+    pub fn transport(&self) -> (bool, u16) {
+        let running = self.engine.playing() && self.engine.counting() == 0;
+        (running, self.project.tempo)
+    }
+
+    pub fn follows_clock(&self, now: u32) -> bool {
+        self.screens.follows_clock(now)
+    }
+
     pub fn loudness(&self) -> u32 {
         self.engine.loudness()
     }

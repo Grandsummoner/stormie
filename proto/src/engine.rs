@@ -1192,6 +1192,7 @@ pub struct Engine {
     clicks: [f32; BLOCK],
     /// Ticks still to count before the sequencer starts.
     counting: u32,
+    nudge: i32,
     /// A fill was asked for: its notes play until it is ended, or the engine stops.
     pub filling: bool,
     /// What the inserts remember, two for each track and two for the master.
@@ -1257,6 +1258,7 @@ impl Engine {
             clicking: click::Sound::SILENT,
             clicks: [0.0; BLOCK],
             counting: 0,
+            nudge: 0,
             filling: false,
             effects: [[effects::State::NONE; 2]; CHAINS],
             buses: [[[0.0; 2]; BLOCK]; TRACKS],
@@ -1313,6 +1315,7 @@ impl Engine {
             addr_of_mut!((*new).clicking).write(click::Sound::SILENT);
             addr_of_mut!((*new).clicks).write_bytes(0, 1);
             addr_of_mut!((*new).counting).write(0);
+            addr_of_mut!((*new).nudge).write(0);
             addr_of_mut!((*new).filling).write(false);
             addr_of_mut!((*new).rolls).write([None; ROLLS]);
             addr_of_mut!((*new).clock).write(0);
@@ -1633,7 +1636,14 @@ impl Engine {
         self.tick = tick;
     }
 
+    /// Run the sequencer this much faster or slower than the song says, in tenths of a beat
+    /// a minute, to stay with a clock from outside.
+    pub fn set_nudge(&mut self, tenths: i32) {
+        self.nudge = tenths;
+    }
+
     pub fn stop(&mut self) {
+        self.nudge = 0;
         self.take.stop();
         self.playing = false;
         self.filling = false;
@@ -2137,7 +2147,8 @@ impl Engine {
     }
 
     fn render(&mut self, source: &Source) {
-        let tempo = u32::from(source.project.tempo.clamp(200, 3000));
+        let nudged = i32::from(source.project.tempo) + self.nudge;
+        let tempo = nudged.clamp(200, 3000) as u32;
         let mut done = 0;
         self.block = [[0.0; 2]; BLOCK];
         self.direct = [[[0.0; 2]; BLOCK]; 3];

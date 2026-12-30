@@ -2,6 +2,25 @@
 
 use super::*;
 use crate::midi::Message;
+use crate::midi_clock::{self, Follower};
+
+/// What a clock from outside has said so far.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Sync {
+    follower: Follower,
+    /// Start or Continue came: the next clock starts the sequencer.
+    armed: bool,
+    /// Clocks since the sequencer started with one.
+    clocks: Option<u32>,
+}
+
+impl Sync {
+    pub(super) const NONE: Self = Self {
+        follower: Follower::NEW,
+        armed: false,
+        clocks: None,
+    };
+}
 
 /// Keys held at once. One more lets the oldest go.
 const HELD: usize = 16;
@@ -32,10 +51,33 @@ impl Keys {
 }
 
 impl Ui {
-    pub fn midi(&mut self, message: Message, studio: &mut Studio) {
-        self.hands.touched();
-        self.splash_until = 0;
+    /// Is a clock from outside coming in?
+    pub fn follows_clock(&self, now: u32) -> bool {
+        self.sync.follower.follows(now)
+    }
+
+    /// `now` is in milliseconds.
+    pub fn midi(&mut self, message: Message, now: u32, studio: &mut Studio) {
+        // A clock that runs all the time mustn't count as somebody playing.
+        if message != Message::Clock {
+            self.hands.touched();
+            self.splash_until = 0;
+        }
         match message {
+            Message::Clock => self.clock(now, studio),
+            Message::Start => {
+                if studio.engine.playing() {
+                    studio.engine.stop();
+                }
+                (self.playhead, self.sync.armed) = (0, true);
+            }
+            Message::Continue => self.sync.armed = true,
+            Message::Stop => {
+                (self.sync.armed, self.sync.clocks) = (false, None);
+                if studio.engine.playing() {
+                    studio.engine.stop();
+                }
+            }
             Message::NoteOn { key, velocity } => self.key_down(key, velocity, studio),
             Message::NoteOff { key } => {
                 let Some(place) = self.keys.place_of(key) else {
@@ -56,6 +98,30 @@ impl Ui {
                 }
             }
         }
+    }
+
+    fn clock(&mut self, now: u32, studio: &mut Studio) {
+        if let Some(tempo) = self.sync.follower.clock(now) {
+            let tempo = tempo.clamp(400, 2400);
+            // Not for every tenth that the measuring wobbles.
+            if studio.project.tempo.abs_diff(tempo) > 1 {
+                studio.project.tempo = tempo;
+            }
+        }
+        if core::mem::take(&mut self.sync.armed) {
+            // No count-in: whoever sends the clock is already playing.
+            self.start_playing(false, studio);
+            self.sync.clocks = Some(0);
+            return;
+        }
+        let playing = studio.engine.playing() && studio.engine.counting() == 0;
+        let Some(clocks) = self.sync.clocks.as_mut().filter(|_| playing) else {
+            return;
+        };
+        *clocks += 1;
+        // Where the song itself started, as the clock did.
+        let ticks = studio.engine.ticks().saturating_sub(self.playhead * BAR);
+        studio.engine.set_nudge(midi_clock::nudge(*clocks, ticks));
     }
 
     #[cfg(test)]
