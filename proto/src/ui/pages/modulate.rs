@@ -72,11 +72,12 @@ impl Ui {
             canvas.round(rect, 8, PANEL);
             let middle = rect.y + rect.high / 2;
             canvas.fill(Rect::new(rect.x, middle, rect.wide, 1), LINE);
-            let wide = rect.wide / POINTS as i32;
-            for (at, &value) in lane.iter().enumerate() {
+            let steps = i32::from(pattern.steps).clamp(1, POINTS as i32);
+            let x = |at: i32| rect.x + at * rect.wide / steps;
+            for (at, &value) in (0..steps).zip(lane) {
                 let high = i32::from(value) * (rect.high / 2 - 6) / i32::from(LANE_MOST);
                 let top = middle - high.max(0);
-                let bar = Rect::new(rect.x + at as i32 * wide, top, wide - 1, high.abs());
+                let bar = Rect::new(x(at), top, (x(at + 1) - x(at) - 1).max(1), high.abs());
                 if value != 0 {
                     canvas.fill(bar, color);
                 }

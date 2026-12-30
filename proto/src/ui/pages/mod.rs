@@ -4,6 +4,7 @@
 pub(super) mod arrange;
 mod engines;
 pub(super) mod inst;
+pub(super) mod lane;
 mod mix;
 mod modulate;
 mod play;

@@ -10,7 +10,7 @@ use core::fmt::{self, Write};
 use crate::effects;
 use crate::engine::SampleInfo;
 use crate::instrument;
-use crate::modulation::{Modulation, LANES, POINTS};
+use crate::modulation::{Lane, Modulation, POINTS};
 use crate::preset::{self, decimals, escaped};
 use crate::project::*;
 
@@ -145,7 +145,7 @@ fn write_track(
     to.write_str(",\n\"patterns\": [")?;
     let mut between = Commas::default();
     for (n, pattern) in track.patterns.iter().enumerate() {
-        let still = pattern.lanes == [[0; POINTS]; LANES];
+        let still = pattern.lanes.iter().all(|lane| flat(pattern, lane));
         if pattern.steps == 16 && pattern.count == 0 && pattern.direction == 0 && still {
             continue;
         }
@@ -285,20 +285,27 @@ fn write_pattern(number: usize, pattern: &Pattern, to: &mut impl Write) -> fmt::
     to.write_str("]}")
 }
 
+/// Nothing is drawn in as much of the lane as the pattern plays.
+fn flat(pattern: &Pattern, lane: &Lane) -> bool {
+    let steps = usize::from(pattern.steps).clamp(1, POINTS);
+    lane[..steps].iter().all(|&value| value == 0)
+}
+
 /// Those lanes that aren't flat.
 fn write_lanes(pattern: &Pattern, to: &mut impl Write) -> fmt::Result {
-    if pattern.lanes == [[0; POINTS]; LANES] {
+    let steps = usize::from(pattern.steps).clamp(1, POINTS);
+    if pattern.lanes.iter().all(|lane| flat(pattern, lane)) {
         return Ok(());
     }
     to.write_str(", \"lanes\": [")?;
     let mut between = Commas::default();
     for (lane, values) in pattern.lanes.iter().enumerate() {
-        if *values == [0; POINTS] {
+        if flat(pattern, values) {
             continue;
         }
         between.next(to)?;
-        write!(to, "{{\"lane\": {}, \"values\": ", lane + 1)?;
-        numbers(values, to)?;
+        write!(to, "{{\"lane\": {}, \"points\": ", lane + 1)?;
+        numbers(&values[..steps], to)?;
         to.write_char('}')?;
     }
     to.write_char(']')

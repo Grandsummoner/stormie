@@ -125,7 +125,15 @@ impl Ui {
                 ("Voice priority", Tap::Question(Question::Priority)),
                 ("Output", Tap::Question(Question::Output)),
             ],
+            Page::Seq if self.lane_row > 0 => &[
+                ("Notes", Tap::SeqView),
+                ("Quantize", Tap::Question(Question::Quantize)),
+                ("Humanize", Tap::Question(Question::Humanize)),
+                ("Play direction", Tap::Question(Question::Direction)),
+                ("Keep faults", Tap::KeepFaults),
+            ],
             Page::Seq => &[
+                ("Automation", Tap::SeqView),
                 ("Quantize", Tap::Question(Question::Quantize)),
                 ("Humanize", Tap::Question(Question::Humanize)),
                 ("Play direction", Tap::Question(Question::Direction)),
@@ -335,6 +343,10 @@ impl Ui {
             }
             Question::Output => {
                 self.draw_output_question(canvas, project);
+                return;
+            }
+            Question::Target => {
+                self.draw_target_question(canvas, studio);
                 return;
             }
             Question::Saver | Question::ScreenOff => {

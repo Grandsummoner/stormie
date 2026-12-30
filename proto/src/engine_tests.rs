@@ -1910,7 +1910,7 @@ fn a_lane_and_an_lfo_move_what_is_playing() {
     setup.project.tracks[0].patterns[0].notes[0].length = 16 * STEP as u16;
     // Silent from the second half of the bar.
     let lane = &mut setup.project.tracks[0].patterns[0].lanes[0];
-    lane[64..].fill(100);
+    lane[8..16].fill(100);
     setup.engine.play(&setup.project, false);
     let out = setup.hear(60_000);
     assert!(out[1000] > 0.4 && out[50_000] < 0.001, "{}", out[1000]);

@@ -3,6 +3,7 @@
 
 use super::knobs::turned;
 use super::*;
+use crate::ui::pages::lane::LANE_LEFT;
 use crate::when;
 
 /// Where the rows start, under the ruler.
@@ -198,8 +199,9 @@ impl Ui {
         if scroll >= pattern.ticks() {
             scroll = most_scroll(pattern.ticks(), span);
         }
+        let names = if drums { 150 } else { 96 };
         View {
-            left: if drums { 150 } else { 96 },
+            left: if self.lane_row > 0 { LANE_LEFT } else { names },
             rows,
             low,
             scroll,
@@ -542,6 +544,10 @@ impl Ui {
             self.keep_played(bars, studio);
             return;
         }
+        if question == Question::Target {
+            self.set_target(choice.into(), studio.project);
+            return;
+        }
         if matches!(question, Question::Saver | Question::ScreenOff) {
             self.set_saver(question, choice);
             return;
@@ -572,7 +578,11 @@ impl Ui {
                 pattern.direction = choice.min(when::BOTH_WAYS);
                 return;
             }
-            Question::Keep | Question::ReplacePattern | Question::Saver | Question::ScreenOff => {}
+            Question::Keep
+            | Question::ReplacePattern
+            | Question::Saver
+            | Question::ScreenOff
+            | Question::Target => {}
         }
         // The selected notes may have moved.
         self.note = None;

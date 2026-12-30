@@ -2125,8 +2125,9 @@ fn a_finger_draws_a_lane() {
     setup.with(|ui, studio| ui.touch_up(studio));
     setup.with(|ui, studio| ui.touch_move(1200, 260, studio));
     let lane = &setup.project.tracks[0].patterns[0].lanes[0];
-    assert!(lane[..65].iter().all(|value| *value == 100), "{lane:?}");
-    assert!(lane[65..].iter().all(|value| *value == 0));
+    // Half of a bar's sixteen steps, and the one the finger ended on.
+    assert!(lane[..9].iter().all(|value| *value == 100), "{lane:?}");
+    assert!(lane[9..].iter().all(|value| *value == 0));
 }
 
 #[test]
@@ -2170,7 +2171,40 @@ fn a_knob_turned_while_recording_goes_into_a_lane() {
     let lane = &track.patterns[0].lanes[0];
     let written = lane.iter().filter(|value| **value == -10).count();
     // A quarter of the pattern went by.
-    assert!((30..40).contains(&written), "{written} {lane:?}");
+    assert!((3..7).contains(&written), "{written} {lane:?}");
+}
+
+#[test]
+fn seq_shows_a_lane_and_a_finger_draws_what_it_is_given_to_change() {
+    let mut setup = Setup::new();
+    setup.press(SEQ);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::SeqView);
+    // A lane with nothing to change asks first, and draws nothing.
+    setup.tap(Tap::Lane(0));
+    assert_eq!(setup.project.tracks[0].patterns[0].lanes[0][8], 0);
+    setup.tap(Tap::Choose(CUTOFF as u8));
+    assert_eq!(
+        setup.project.tracks[0].modulation.amounts[LANE_A][CUTOFF],
+        100
+    );
+    setup.draw();
+    setup.with(|ui, studio| ui.touch(728, 100, studio));
+    let lane = &setup.project.tracks[0].patterns[0].lanes[0];
+    assert!(lane[7] > 50 && lane[6] == 0 && lane[8] == 0, "{lane:?}");
+    // The velocity of the note under the finger.
+    setup.project.tracks[0].patterns[0].add(crate::project::Note {
+        start: 0,
+        length: 24,
+        key: FIRST_PAD,
+        velocity: 100,
+        chance: 100,
+        extra: 0,
+    });
+    setup.tap(Tap::LaneRow(2));
+    setup.draw();
+    setup.with(|ui, studio| ui.touch(200, 420, studio));
+    assert!(setup.project.tracks[0].patterns[0].notes[0].velocity < 20);
 }
 
 #[test]

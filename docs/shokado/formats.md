@@ -185,7 +185,8 @@ list under its name), with these differences:
 each, and `amounts`, a `source` from 1 with `to`, one number for each of the 8 destinations.
 
 **A pattern** has `steps`, `direction` (0 forwards, 1 backwards, 2 both ways), `notes`, and
-where it has them `lanes` (`lane` 1 or 2, with 128 `values`) and `glitches` (`number`,
+where it has them `lanes` (`lane` 1 or 2, with `points`, one for each sixteenth;
+files from before 2026-12-30 have 128 `values` over the pattern instead) and `glitches` (`number`,
 `repeats` (0 is "cut off"), `spacing`, `level`, `into`, `back`, `drop`). A note is `[start, length, key,
 velocity, chance]`, start and length in ticks, 96 to a quarter note. Two more may follow: when
 it plays (0 is by its chance), and the number of its glitch. A note's `key` is 36 for pad 1 up

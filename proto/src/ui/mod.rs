@@ -396,6 +396,9 @@ enum Tap {
     OverwriteScene,
     RenameScene,
     RenameTrack,
+    /// Between Seq's notes and its lanes.
+    SeqView,
+    LaneRow(u8),
     Part(u8),
     AddPart,
     DuplicatePart,
@@ -554,6 +557,8 @@ pub enum Question {
     /// Minutes until the screensaver, and until the screen is off.
     Saver,
     ScreenOff,
+    /// What the lane of Seq changes.
+    Target,
 }
 
 pub struct Ui {
@@ -605,7 +610,9 @@ pub struct Ui {
     /// The knob that is being recorded into a lane.
     moving: Option<modulate::Moving>,
     /// The lane a finger is drawing on, and the point it was at last.
-    pencil: Option<(usize, Option<u8>)>,
+    pencil: Option<(usize, Option<u16>)>,
+    /// What Seq shows: 0 the notes, then a lane or the velocities (#145).
+    lane_row: u8,
     /// The last tap on a note: when, and which.
     last_tap: Option<(u32, u16, u8)>,
     /// Tracks muted and soloed by hand, one bit each.
@@ -733,6 +740,7 @@ unsafe fn write_own(at: *mut Ui) {
         mod_row: 0,
         moving: None,
         pencil: None,
+        lane_row: 0,
         last_tap: None,
         muted: 0,
         soloed: 0,

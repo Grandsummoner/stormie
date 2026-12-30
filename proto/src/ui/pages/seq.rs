@@ -51,9 +51,13 @@ impl Ui {
         let number = studio.engine.pattern(self.track);
         let pattern = &studio.project.tracks[self.track].patterns[number];
         let view = self.roll_view(studio.project, number);
-        self.draw_rows(canvas, studio, &view);
-        self.draw_grid(canvas, &view);
-        self.draw_notes(canvas, pattern, (self.track, number), &view);
+        if self.lane_row > 0 {
+            self.draw_lane_view(canvas, studio, &view, number);
+        } else {
+            self.draw_rows(canvas, studio, &view);
+            self.draw_grid(canvas, &view);
+            self.draw_notes(canvas, pattern, (self.track, number), &view);
+        }
         // Where it is once for each picture, so that strips drawn later don't show it
         // further on. Issue #30.
         if canvas.at_top() {
@@ -78,6 +82,9 @@ impl Ui {
         }
         let ruler = Rect::new(view.left, 0, view.wide(), TOP);
         self.area(ruler, Tap::Ruler);
+        if self.lane_row > 0 {
+            return;
+        }
         let rows = view.rows * view.row_high();
         self.area(Rect::new(view.left, TOP, view.wide(), rows), Tap::Grid);
         self.draw_selecting(canvas, pattern, (self.track, number), &view);
@@ -214,7 +221,7 @@ impl Ui {
     }
 
     /// The lines of the grid, and the bars and beats above them.
-    fn draw_grid(&self, canvas: &mut Canvas, view: &View) {
+    pub(in crate::ui) fn draw_grid(&self, canvas: &mut Canvas, view: &View) {
         let apart = |ticks: u32| ticks as i32 * view.wide() / view.span as i32;
         let mut every = self.grid_ticks();
         while apart(every) < CLOSEST {

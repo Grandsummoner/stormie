@@ -5,6 +5,7 @@
 //! nothing has to be remembered from one block to the next.
 
 use crate::beeps::RATE;
+use crate::project::STEP;
 use crate::project::{BAR, BEAT};
 
 pub const SOURCES: usize = 8;
@@ -45,8 +46,8 @@ pub const DESTINATION_NAMES: [&str; DESTINATIONS] = [
 
 /// The lanes of a pattern, each a source of its own.
 pub const LANES: usize = 2;
-/// Values of a lane, spread over its pattern.
-pub const POINTS: usize = 128;
+/// Values of a lane: one for each sixteenth of its pattern, at its longest (#145).
+pub const POINTS: usize = 512;
 /// A lane's values go from minus this to this.
 pub const LANE_MOST: i8 = 100;
 pub type Lane = [i8; POINTS];
@@ -176,10 +177,11 @@ pub fn envelope(attack: u16, decay: u16, moments: u32) -> f32 {
 /// The value of a lane this far into its pattern, on the line between its two points there.
 pub fn lane_value(lane: &Lane, tick: u32, ticks: u32) -> f32 {
     let ticks = ticks.max(1);
-    let place = u64::from(tick % ticks) * POINTS as u64;
-    let at = (place / u64::from(ticks)) as usize % POINTS;
-    let part = (place % u64::from(ticks)) as f32 / ticks as f32;
-    let (from, to) = (f32::from(lane[at]), f32::from(lane[(at + 1) % POINTS]));
+    let tick = tick % ticks;
+    let points = ((ticks / STEP) as usize).clamp(1, POINTS);
+    let at = (tick / STEP) as usize % points;
+    let part = (tick % STEP) as f32 / STEP as f32;
+    let (from, to) = (f32::from(lane[at]), f32::from(lane[(at + 1) % points]));
     (from + (to - from) * part) / f32::from(LANE_MOST)
 }
 
@@ -280,9 +282,10 @@ mod tests {
     fn a_lane_is_read_between_its_points() {
         let mut lane = [0; POINTS];
         lane[1] = 100;
-        assert_eq!(lane_value(&lane, 0, 256), 0.0);
-        assert_eq!(lane_value(&lane, 1, 256), 0.5);
-        assert_eq!(lane_value(&lane, 2, 256), 1.0);
+        let bar = 16 * STEP;
+        assert_eq!(lane_value(&lane, 0, bar), 0.0);
+        assert_eq!(lane_value(&lane, STEP / 2, bar), 0.5);
+        assert_eq!(lane_value(&lane, STEP, bar), 1.0);
     }
 
     #[test]

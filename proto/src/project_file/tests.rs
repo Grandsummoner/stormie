@@ -1,6 +1,6 @@
 use super::*;
 use crate::glitch::{Glitch, GLITCHES};
-use crate::modulation::Lfo;
+use crate::modulation::{Lfo, LANES};
 use crate::project::boxed;
 
 #[test]
@@ -26,12 +26,12 @@ fn matrix_and_lane(track: &mut Track) {
     track.modulation.amounts[7][3] = -100;
     track.modulation.lfos[1].rate = 18;
     track.modulation.attack = 40;
-    track.patterns[5].lanes[1][127] = -100;
+    track.patterns[5].lanes[1][15] = -100;
 }
 
 fn same_matrix_and_lane(back: &Project, project: &Project) {
     assert_eq!(back.tracks[7].modulation, project.tracks[7].modulation);
-    assert_eq!(back.tracks[7].patterns[5].lanes[1][127], -100);
+    assert_eq!(back.tracks[7].patterns[5].lanes[1][15], -100);
 }
 
 /// A sound with nothing as usual.

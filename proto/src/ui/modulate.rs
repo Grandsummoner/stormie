@@ -31,10 +31,7 @@ fn point(engine: &Engine, project: &Project, track: usize) -> (usize, usize) {
     let number = engine.pattern(track);
     let ticks = project.tracks[track].patterns[number].ticks().max(1);
     let at = engine.position(project, track) % ticks;
-    (
-        number,
-        (u64::from(at) * POINTS as u64 / u64::from(ticks)) as usize,
-    )
+    (number, (at / STEP) as usize % POINTS)
 }
 
 impl Ui {
@@ -118,9 +115,11 @@ impl Ui {
             self.moving = None;
             return;
         }
-        let lane = &mut studio.project.tracks[moving.track].patterns[pattern].lanes[moving.lane];
-        while moving.point != at {
-            moving.point = (moving.point + 1) % POINTS;
+        let chosen = &mut studio.project.tracks[moving.track].patterns[pattern];
+        let steps = usize::from(chosen.steps).clamp(1, POINTS);
+        let lane = &mut chosen.lanes[moving.lane];
+        while moving.point != at % steps {
+            moving.point = (moving.point + 1) % steps;
             lane[moving.point] = moving.value;
         }
         self.moving = Some(moving);
@@ -128,6 +127,10 @@ impl Ui {
 
     /// A finger on a lane of the LFO tab, or moving over it.
     pub(super) fn draw_on_lane(&mut self, (x, y): (i32, i32), studio: &mut Studio) {
+        if self.page == Page::Seq {
+            self.draw_on_seq((x, y), studio);
+            return;
+        }
         let Some((lane, before)) = self.pencil else {
             return;
         };
@@ -137,18 +140,20 @@ impl Ui {
             LANE.wide,
             LANE.high,
         );
-        let at = ((x - rect.x).clamp(0, rect.wide - 1) * POINTS as i32 / rect.wide) as usize;
+        let number = studio.engine.pattern(self.track);
+        let steps = studio.project.tracks[self.track].patterns[number].steps;
+        let steps = i32::from(steps).clamp(1, POINTS as i32);
+        let at = ((x - rect.x).clamp(0, rect.wide - 1) * steps / rect.wide) as usize;
         let middle = rect.y + rect.high / 2;
         // Near enough to the middle is the middle.
         let value = (middle - y) * i32::from(LANE_MOST) / (rect.high / 2 - 6);
         let value = if value.abs() < 8 { 0 } else { value };
         let value = value.clamp(-100, 100) as i8;
-        let number = studio.engine.pattern(self.track);
         let lanes = &mut studio.project.tracks[self.track].patterns[number].lanes;
         // All the points since the last place, so that a quick finger leaves no gaps.
         let from = before.map_or(at, usize::from);
         lanes[lane][from.min(at)..=from.max(at)].fill(value);
-        self.pencil = Some((lane, Some(at as u8)));
+        self.pencil = Some((lane, Some(at as u16)));
     }
 
     /// Empty the chosen pattern's lane. Once no pattern of the track draws in it, its row
@@ -162,6 +167,13 @@ impl Ui {
             track.modulation.amounts[LANE_A + lane] = [0; DESTINATIONS];
         }
         self.moving = None;
+    }
+
+    pub(super) fn tap_lanes(&mut self, tap: Tap) {
+        match tap {
+            Tap::LaneRow(row) => self.choose_lane(row.into()),
+            _ => self.lane_row = u8::from(self.lane_row == 0),
+        }
     }
 
     pub(super) fn tap_matrix(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {

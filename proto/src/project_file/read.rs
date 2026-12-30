@@ -8,7 +8,7 @@ use crate::effects;
 use crate::glitch::{Glitch, GLITCHES};
 use crate::instrument;
 use crate::json::Json;
-use crate::modulation::{Lfo, Modulation, LANES, SOURCES};
+use crate::modulation::{Lfo, Modulation, LANES, POINTS, SOURCES};
 use crate::preset::{self, pair, setting};
 use crate::project::*;
 use crate::ui::Text;
@@ -300,9 +300,19 @@ fn lane(pattern: &mut Pattern, json: &mut Json) -> Result<(), Error> {
     json.object(|json, name| {
         match name {
             "lane" => lane = Some(index(json, LANES)?),
-            "values" => {
+            key @ ("points" | "values") => {
+                let steps = usize::from(pattern.steps).clamp(1, POINTS);
                 let values = &mut pattern.lanes[lane.ok_or(DAMAGED)?];
                 list(json, values)?;
+                // Files from before had 128 values, spread over the pattern.
+                if key == "values" {
+                    let mut old = [0; 128];
+                    old.copy_from_slice(&values[..128]);
+                    values.fill(0);
+                    for (n, value) in values[..steps].iter_mut().enumerate() {
+                        *value = old[n * 128 / steps];
+                    }
+                }
                 values
                     .iter_mut()
                     .for_each(|value| *value = (*value).clamp(-100, 100));

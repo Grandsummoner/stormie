@@ -58,12 +58,12 @@ const OWN_SLOTS: u32 = 0xC493_0000;
 const _: () = assert!(TEXT as usize + project_file::TEXT_MAX <= OWN_SLOTS as usize);
 const _: () = assert!(screen::SECOND_PICTURE + screen::PICTURE_BYTES <= OWN_SLOTS);
 /// Lists of file names while loading, which the stack has no room for.
-const SCRATCH: u32 = 0xC448_0000;
+const SCRATCH: u32 = 0xC449_0000;
 /// The open folder of the preset browser.
-const SHELF: u32 = 0xC44A_0000;
+const SHELF: u32 = 0xC44B_0000;
 const _: () = assert!(size_of::<Project>() <= (SCRATCH - PROJECT) as usize);
 /// Where each sample of the project is in the pool.
-pub const BANK: u32 = 0xC44C_0000;
+pub const BANK: u32 = 0xC44D_0000;
 pub const PROJECT: u32 = 0xC440_0000;
 const _: () = assert!(size_of::<Scratch>() <= (SHELF - SCRATCH) as usize);
 const _: () = assert!(size_of::<Shelf>() <= (BANK - SHELF) as usize);
@@ -83,7 +83,7 @@ const ROOM: u32 = DELAYS - (reverb::MEMORY * 4) as u32;
 const UNDO_LOG_BYTES: usize = 4 << 20;
 const UNDO_LOG: u32 = ROOM - UNDO_LOG_BYTES as u32;
 const SHADOW: u32 = UNDO_LOG - (PROJECT_ROOM as u32);
-const PROJECT_ROOM: usize = 0x8_0000;
+const PROJECT_ROOM: usize = 0x9_0000;
 /// A recording of what was played, as the WAV file that is saved (#69).
 const TAKE: u32 = SHADOW - TAKE_BYTES as u32;
 const TAKE_BYTES: usize = 0x58_0000;

@@ -514,6 +514,7 @@ impl Ui {
             | Tap::ReplaceProject
             | Tap::OtherName
             | Tap::RenameTrack => self.tap_keyboard(tap, studio.project),
+            Tap::SeqView | Tap::LaneRow(_) => self.tap_lanes(tap),
             Tap::Choose(strength) => self.answer(strength, studio),
             _ => self.tap_project(tap),
         }

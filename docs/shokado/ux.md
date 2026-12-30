@@ -851,8 +851,21 @@ from -100 to 100 for every pair. It is on two more tabs of Inst, after the other
   pitch, a send, the sample start or the wave or grain position writes into a free lane and
   sends it there at 100. The knob's own setting stays. For a moment after the last turn it
   goes on writing. A row that goes elsewhere, or a lane already drawn, is left alone.
-- A lane has 128 points spread over its pattern, so it gets coarser beyond 8 bars.
+- A lane has one point for each sixteenth of its pattern (#145; 128 over the whole pattern
+  before 2026-12-30, and projects from then are read as they were).
 - The matrix is kept in the project, not in presets. Copying a pattern copies its lanes.
+
+**On Seq** (#145, decided on 2026-12-30, built the same day, not tried by hand). "Automation" in
+Seq's menu changes the piano roll into one lane over the whole height, with the notes faint
+behind. "Notes" in the menu goes back.
+
+- On the left: Lane A, Lane B and Velocity. A lane shows what it changes under its name, and a
+  tap on the chosen lane's name chooses it. That fills in the lane's row of the matrix, at 100.
+- A finger draws. Velocity is a bar at each note's start, and drawing over it sets it.
+- The ruler scrolls and sets the pattern's length, and the knobs zoom, as on the piano roll.
+
+Claude's choices: the way in through the menu; a lane with nothing to change asks what, before
+it draws; choosing another destination takes the old one out of the lane's row.
 
 ## Loops that follow the tempo
 
