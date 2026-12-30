@@ -2100,6 +2100,13 @@ impl Engine {
             let rounds = lane.rounds;
             let backwards = when::backwards(pattern.direction, rounds);
             for note in pattern.notes() {
+                // Most notes are nowhere near, which going forwards is seen at once: swing
+                // only ever makes one late. The first ticks also get those that were so
+                // late that they come round from the end (#154).
+                let early = now.wrapping_sub(note.start.into()) > MOST_LATE;
+                if early && !backwards && now > MOST_LATE {
+                    continue;
+                }
                 // Notes after the end of a shortened pattern wait there.
                 if u32::from(note.start) >= pattern.ticks() {
                     continue;
@@ -2480,6 +2487,10 @@ fn kill(voice: &mut Voice) {
         voice.held = false;
     }
 }
+
+/// The latest that [`swing`] makes a note, at 75 %.
+const MOST_LATE: u32 = STEP / 2;
+const _: () = assert!(75 * 2 * STEP / 100 - STEP == MOST_LATE);
 
 /// How late a note that starts here is played.
 fn swing(percent: u8, start: u16) -> u32 {
