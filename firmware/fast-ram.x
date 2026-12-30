@@ -39,6 +39,7 @@
     *(.text.*13shokado_proto5sends*)
     *(.text.*13shokado_proto6reverb*)
     *(.text.*13shokado_proto8granular*Clouds*)
+    *(.text.*13shokado_proto5rings*)
     *(.text.*13shokado_proto9wavetable*Oscillators*)
     *(.text.*10fast_stack3run4call*run_sound*)
     /* The card and reading its files: only the first core does that. Writing them isn't

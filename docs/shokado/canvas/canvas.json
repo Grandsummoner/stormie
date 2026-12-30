@@ -441,6 +441,14 @@
       "w": 1280,
       "x": 10880,
       "y": 4000
+    },
+    "Resonator.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Resonator",
+      "w": 1280,
+      "x": 4080,
+      "y": 5760
     }
   },
   "createdOnFiles": {
@@ -543,6 +551,7 @@
     "MultisampleKnobs.dc.html",
     "SamplerKnobs.dc.html",
     "GranularKnobs.dc.html",
+    "Resonator.dc.html",
     "Presets.dc.html",
     "PresetMenu.dc.html",
     "PresetSave.dc.html",

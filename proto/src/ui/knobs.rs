@@ -10,7 +10,7 @@ use crate::engine::SampleInfo;
 use crate::instrument::*;
 use crate::system::{self, PadLevels};
 use crate::transition::LENGTHS;
-use crate::{granular, slices, stretch, wavetable, when};
+use crate::{granular, rings, slices, stretch, wavetable, when};
 
 /// One thing a knob can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -331,6 +331,16 @@ impl Ui {
                 Pitch,
                 Own(GRAIN_SPREAD as u8),
                 Gain,
+            ],
+            Look::Rings => [
+                Own(MODEL as u8),
+                Own(STRUCTURE as u8),
+                Own(BRIGHTNESS as u8),
+                Own(DAMPING as u8),
+                Own(POSITION_OF_STRIKE as u8),
+                Pitch,
+                Gain,
+                SoundPan,
             ],
             Look::Wavetable => [
                 Own(FIRST_WAVE as u8),
@@ -733,8 +743,9 @@ impl Ui {
         let chosen = usize::from(self.chosen[self.track]);
         let track = &mut project.tracks[self.track];
         let keys = track.kind != DRUMS;
+        let bare = track.kind == RINGS;
         for (number, slot) in track.slots.iter_mut().enumerate() {
-            if (keys || number == chosen) && slot.sample != 0 {
+            if (keys || number == chosen) && (slot.sample != 0 || bare && number == 0) {
                 slot.filter = kind.min(BAND_PASS);
             }
         }
@@ -763,9 +774,10 @@ impl Ui {
         let keys = track.kind != DRUMS && !one;
         // The sounds of a kit's pad that take turns are set together (#67).
         let pad = track.kind == DRUMS;
+        let bare = track.kind == RINGS;
         for (number, slot) in track.slots.iter_mut().enumerate() {
             let meant = number == chosen || (pad && number % PADS == chosen);
-            if (!keys && !meant) || slot.sample == 0 {
+            if (!keys && !meant) || (slot.sample == 0 && !(bare && number == 0)) {
                 continue;
             }
             let add = |value: i32, by, low, high| turned(value, steps, by, low, high);
@@ -1023,10 +1035,19 @@ impl Ui {
             (WAVETABLE, MOVE) => "Move",
             (WAVETABLE, SPEED) => "Speed",
             (WAVETABLE, MIX) => "Mix A to B",
+            (RINGS, MODEL) => "Model",
+            (RINGS, STRUCTURE) => "Structure",
+            (RINGS, BRIGHTNESS) => "Brightness",
+            (RINGS, DAMPING) => "Ring",
+            (RINGS, POSITION_OF_STRIKE) => "Position",
             _ => "Spread",
         };
         let shown = match (track.kind, at) {
             (SAMPLER, _) => text(format_args!("{}", slices::count(track))),
+            (RINGS, MODEL) => {
+                let model = usize::from(value.min(rings::STRING));
+                text(format_args!("{}", rings::MODELS[model]))
+            }
             (GRANULAR, POSITION) | (WAVETABLE, FIRST_WAVE | SECOND_WAVE) => {
                 text(format_args!("{}.{} %", value / 10, value % 10))
             }

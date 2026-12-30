@@ -33,6 +33,7 @@ impl Ui {
                 Look::Sampler => self.draw_sampler(canvas, studio),
                 Look::Granular => self.draw_granular(canvas, studio),
                 Look::Wavetable => self.draw_wavetable(canvas, studio),
+                Look::Rings => self.draw_resonator(canvas, studio),
             },
         }
     }

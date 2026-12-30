@@ -304,6 +304,32 @@ press Random, play on the pads, press Random again.
   (`/Patches/Wavetable`). Of a table with more than 64 waves, 64 are taken evenly. All are made
   equally loud.
 
+## Resonator
+
+Built on 2026-12-30 (#173): the resonator of Mutable Instruments Rings. A track becomes one
+from Inst's menu, "New resonator", and needs no sample. All of this is Claude's choice, to be
+changed after trying it.
+
+- Three of Rings' models, on knob 1 and on three buttons: **Plate** (modes, as of a plate or a
+  tube), **Sympathetic** (a plucked string and a second one that rings along) and **String** (a
+  stiff string, or one with a buzzing bridge). Left out: the FM voice, the chords and the
+  string with a reverb, as the send reverb is there already.
+- Knobs: model, Structure, Brightness, Ring (Rings' damping: how long it sounds, for good at
+  the top), Position (where it is struck), pitch, gain, pan.
+- Structure: in Plate how far apart the modes are, in Sympathetic the second string's interval,
+  in String below a quarter a buzzing bridge and above it a stiffer string.
+- It strikes itself at each note. Nothing else can excite it: not other tracks, and not the
+  inputs (#57), for now.
+- Four notes ring at once, over all resonator tracks, as on Rings. A fifth takes the one
+  struck longest ago, which goes on ringing into it. A mono track strikes its own again.
+- A note rings until it is let go, then fades over its release, 2 s to start with. Envelope,
+  Filter, Play, Mod and LFO work as for the other kinds. Modulation of "Start" and a drawn lane
+  move Position.
+- Each note is the same on the left and right: Rings' two outputs are mixed as it mixes them
+  when it plays several notes. Pan places the track.
+- Plate has 32 modes a note (Rings: 60 for one note, 12 for each of four).
+- Sounds can't be saved as a preset yet. The project keeps them.
+
 ## Chords and arpeggiator
 
 Built on 2026-12-28 (#14, #13), on the "Play" tab of Inst, for each track that isn't a kit or a

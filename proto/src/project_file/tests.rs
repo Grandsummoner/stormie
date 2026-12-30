@@ -360,3 +360,16 @@ fn a_project_is_json() {
         "{written}"
     );
 }
+
+#[test]
+fn a_resonator_comes_back_from_the_file() {
+    let mut project = boxed();
+    project.tracks[2].make_resonator();
+    project.tracks[2].own[crate::instrument::MODEL] = 2;
+    project.tracks[2].slots[0].volume = 80;
+    let mut read_back = boxed();
+    read(&mut read_back, &text(&project)).expect("reads");
+    let (was, is) = (&project.tracks[2], &read_back.tracks[2]);
+    assert_eq!((is.kind, is.own), (was.kind, was.own));
+    assert!(is.slots[0] == was.slots[0]);
+}

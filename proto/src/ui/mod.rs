@@ -292,7 +292,7 @@ pub enum Request {
     /// Keep the project as the template that new starts can open.
     SaveTemplate,
     /// Make the chosen track an instrument of this kind: a sampler or a granular one out of
-    /// its chosen sound's sample, or a wavetable one with a new random sound.
+    /// its chosen sound's sample, a wavetable one with a new random sound, or a resonator.
     Make(u8),
     /// Back to the wavetable sound before the last random one.
     StepBack,
@@ -371,6 +371,8 @@ enum Tap {
     Cut(bool),
     /// Make a new instrument of this kind out of what is there.
     Make(u8),
+    /// Which model a resonator is.
+    Model(u8),
     /// A switch of the kind of instrument, see [`crate::instrument`].
     Switch(u8),
     /// The wavetable sound before the last random one.

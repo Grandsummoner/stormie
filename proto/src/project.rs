@@ -56,6 +56,8 @@ pub const GRANULAR: u8 = 3;
 /// Two oscillators that play wavetables, [`crate::wavetable`]. Its first two sounds are the
 /// tables and how each is tuned, and the first one's other settings are for both.
 pub const WAVETABLE: u8 = 4;
+/// A string, plate or tube that each note strikes, [`crate::rings`].
+pub const RINGS: u8 = 5;
 /// The most slices a sample is cut into.
 pub const SLICES: usize = 64;
 /// How many settings a track has for its kind of instrument.
@@ -66,6 +68,7 @@ pub const fn most_sounds(kind: u8) -> usize {
     match kind {
         GRANULAR => 1,
         WAVETABLE => 2,
+        RINGS => 1,
         SAMPLER => SLICES,
         DRUMS => PADS,
         _ => SOUNDS,
@@ -433,6 +436,24 @@ pub struct Track {
 }
 
 impl Track {
+    /// Whether it is a sound that can be set: a resonator's first has no sample.
+    pub fn is_sound(&self, number: usize) -> bool {
+        self.slots[number].sample != 0 || (self.kind == RINGS && number == 0)
+    }
+
+    /// Make it a new resonator (#173). Its notes ring on a while after they are let go.
+    pub fn make_resonator(&mut self) {
+        self.slots.fill(Slot::EMPTY);
+        self.preset = SamplePath::EMPTY;
+        (self.kind, self.voicing, self.glide) = (RINGS, POLY, 0);
+        self.own = crate::instrument::usual(RINGS);
+        self.slots[0] = Slot {
+            mode: GATE,
+            release: 2000,
+            ..Slot::EMPTY
+        };
+    }
+
     pub fn clear(&mut self) {
         (self.kind, self.volume, self.pan, self.mute) = (DRUMS, 100, 0, 0);
         (self.fault, self.voicing, self.priority, self.glide) = (0, POLY, NORMAL, 0);
@@ -454,6 +475,10 @@ impl Track {
         if pads(self.kind) > 0 {
             let pad = usize::from(key.checked_sub(FIRST_PAD)?);
             return (pad < pads(self.kind) && self.slots[pad].sample != 0).then_some(pad);
+        }
+        // A resonator has no sample: its one sound is for every note.
+        if self.kind == RINGS {
+            return Some(0);
         }
         let mut other = None;
         for (n, slot) in self.slots.iter().enumerate() {
@@ -511,6 +536,9 @@ impl Track {
                 found |= u16::from(self.slot_for(*key, 127).is_some()) << bit;
             }
             return found;
+        }
+        if self.kind == RINGS {
+            return u16::MAX;
         }
         for slot in self.slots.iter().filter(|slot| slot.sample != 0) {
             for (bit, key) in keys.iter().enumerate() {

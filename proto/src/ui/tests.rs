@@ -2337,3 +2337,23 @@ fn a_clock_from_outside_starts_stops_and_sets_the_tempo() {
     send(&mut setup, Message::Stop, now);
     assert!(!setup.engine.playing());
 }
+
+#[test]
+fn a_resonator_needs_no_sample() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Make(RINGS));
+    assert_eq!(setup.ui.take_request(), Some(Request::Make(RINGS)));
+    setup.project.tracks[0].make_resonator();
+    setup.tap(Tap::Model(2));
+    assert_eq!(setup.project.tracks[0].own[crate::instrument::MODEL], 2);
+    // Its knobs set the one sound, which has no sample.
+    setup.turn(6, -5);
+    assert!(setup.project.tracks[0].slots[0].volume < 100);
+    let track = &setup.project.tracks[0];
+    assert_eq!(
+        (track.slot_for(20, 1), track.sounding(&[60; 16])),
+        (Some(0), u16::MAX)
+    );
+}
