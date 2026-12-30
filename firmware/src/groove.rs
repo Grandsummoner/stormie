@@ -689,7 +689,8 @@ impl Session {
                 Ok(())
             }
             // It ends the groovebox, so app.rs does it.
-            Request::DevMode => Ok(()),
+            // The app does these itself.
+            Request::DevMode | Request::CardMode => Ok(()),
             Request::Preset(ask) => self.presets(ask, time, say),
             Request::Undo | Request::Redo => self.step_history(time, request == Request::Redo, say),
             Request::Make(kind) => self.make(kind, time, say),

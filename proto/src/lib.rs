@@ -33,6 +33,7 @@ pub mod instrument;
 pub mod json;
 pub mod kit;
 pub mod limiter;
+pub mod mass_storage;
 pub mod midi;
 pub mod midi_clock;
 pub mod modulation;

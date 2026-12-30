@@ -392,6 +392,25 @@ Keeping time with other gear (#73). Claude's choices, to be changed where the us
 Sent from the main loop, so each clock can be a few milliseconds early or late. Not tried
 with any gear.
 
+## microSD mode
+
+The card as a USB drive on the computer (#103). A button, **microSD mode**, at the top right of
+Proj, System. Unsaved changes are asked about first, as when opening another project. Then the
+groovebox closes and the screen says that the card is with the computer. The computer may read
+and write all of it, so eject it there before anything else: that also ends the mode. So does
+the Left button. The groovebox then opens again and reads the card anew, with the last project.
+
+Claude's choices, to be changed where the user dislikes them:
+
+- The drive is always on USB, next to the serial port and the sound, and has no card in it
+  outside of the mode. So nothing has to reconnect, but a computer always lists an empty drive.
+- Left leaves, and not Stop, which with Play for 3 s goes back to the bootloader. It does
+  nothing within 2 s of the computer's last write.
+- Unplugging the cable doesn't leave the mode: press Left.
+- While it lasts, a PC can't load builds or send files over the serial port.
+
+Not tried on a real card.
+
 ## Pad lights
 
 "Pad lights" goes from 5 to 100 %. Below 25 % a lit pad used to go dark (#144), as the second

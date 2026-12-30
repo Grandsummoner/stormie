@@ -323,6 +323,20 @@ fn the_first_nudge_only_opens_the_drawer() {
 }
 
 #[test]
+fn microsd_mode_saves_first_if_asked_to() {
+    let mut setup = Setup::new();
+    setup.ui.set_project("One", true);
+    for _ in 0..2 {
+        setup.press(PROJ); // the second time: its System tab
+    }
+    setup.tap(Tap::Card);
+    assert_eq!(setup.ui.take_request(), None, "asked first");
+    setup.tap(Tap::SaveFirst);
+    assert_eq!(setup.ui.take_request(), Some(Request::Save));
+    assert_eq!(setup.ui.take_request(), Some(Request::CardMode));
+}
+
+#[test]
 fn unsaved_changes_are_asked_about() {
     let mut setup = Setup::new();
     setup.ui.set_projects(["One", "Two"].into_iter());

@@ -284,6 +284,9 @@ impl Ui {
     fn draw_system(&mut self, canvas: &mut Canvas, studio: &Studio) {
         let at = Rect::new(16, 10, 500, 46);
         canvas.text(at, "System", Face::B41, TEXT, Align::Left);
+        let card = Rect::new(1084, 10, 192, 46);
+        let label = ("microSD mode", Face::S22);
+        self.push_button(canvas, card, label, Style::Plain, Tap::Card);
         self.draw_tiles(canvas, studio);
         let unknown = text(format_args!("Not known"));
         let battery = match self.extras.battery {

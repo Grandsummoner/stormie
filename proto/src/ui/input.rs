@@ -709,6 +709,7 @@ impl Ui {
             }
             Tap::Stock => self.asking = Some(Request::BackToStock),
             Tap::DevMode => self.asking = Some(Request::DevMode),
+            Tap::Card => self.leave_for(Request::CardMode),
             Tap::Read => self.missing = None,
             Tap::Answer(yes) => {
                 let asked = self.asking.take();

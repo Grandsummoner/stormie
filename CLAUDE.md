@@ -71,7 +71,9 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 - Chip temperature (allowed on 2026-12-27): `firmware/src/temperature.rs` may write the third
   converter's (ADC3) registers for it, and switch on its clock. It only measures.
 - If we ever use a debug probe, never remove read protection: it erases the chip.
-- The SD card is only written by `proto/src/exfat/write.rs`, which only saves files. The
+- The SD card is only written by `proto/src/exfat/write.rs`, which only saves files, except
+  in microSD mode (#103, the user, 2026-12-28): there the PC may write any block, block 0
+  included, and only while the mode is on (`Card::write_any`, from `card_mode.rs`). The
   user allowed building that on 2026-12-23. Test any change to it on card images
   (`cargo test`), and tell the user while it hasn't run on a real card.
 - Always tell the user what is tested on the real device and what isn't.
@@ -225,6 +227,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | MIDI in (#58), build of `midi` loaded over USB | **Works from the computer only**, 2026-12-29: bytes sent with `tools/shokado.py midi` played and recorded notes, velocity, sustain pedal and running status right. Nothing stray on the four inputs with nothing plugged in. **The MIDI jack itself hasn't been tried**: which pins it is on is only read from stock |
 | USB MIDI controller plugged into the bento (#58), build of `midi` loaded over USB | **Not tried with a controller**, 2026-12-30. With nothing plugged in the port reports that, and the screen looks normal with the changed pixel clock (reported by the user). Logic tested on the PC against a made-up keyboard, the register code not at all |
 | MIDI clock in and out (#73), build of `midi` loaded over USB | **Not tried with any gear**, 2026-12-30. Following works on the bento with a clock sent from the computer (test command): Start and Stop, 100.0 BPM from 100 sent. Sending only against a made-up keyboard. See `docs/shokado/ux.md`, MIDI clock |
+| microSD mode (#103), build of `midi` | **Not tried on a bento**, 2026-12-30. Only in the tests and the emulator |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -361,7 +364,11 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   power on is in `app.rs` (`run_autostart`, `open_if_asked`).
 - `firmware/src/sound.rs`: the audio chip, and playing from memory. `proto/src/beeps.rs` makes
   the test beeps.
-- `firmware/src/card.rs`: the SD card. Reads, and writes one block at a time, never block 0.
+- microSD mode (#103): `proto/src/mass_storage.rs` is the drive, `firmware/src/usb_storage.rs`
+  its USB side and `card_mode.rs`, a part of app.rs, the mode. The drive is always there and
+  has no card in it outside of the mode.
+- `firmware/src/card.rs`: the SD card. Reads, and writes one block at a time, never block 0
+  (but see microSD mode).
   The emulator fails on any other command, and on writes outside the tests that expect them.
 - The card's folders (#104): projects in `/Projects`, presets only in `/Presets`
   (`browse::holds`), our own files in `/Shokado`, samples anywhere else. `docs/shokado/ux.md`,

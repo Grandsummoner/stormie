@@ -43,12 +43,14 @@ mod touch;
 mod usb;
 mod usb_audio;
 mod usb_host;
+mod usb_storage;
 mod watchdog;
 
 use core::fmt::Write;
 use core::ptr::addr_of_mut;
 use shokado_proto::controls::{second_program, OUR_SECOND, STOCK_SECOND};
 use shokado_proto::crash::Why;
+use shokado_proto::mass_storage::Disk;
 use shokado_proto::ui::faces;
 
 use app::App;
@@ -155,11 +157,12 @@ fn look(time: &mut clock::Millis, port: u32, pin: u32) -> (u32, u32) {
 
 /// Be a serial port, and run the app. Never returns.
 fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
-    static mut USB_MEMORY: [u32; 256] = [0; 256];
+    static mut USB_MEMORY: [u32; 384] = [0; 384];
     // There are no interrupts, and this is only called once, so it is the only reference.
     let bus = UsbBus::new(usb::Usb1, unsafe { &mut *addr_of_mut!(USB_MEMORY) });
     let mut serial = CdcAcmClass::new(&bus, PACKET as u16);
     let mut audio = usb_audio::Audio::new(&bus);
+    let mut storage = usb_storage::Storage::new(&bus);
     let mut device = usb_device(&bus);
 
     static mut OUTPUT: Output = Output::new(PACKET);
@@ -178,7 +181,8 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
     tick::start();
     loop {
         let now = time.now();
-        device.poll(&mut [&mut serial, &mut audio]);
+        device.poll(&mut [&mut serial, &mut audio, &mut storage]);
+        run_storage(&mut storage, app, time, output);
         let connected = device.state() == UsbDeviceState::Configured && frames.alive(now);
 
         let open = connected && serial.dtr();
@@ -205,6 +209,22 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
 }
 
 /// What the PC sees of us.
+/// What the computer asks of the card, a little at a time.
+fn run_storage(
+    storage: &mut usb_storage::Storage<UsbBus<usb::Usb1>>,
+    app: &mut App,
+    time: &mut clock::Millis,
+    output: &mut Output,
+) {
+    let ejected = {
+        let mut disk = app.card_disk(time);
+        storage.run(disk.as_mut().map(|disk| disk as &mut dyn Disk))
+    };
+    if ejected {
+        app.leave_card_mode(output);
+    }
+}
+
 fn usb_device(bus: &UsbBusAllocator<UsbBus<usb::Usb1>>) -> UsbDevice<'_, UsbBus<usb::Usb1>> {
     // 1209:0001 is the public ID for private tests.
     UsbDeviceBuilder::new(bus, UsbVidPid(0x1209, 0x0001))
@@ -282,6 +302,12 @@ impl Pc {
                 }
                 Some(Command::Put { .. }) if app.is_off() => {
                     put_failed(output, "off, hold the power button");
+                }
+                Some(Command::Put { .. }) if app.in_card_mode() => {
+                    put_failed(output, "the computer has the card");
+                }
+                Some(Command::Load { .. }) if app.in_card_mode() => {
+                    load_failed(output, "the computer has the card");
                 }
                 Some(Command::Load { len, crc }) => match load_begin(app, time, len, crc, now) {
                     Ok(load) => {

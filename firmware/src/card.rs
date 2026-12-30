@@ -1,9 +1,10 @@
 //! The microSD card on SDMMC1. Pins and speed are like in stock's disk mode:
 //! four data wires at 24 MHz and always 3.3 V. The card's power is always on.
 //!
-//! `Command` has everything we can send. The only one that changes the card writes one
-//! block, and never block 0. Nothing can erase or lock. What gets written is up to
-//! `proto/src/exfat/write.rs`, which only saves files.
+//! `Command` has everything we can send. Two change the card. One writes a single block,
+//! never block 0, and what it writes is up to `proto/src/exfat/write.rs`, which only saves
+//! files. The other writes any blocks, block 0 too, for the computer in microSD mode only
+//! (#103, the user, 2026-12-28). Nothing can erase or lock.
 
 use shokado_proto::card::{block_count, name, Block, BLOCK};
 
@@ -69,6 +70,7 @@ enum Command {
     AskState = 13,
     Read = 18,
     Write = 24,
+    WriteMany = 25,
     /// After [`Command::SpecialNext`].
     WakeUp = 41,
     SpecialNext = 55,
@@ -187,28 +189,69 @@ impl Card {
         let data = Aligned(*data);
         // The compiler doesn't know that the port reads this.
         let from = core::hint::black_box(&raw const data.0);
+        self.send_blocks(time, Command::Write, block, from as u32, BLOCK as u32)
+    }
+
+    /// Write any blocks, the first of the card too: only for the computer in microSD mode.
+    /// `data` is whole blocks, starts at a multiple of 4 and is where the card can read.
+    pub fn write_any(
+        &self,
+        time: &mut Millis,
+        block: u32,
+        data: &[u8],
+    ) -> Result<(), &'static str> {
+        let count = (data.len() / BLOCK) as u32;
+        let behind = block.checked_add(count);
+        let odd = !data.len().is_multiple_of(BLOCK) || !(data.as_ptr() as usize).is_multiple_of(4);
+        if count == 0 || count > MOST_BLOCKS || odd || behind.is_none_or(|end| end > self.blocks) {
+            return Err("those blocks are not for writing");
+        }
+        let from = core::hint::black_box(data.as_ptr());
+        self.send_blocks(
+            time,
+            Command::WriteMany,
+            block,
+            from as u32,
+            data.len() as u32,
+        )
+    }
+
+    fn send_blocks(
+        &self,
+        time: &mut Millis,
+        command: Command,
+        block: u32,
+        from: u32,
+        len: u32,
+    ) -> Result<(), &'static str> {
+        let many = matches!(command, Command::WriteMany);
         write(DATA_CONTROL, 0);
         write(CLEAR, ALL_FLAGS);
         write(DATA_TIMER, WRITE_TIMEOUT_MS * READ_MHZ * 1000);
-        write(DATA_LENGTH, BLOCK as u32);
-        write(DATA_CONTROL, 9 << 4); // one block of 512 bytes, to the card
-        write(DMA_TO, from as u32); // the same register for both ways
+        write(DATA_LENGTH, len);
+        write(DATA_CONTROL, 9 << 4); // blocks of 512 bytes, to the card
+        write(DMA_TO, from); // the same register for both ways
         write(DMA_CONTROL, 1);
         cortex_m::asm::dsb();
-        let result = send(time, Command::Write, block).and_then(|answer| {
+        let result = send(time, command, block).and_then(|answer| {
             if answer & CARD_ERRORS != 0 {
                 return Err(WRITE_TROUBLE);
             }
             wait_for_data(time).map_err(|_| WRITE_TROUBLE)
         });
         write(DMA_CONTROL, 0);
-        // After trouble it may still be waiting for data.
-        if result.is_err() {
-            let _ = send(time, Command::Stop, 0);
-        }
+        // Many blocks go on until it is told to stop. After trouble one may still wait.
+        let stopped = if many || result.is_err() {
+            send(time, Command::Stop, 0).map(|_| ())
+        } else {
+            Ok(())
+        };
         write(DATA_CONTROL, 0);
         write(CLEAR, ALL_FLAGS);
         result?;
+        if many {
+            stopped?;
+        }
         wait_until_ready(time, self.address)
     }
 
@@ -334,8 +377,8 @@ fn send(time: &mut Millis, command: Command, argument: u32) -> Result<u32, &'sta
         _ => SHORT,
     };
     let kind = match command {
-        Command::Read | Command::Write => 1 << 6, // starts the data
-        Command::Stop => 1 << 7,                  // and ends it
+        Command::Read | Command::Write | Command::WriteMany => 1 << 6, // starts the data
+        Command::Stop => 1 << 7,                                       // and ends it
         _ => 0,
     };
     write(CLEAR, BAD_CHECKSUM | NO_ANSWER | ANSWERED | SENT);

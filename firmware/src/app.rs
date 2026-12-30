@@ -89,6 +89,8 @@ pub struct App {
     streams: Option<streams::Test>,
     playing: Option<files::Playing>,
     groove: Option<groove::Session>,
+    /// The computer has the card (#103).
+    card_mode: Option<card_mode::CardMode>,
     /// How long after the main loop began the groovebox starts by itself. None: it doesn't,
     /// or it already did.
     autostart: Option<u32>,
@@ -114,6 +116,22 @@ pub struct App {
     /// When something was last pressed, or a PC was there.
     last_used: u32,
     used_controls: Controls,
+}
+
+#[path = "card_mode.rs"]
+mod card_mode;
+
+/// Is this command of no use with the screen off?
+fn needs_screen(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Color(_)
+            | Command::Light(_)
+            | Command::Touch
+            | Command::Controls
+            | Command::Sound(_)
+            | Command::Picture
+    )
 }
 
 /// Turned off. With USB power we stay on, dark and silent, and the battery charges.
@@ -169,6 +187,7 @@ impl App {
             streams: None,
             playing: None,
             groove: None,
+            card_mode: None,
             autostart: None,
             loop_began: None,
             splash_since: None,
@@ -350,21 +369,15 @@ impl App {
         if !matches!(command, Command::Hello | Command::Info | Command::Unknown) {
             self.stay();
         }
+        if self.refused_in_card_mode(&command, output) {
+            return;
+        }
         self.close_groove_for(&command, time, output);
-        let needs_screen = matches!(
-            command,
-            Command::Color(_)
-                | Command::Light(_)
-                | Command::Touch
-                | Command::Controls
-                | Command::Sound(_)
-                | Command::Picture
-        );
-        if needs_screen && !screen::started() {
+        if needs_screen(&command) && !screen::started() {
             output.text("# the screen is off, start it with: screen\r\n");
             return;
         }
-        if (needs_screen && command != Command::Picture)
+        if (needs_screen(&command) && command != Command::Picture)
             || matches!(
                 command,
                 Command::Screen | Command::Groove(_) | Command::Memory(_) | Command::Play(..)
@@ -476,6 +489,10 @@ impl App {
 
     /// Push a button, tap the screen, turn a knob or play over MIDI for the PC.
     fn by_hand(&mut self, command: &Command, output: &mut Output, now: u32) {
+        if let (true, Command::Press(button)) = (self.in_card_mode(), command) {
+            self.card_button(1 << *button, output, now);
+            return output.text("# press ok\r\n");
+        }
         if let Command::Midi(bytes, count) = command {
             return self.midi_by_hand(&bytes[..*count], output, now);
         }
@@ -768,6 +785,8 @@ impl App {
         let request = groove.request();
         if request == Some(Request::DevMode) {
             self.restart_into_dev_mode(time, output);
+        } else if request == Some(Request::CardMode) {
+            self.enter_card_mode(time, output);
         } else if let Some(request) = request {
             self.listing = None;
             crate::groove_request(request, groove, sound, output, time);
@@ -991,7 +1010,7 @@ impl App {
         (self.touch, self.panel, self.listing) = (None, None, None);
         self.streams = None;
         self.close_groove(time);
-        self.playing = None;
+        (self.playing, self.card_mode) = (None, None);
         self.stop_sound(time);
         crate::lights_off(&mut self.link, time);
         if screen::started() {
@@ -1096,6 +1115,10 @@ impl App {
         if play && self.showing_status && self.autostart.is_none() {
             crash::set_dev_mode(false);
             self.open = Some(new.buttons);
+            return;
+        }
+        if self.in_card_mode() {
+            self.card_button(pressed, output, now);
             return;
         }
         if let Some(panel) = &mut self.panel {

@@ -254,6 +254,8 @@ pub enum Request {
     BackToStock,
     /// Restart into the ready screen, where a PC can load builds over USB.
     DevMode,
+    /// Hand the card to the computer (#103).
+    CardMode,
     /// The bento's own settings were changed: keep them.
     SaveSystem,
     Preset(PresetAsk),
@@ -433,6 +435,7 @@ enum Tap {
     Discard,
     Stock,
     DevMode,
+    Card,
     Answer(bool),
     Folder(u8),
     /// The keys of the keyboard.

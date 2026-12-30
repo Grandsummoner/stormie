@@ -55,6 +55,26 @@ fn show_hint() {
     });
 }
 
+/// What the screen shows in microSD mode (#103), and why there is no card if there isn't.
+pub fn card_mode(trouble: Option<&str>) {
+    screen::rect(0, 0, screen::WIDTH, screen::HEIGHT, 0);
+    in_box(MIDDLE, |canvas| {
+        let line = |y| Rect::new(0, y, WIDE as i32, 30);
+        let (title, ink, words) = match trouble {
+            None => ("microSD mode", TEXT, "The card is with the computer."),
+            Some(why) => ("No card", AMBER, why),
+        };
+        canvas.text(line(0), title, Face::B31, ink, Align::Center);
+        canvas.text(line(36), words, Face::S22, TEXT, Align::Center);
+        let back = match trouble {
+            None => "Eject it there first, then press Left.",
+            Some(_) => "Press Left to go back.",
+        };
+        canvas.text(line(68), back, Face::S22, DIM, Align::Center);
+    });
+    screen::set_light(50);
+}
+
 /// Only the box.
 pub fn update(battery: Option<Battery>, last_restart: Option<Why>) {
     let mut line = Line {

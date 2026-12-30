@@ -471,7 +471,7 @@ class SdCard:
         self.commands.append(n)
         name = ("A" if special else "") + str(n)
         allowed = ("0", "2", "3", "7", "8", "9", "12", "13", "18", "55", "A6", "A41")
-        if name not in allowed + (("24",) if self.writable else ()):
+        if name not in allowed + (("24", "25") if self.writable else ()):
             b.fail(f"sends command {name} to the card")
         if self.ends and name != "12":
             b.fail(f"sends command {name} while data is on its way")
@@ -523,6 +523,9 @@ class SdCard:
         elif n == 24:
             self.answer[0] = 0x900
             self.start_write(argument, value)
+        elif n == 25:
+            self.answer[0] = 0x900
+            self.start_many(argument, value)
 
     def start_write(self, block, value):
         r, uc = self.b.regs, self.b.uc
@@ -541,6 +544,26 @@ class SdCard:
             self.b.fail("writes over the partition table")
         self.blocks[block] = bytes(uc.mem_read(source, 512))
         self.written.append(block)
+        self.busy = 2
+        self.ends = (self.b.seconds + length * 8 / wires / self.speed(), 1 << 8)
+
+    def start_many(self, block, value):
+        """Many blocks at once, block 0 too: only the computer's writes in microSD mode."""
+        r, uc = self.b.regs, self.b.uc
+        length, source = r[SDMMC1 + 0x28], r[SDMMC1 + 0x58]
+        wires = 4 if r[SDMMC1 + 4] >> 14 & 3 == 1 else 1
+        if (
+            wires != self.wires
+            or r[SDMMC1 + 0x2C] != 0x90
+            or r[SDMMC1 + 0x50] != 1
+            or not value >> 6 & 1
+        ):
+            self.b.fail("write set up wrong")
+        if length % 512 or source % 4 or not 0x24000000 <= source < 0x2400F000:
+            self.b.fail(f"writes {length} bytes from {source:08x}")
+        for n in range(length // 512):
+            self.blocks[block + n] = bytes(uc.mem_read(source + n * 512, 512))
+            self.written.append(block + n)
         self.busy = 2
         self.ends = (self.b.seconds + length * 8 / wires / self.speed(), 1 << 8)
 
@@ -1382,6 +1405,10 @@ def connect(b):
     b.packet = 512 if b.regs[USB + 0x800] & 3 == 0 else 64
     b.ep_in = next(a & 15 for a, e in eps.items() if a & 0x80 and e == (2, b.packet))
     b.ep_out = next(a for a, e in eps.items() if not a & 0x80 and e == (2, b.packet))
+    # The card as a drive (#103) comes after the serial port.
+    bulk = [a for a, e in eps.items() if e == (2, b.packet)]
+    b.disk_in = [a & 15 for a in bulk if a & 0x80][1]
+    b.disk_out = [a for a in bulk if not a & 0x80][1]
     yield from control_out(b, 0, 9, cfg[5], 0)
 
 
@@ -3553,6 +3580,121 @@ def test_controller_port():
     b = Bento(session, tick=32_000).run()
     check_writes(b)
     assert seen == [(False, False), (True, True), (False, False)], seen
+
+
+def disk_ask(b, command, data=b"", room=0):
+    """A SCSI command to the card as a drive: what came back and the status."""
+
+    def packet(sent):
+        b.rx += [(b.disk_out, 2, sent), (b.disk_out, 3, b"")]
+        while b.rx:
+            yield
+        for _ in range(20):
+            yield
+
+    size = len(data) if data else room
+    head = struct.pack("<4sIIBBB", b"USBC", 77, size, 0 if data else 0x80, 0, len(command))
+    yield from packet(head + command.ljust(16, b"\0"))
+    for at in range(0, len(data), 512):
+        yield from packet(data[at : at + 512])
+    got = b""
+    while True:
+        part = yield from wait_in(b, b.disk_in)
+        if len(part) == 13 and part.startswith(b"USBS"):
+            assert struct.unpack_from("<I", part, 4)[0] == 77
+            return got, part[12]
+        got += part
+
+
+def test_card_mode():
+    """microSD mode (#103): the computer reads and writes the card, block 0 too, and only
+    while the mode is on. Ejecting it or Left brings the groovebox back."""
+    disk = exfat_image.Image()
+
+    def session(b):
+        card = b.card
+        card.blocks.update(
+            {
+                2048 + n: bytes(disk.data[n * 512 : n * 512 + 512])
+                for n in range(len(disk.data) // 512)
+            }
+        )
+        card.writable = True
+
+        def wait(seconds):
+            end = b.seconds + seconds
+            while b.seconds < end:
+                b.take_in(b.ep_in)
+                yield
+
+        def ask(line, until):
+            yield from send(b, line + b"\n")
+            return (yield from receive_text(b, until))
+
+        def transfer(opcode, at, count):
+            return struct.pack(">BBIBHB", opcode, 0, at, 0, count, 0)
+
+        def enter():
+            yield from wait(0.5)
+            yield from ask(b"tap 1180 33", b"# card mode\r\n")
+
+        yield from greet(b)
+        b.sound = b.screen = True
+        yield from ask(b"groove 10", b"# sound started")
+        yield from wait(1)
+        # Not before the mode is on: there is no card for the computer.
+        assert (yield from disk_ask(b, b"\0"))[1] == 1
+        sense, _ = yield from disk_ask(b, b"\3\0\0\0\x12", room=18)
+        assert (sense[2], sense[12]) == (2, 0x3A), sense.hex()
+        _, status = yield from disk_ask(b, transfer(0x2A, 0, 1), bytes(512))
+        assert status == 1 and not card.written
+
+        for _ in range(2):  # Proj, then its System tab
+            yield from ask(b"press proj", b"# press ok")
+            yield from wait(0.3)
+        yield from enter()
+        assert (yield from disk_ask(b, b"\0"))[1] == 1  # a new card
+        assert (yield from disk_ask(b, b"\0"))[1] == 0
+        size, _ = yield from disk_ask(b, b"\x25", room=8)
+        blocks = struct.unpack(">II", size)
+        assert blocks == ((card.SIZE + 1) * 1024 - 1, 512), blocks
+        first, status = yield from disk_ask(b, transfer(0x28, 0, 3), room=1536)
+        assert status == 0 and first == card.content(0, 3)
+        # Block 0 as it was, and new blocks, more than go in one piece.
+        new = bytes(n % 251 for n in range(40 * 512))
+        _, status = yield from disk_ask(b, transfer(0x2A, 0, 1), first[:512])
+        assert status == 0 and card.written == [0]
+        _, status = yield from disk_ask(b, transfer(0x2A, 900000, 40), new)
+        assert status == 0
+        assert card.content(900000, 40) == new
+        got, status = yield from disk_ask(b, transfer(0x28, 900000, 40), room=len(new))
+        assert status == 0 and got == new
+        assert "has the card" in (yield from ask(b"files", b"\r\n"))
+        # Left waits while the computer has just written.
+        yield from ask(b"press left", b"# press ok")
+        assert (yield from disk_ask(b, b"\0"))[1] == 0
+        # Ejected: the groovebox comes back, and the card is gone for the computer.
+        yield from disk_ask(b, b"\x1b\0\0\0\2")
+        yield from receive_text(b, b"# sound started")
+        assert (yield from disk_ask(b, b"\0"))[1] == 1
+        yield from wait(1)
+
+        for _ in range(2):
+            yield from ask(b"press proj", b"# press ok")
+            yield from wait(0.3)
+        yield from enter()
+        yield from wait(0.2)
+        yield from send(b, b"press left\n")
+        yield from receive_text(b, b"# sound started")
+        yield from send(b, b"reboot\n")
+        for _ in range(100000):
+            b.take_in(b.ep_in)
+            yield
+
+    b = Bento(session, tick=32_000).run()
+    check_writes(b)
+    assert b.restarted
+    assert 25 in b.card.commands
 
 
 def test_picture():
