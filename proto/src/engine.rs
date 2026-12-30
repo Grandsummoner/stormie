@@ -16,6 +16,7 @@ use crate::glitch::{Glitch, CUT, MOST_START};
 use crate::granular::{Buffer, Clouds};
 use crate::instrument::{FIRST_WAVE, POSITION, SECOND_WAVE};
 use crate::limiter::Limiter;
+use crate::moves::{self, Express};
 use crate::project::*;
 use crate::resample::Take;
 use crate::sends::{self, Returns};
@@ -179,6 +180,8 @@ struct Voice {
     backwards: bool,
     /// What its modulation goes by.
     note: Played,
+    /// The MIDI channel that plays it, from 1. 0 is none.
+    channel: u8,
     /// Of a stretched loop.
     grains: Grains,
     /// The filter's memory for each side.
@@ -213,6 +216,7 @@ const SILENT: Voice = Voice {
     loudness: 0.0,
     backwards: false,
     note: Played::NONE,
+    channel: 0,
     grains: Grains::NONE,
     memory: [[0.0; 2]; 2],
     window: [[0.0; 2]; 4],
@@ -1269,6 +1273,8 @@ pub struct Engine {
     /// Ticks still to count before the sequencer starts.
     counting: u32,
     nudge: i32,
+    /// The channel, bend and pressure of the note that is being started by hand.
+    touch: (u8, Express),
     /// A fill was asked for: its notes play until it is ended, or the engine stops.
     pub filling: bool,
     /// What the inserts remember, two for each track and two for the master.
@@ -1344,6 +1350,7 @@ impl Engine {
             clicks: [0.0; BLOCK],
             counting: 0,
             nudge: 0,
+            touch: (0, Express::STILL),
             filling: false,
             effects: [[effects::State::NONE; 2]; CHAINS],
             still: [0; TRACKS],
@@ -1406,6 +1413,7 @@ impl Engine {
             addr_of_mut!((*new).clicks).write_bytes(0, 1);
             addr_of_mut!((*new).counting).write(0);
             addr_of_mut!((*new).nudge).write(0);
+            addr_of_mut!((*new).touch).write((0, Express::STILL));
             addr_of_mut!((*new).filling).write(false);
             addr_of_mut!((*new).rolls).write([None; ROLLS]);
             addr_of_mut!((*new).clock).write(0);
@@ -1831,6 +1839,45 @@ impl Engine {
         self.strike(source, track, struck);
     }
 
+    /// The notes that are started by hand from here on are played by this MIDI channel
+    /// (from 1, 0 is none), and bent and pressed like this.
+    pub fn set_touch(&mut self, channel: u8, express: Express) {
+        self.touch = (channel, express);
+    }
+
+    /// The keys of this channel that are still held are bent and pressed like this now.
+    pub fn express(&mut self, channel: u8, express: Express) {
+        for voice in &mut self.voices {
+            let held = voice.ticks == 0 && matches!(voice.stage, Stage::Attack | Stage::Decay);
+            if held && voice.channel == channel {
+                voice.note.express = express;
+            }
+        }
+    }
+
+    /// What was recorded for this tick of a pattern moves the sequencer's notes.
+    fn replay(
+        &mut self,
+        project: &Project,
+        (track, pattern): (usize, usize),
+        (now, backwards): (u32, bool),
+    ) {
+        let length = project.tracks[track].patterns[pattern].ticks();
+        let now = now % length;
+        let tick = if backwards {
+            when::mirrored(now, length)
+        } else {
+            now
+        };
+        for one in project.moves.at(moves::place(track, pattern), tick) {
+            for voice in &mut self.voices {
+                if voice.ticks > 0 && usize::from(voice.track) == track && voice.key == one.key {
+                    voice.note.express.set(one.what, one.value);
+                }
+            }
+        }
+    }
+
     /// A pad or key is let go. In mono and legato the latest of those still held takes over.
     pub fn note_off(&mut self, source: &Source, track: usize, key: u8) {
         let Some(held) = self.held.get_mut(track) else {
@@ -1921,6 +1968,7 @@ impl Engine {
             velocity: struck.velocity,
             key: struck.by,
             age: self.age + 1,
+            express: self.touch.1,
         };
         // Where it starts in its sample is settled now.
         let shape = self.moved(source.project, track, note).shape;
@@ -1970,6 +2018,7 @@ impl Engine {
             fade: 0.0,
             backwards,
             note,
+            channel: self.touch.0,
             grains: Grains::NONE,
             sustain: f32::from(slot.sustain.min(100)) / 100.0,
             // The notes of a chord share it, or it would be far louder than a single one.
@@ -2008,6 +2057,7 @@ impl Engine {
     fn carry_on(&mut self, source: &Source, track: usize, voice: usize, struck: Struck) {
         let of = &source.project.tracks[track];
         let voice = &mut self.voices[voice];
+        (voice.channel, voice.note.express) = self.touch;
         let slot = &of.slots[usize::from(voice.slot)];
         voice.glide_to(speed(source, of.kind, slot, struck.key), of.glide);
         voice.key = struck.by;
@@ -2185,12 +2235,13 @@ impl Engine {
                     pattern = &track.patterns[usize::from(next)];
                 }
             }
+            let mut playing = usize::from(lane.pattern);
             let mut now = tick - lane.origin;
             // A drum fill, unless the track is in the new scene already.
             let filled = fill.filter(|(drums, ..)| *drums == number);
             if let Some((_, instead, at)) = filled {
                 if self.song.is_some() || lane.next.is_some() {
-                    (pattern, now) = (&track.patterns[instead], at);
+                    (pattern, now, playing) = (&track.patterns[instead], at, instead);
                 }
             }
             let rounds = lane.rounds;
@@ -2244,6 +2295,7 @@ impl Engine {
                     self.strike_note(source, number, struck);
                 }
             }
+            self.replay(source.project, (number, playing), (now, backwards));
         }
         self.tick += 1;
     }

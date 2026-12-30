@@ -3,6 +3,11 @@
 use super::*;
 use crate::midi::Message;
 use crate::midi_clock::{self, Follower};
+use crate::modulation::{DESTINATION_NAMES, SHAPE, VOLUME};
+use crate::moves::{self, Express, Move};
+
+/// Movements are recorded no closer than this many ticks.
+const APART: u32 = 6;
 
 /// What a clock from outside has said so far.
 #[derive(Debug, Clone, Copy)]
@@ -34,6 +39,10 @@ pub(super) struct Keys {
     pedal: bool,
     /// Where the next key goes if all are taken.
     oldest: u8,
+    /// The channel of each, what was last recorded of it, and where in its pattern.
+    channel: [u8; HELD],
+    kept: [Express; HELD],
+    at: [u16; HELD],
 }
 
 impl Keys {
@@ -42,6 +51,9 @@ impl Keys {
         waiting: 0,
         pedal: false,
         oldest: 0,
+        channel: [0; HELD],
+        kept: [Express::STILL; HELD],
+        at: [0; HELD],
     };
 
     fn place_of(&self, key: u8) -> Option<usize> {
@@ -78,8 +90,18 @@ impl Ui {
                     studio.engine.stop();
                 }
             }
-            Message::NoteOn { key, velocity } => self.key_down(key, velocity, studio),
-            Message::NoteOff { key } => {
+            Message::NoteOn {
+                channel,
+                key,
+                velocity,
+            } => self.key_down((channel, key), velocity, studio),
+            Message::Bend { .. } | Message::Pressure { .. } | Message::Control { .. } => {
+                if self.mpe.hear(message, self.extras.mpe) {
+                    self.express_held(studio);
+                }
+            }
+            Message::NoteOff { channel, key } => {
+                self.mpe.let_go(channel, self.extras.mpe);
                 let Some(place) = self.keys.place_of(key) else {
                     return;
                 };
@@ -129,7 +151,7 @@ impl Ui {
         self.keys.held.iter().filter(|held| held.down).count()
     }
 
-    fn key_down(&mut self, key: u8, velocity: u8, studio: &mut Studio) {
+    fn key_down(&mut self, (channel, key): (u8, u8), velocity: u8, studio: &mut Studio) {
         if let Some(place) = self.keys.place_of(key) {
             self.key_up(place, studio);
         }
@@ -141,7 +163,142 @@ impl Ui {
             place
         });
         // A kit's sounds are keys from 36 up, as most controllers' pads send them.
+        let express = self.mpe.express(channel, self.extras.mpe);
+        studio.engine.set_touch(channel + 1, express);
         self.keys.held[place] = self.sound(self.track, key, velocity, studio);
+        studio.engine.set_touch(0, Express::STILL);
+        self.keys.channel[place] = channel;
+        self.record_start(place, express, studio);
+    }
+
+    /// The movements of a note that was taken off the chosen pattern go with it.
+    pub(super) fn drop_stray_moves(&mut self, studio: &mut Studio) {
+        if self.page != Page::Seq || self.lane_row > 0 {
+            return;
+        }
+        let number = studio.engine.pattern(self.track);
+        let pattern = &studio.project.tracks[self.track].patterns[number];
+        let place = moves::place(self.track, number);
+        studio.project.moves.prune(place, pattern);
+    }
+
+    fn clear_moves(&mut self, studio: &mut Studio) {
+        let place = moves::place(self.track, studio.engine.pattern(self.track));
+        studio.project.moves.remove(|one| one.place == place);
+        self.say("Cleared the bends and pressure");
+    }
+
+    /// The settings of what a controller does.
+    pub(super) fn tap_touch(&mut self, tap: Tap, studio: &mut Studio) {
+        if tap == Tap::ClearMoves {
+            self.clear_moves(studio);
+            return;
+        }
+        let project = &mut *studio.project;
+        let Tap::Touch(slide) = tap else {
+            self.extras.mpe = !self.extras.mpe;
+            self.say(if self.extras.mpe {
+                "MPE is on"
+            } else {
+                "MPE is off"
+            });
+            return;
+        };
+        let of = &mut project.tracks[self.track].modulation;
+        let to = if slide {
+            &mut of.slide
+        } else {
+            &mut of.pressure
+        };
+        // Nothing, then every destination but the pitch, which the bend has.
+        *to = match *to {
+            0 => VOLUME as u8 + 1,
+            n if usize::from(n) <= SHAPE => n + 1,
+            _ => 0,
+        };
+        let name = match usize::from(*to).checked_sub(1) {
+            Some(n) => DESTINATION_NAMES[n],
+            None => "nothing",
+        };
+        let what = if slide { "Slide" } else { "Pressure" };
+        self.say(text(format_args!("{what} changes {name}")).as_str());
+    }
+
+    /// Bend and press the keys that are held as their channels say now.
+    fn express_held(&mut self, studio: &mut Studio) {
+        for place in 0..HELD {
+            if !self.keys.held[place].down {
+                continue;
+            }
+            let channel = self.keys.channel[place];
+            let express = self.mpe.express(channel, self.extras.mpe);
+            studio.engine.express(channel + 1, express);
+            self.record_movement(place, express, studio);
+        }
+    }
+
+    /// How a recorded note starts out.
+    fn record_start(&mut self, place: usize, express: Express, studio: &mut Studio) {
+        let pad = &self.keys.held[place];
+        let (Some((track, key)), Some((pattern, start, _))) = (pad.sounding, pad.recorded) else {
+            return;
+        };
+        let at = moves::place(track.into(), pattern);
+        let step = u32::from(start)..u32::from(start) + STEP;
+        let old = |one: &Move| one.place == at && one.key == key;
+        let moves = &mut studio.project.moves;
+        moves.remove(|one| old(one) && step.contains(&one.start.into()));
+        for what in [moves::BEND, moves::PRESSURE, moves::SLIDE] {
+            let value = express.value(what);
+            if value != Express::STILL.value(what) {
+                moves.write(Move::new(at, start, key, what, value));
+            }
+        }
+        (self.keys.kept[place], self.keys.at[place]) = (express, start);
+    }
+
+    /// Write what changed of a held note into the pattern that it was recorded into.
+    fn record_movement(&mut self, place: usize, express: Express, studio: &mut Studio) {
+        let pad = &self.keys.held[place];
+        let (Some((track, key)), Some((pattern, ..))) = (pad.sounding, pad.recorded) else {
+            return;
+        };
+        let track = usize::from(track);
+        if !self.recording || !studio.engine.playing() || studio.engine.pattern(track) != pattern {
+            return;
+        }
+        let tick = studio.engine.position(studio.project, track);
+        let tick = (tick - tick % APART) as u16;
+        let last = self.keys.at[place];
+        let place_of = moves::place(track, pattern);
+        for what in [moves::BEND, moves::PRESSURE, moves::SLIDE] {
+            let value = express.value(what);
+            let kept = self.keys.kept[place].value(what);
+            // Not every last step of a finger's wobble, or the list would soon be full.
+            let least = if what == moves::BEND { 13 } else { 3 };
+            let back = value == Express::STILL.value(what) && value != kept;
+            if value.abs_diff(kept) < least && !back {
+                continue;
+            }
+            // What was there since the last one is from an earlier take.
+            let passed = |start: u16| {
+                if tick >= last {
+                    start > last && start <= tick
+                } else {
+                    start > last || start <= tick
+                }
+            };
+            studio.project.moves.remove(|one| {
+                one.place == place_of && one.key == key && one.what == what && passed(one.start)
+            });
+            let new = Move::new(place_of, tick, key, what, value);
+            if !studio.project.moves.write(new) {
+                self.say("No room for more movements");
+                return;
+            }
+            self.keys.kept[place].set(what, value);
+        }
+        self.keys.at[place] = tick;
     }
 
     fn key_up(&mut self, place: usize, studio: &mut Studio) {

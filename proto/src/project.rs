@@ -5,6 +5,7 @@
 
 use crate::glitch::{Glitch, GLITCHES};
 use crate::modulation::{Lane, Modulation, LANES, POINTS};
+use crate::moves::Moves;
 
 pub const TRACKS: usize = 8;
 /// The pads of a drum kit.
@@ -668,6 +669,8 @@ pub struct Project {
     /// Names that were typed (#54), empty for the ones that are made up.
     pub track_names: [SamplePath; TRACKS],
     pub scene_names: [SamplePath; SCENES],
+    /// How recorded notes were bent and pressed (#159).
+    pub moves: Moves,
 }
 
 impl Project {
@@ -688,6 +691,7 @@ impl Project {
         self.sends = Sends::EMPTY;
         self.track_names = [SamplePath::EMPTY; TRACKS];
         self.scene_names = [SamplePath::EMPTY; SCENES];
+        self.moves.clear();
     }
 
     /// The parts that the song repeats: the first, and the one after the last.

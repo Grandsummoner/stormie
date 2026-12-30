@@ -5,6 +5,7 @@
 //! nothing has to be remembered from one block to the next.
 
 use crate::beeps::RATE;
+use crate::moves::{Express, MIDDLE};
 use crate::project::STEP;
 use crate::project::{BAR, BEAT};
 
@@ -195,6 +196,9 @@ pub struct Modulation {
     /// Of the second envelope, in milliseconds.
     pub attack: u16,
     pub decay: u16,
+    /// What a key's pressure and its slide change: 0 is nothing, else a destination plus 1.
+    pub pressure: u8,
+    pub slide: u8,
 }
 
 impl Modulation {
@@ -203,6 +207,8 @@ impl Modulation {
         lfos: [Lfo::USUAL; 2],
         attack: 0,
         decay: 500,
+        pressure: VOLUME as u8 + 1,
+        slide: CUTOFF as u8 + 1,
     };
 
     /// Does anything move?
@@ -212,6 +218,25 @@ impl Modulation {
         let (fours, _) = self.amounts.as_flattened().as_chunks::<4>();
         let word = |four: &[i8; 4]| u32::from_ne_bytes(four.map(i8::cast_unsigned));
         fours.iter().fold(0, |all, four| all | word(four)) != 0
+    }
+
+    /// Add what is done to a held key to where the destinations are moved.
+    pub fn express(&self, express: Express, sums: &mut [f32; DESTINATIONS]) {
+        sums[PITCH] += f32::from(express.bend) / 256.0;
+        let pressure = f32::from(express.pressure) / 127.0;
+        let slide = (f32::from(express.slide) - f32::from(MIDDLE)) / 64.0;
+        for (to, value) in [(self.pressure, pressure), (self.slide, slide)] {
+            let to = usize::from(to).wrapping_sub(1);
+            // The filter's settings are moved by half their range.
+            let reach = if to == CUTOFF || to == RESONANCE || to == SHAPE {
+                0.5
+            } else {
+                1.0
+            };
+            if let Some(sum) = sums.get_mut(to).filter(|_| to != PITCH) {
+                *sum += value * reach;
+            }
+        }
     }
 
     /// Where each destination is moved to by these values of the sources. Pitch is in

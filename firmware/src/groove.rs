@@ -866,6 +866,7 @@ impl Session {
             self.screens.extras.start = settings.start;
             self.screens.extras.as_played = settings.as_played;
             self.screens.extras.saver_after = settings.saver_after;
+            self.screens.extras.mpe = settings.mpe;
             self.screens.extras.off_after = settings.off_after;
             self.screens.extras.last_project = settings.last;
             self.screens.extras.new_key = settings.key;
@@ -909,6 +910,7 @@ impl Session {
             start: extras.start,
             as_played: extras.as_played,
             saver_after: extras.saver_after,
+            mpe: extras.mpe,
             off_after: extras.off_after,
             last: extras.last_project,
         };

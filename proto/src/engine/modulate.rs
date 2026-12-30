@@ -65,6 +65,8 @@ pub(super) struct Played {
     pub key: u8,
     /// Which voice it was, for its random number.
     pub age: u32,
+    /// How its key is bent and pressed.
+    pub express: Express,
 }
 
 impl Played {
@@ -73,6 +75,7 @@ impl Played {
         velocity: 0,
         key: 60,
         age: 0,
+        express: Express::STILL,
     };
 }
 
@@ -117,10 +120,17 @@ impl Engine {
     /// Where a voice of this note is moved to now.
     pub(super) fn moved(&self, project: &Project, track: usize, note: Played) -> Moved {
         let of = &project.tracks[track].modulation;
-        if !of.moves() {
+        let moves = of.moves();
+        if !moves && note.express == Express::STILL {
             return Moved::STILL;
         }
-        Moved::from(of.sum(&self.values(project, track, note)))
+        let mut sums = if moves {
+            of.sum(&self.values(project, track, note))
+        } else {
+            [0.0; DESTINATIONS]
+        };
+        of.express(note.express, &mut sums);
+        Moved::from(sums)
     }
 
     /// What a track sends to the reverb and to the delay now, in percent. The sources of a

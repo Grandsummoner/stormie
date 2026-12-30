@@ -1,6 +1,7 @@
 //! Reading a project file. Fields we don't know are skipped, so a later Shokado can add
 //! some. `shokado` and `version` come first, and a track's `type` before its `sound`.
 
+use crate::moves::{self, Move, Moves};
 use core::fmt::Write;
 
 use super::{Error, OUTPUTS, PRIORITIES, RETURNS};
@@ -152,7 +153,10 @@ fn track(project: &mut Project, json: &mut Json) -> Result<(), Error> {
             "play" => play(&mut track.play, json)?,
             "sound" => sound(project, number, json)?,
             "modulation" => modulation(&mut track.modulation, json)?,
-            "patterns" => json.array(|json| pattern(track, json))?,
+            "patterns" => {
+                let moves = &mut project.moves;
+                json.array(|json| pattern(track, (moves, number), json))?;
+            }
             _ => json.skip()?,
         }
         Ok(())
@@ -239,6 +243,8 @@ fn modulation(of: &mut Modulation, json: &mut Json) -> Result<(), Error> {
         match name {
             "attack" => of.attack = int(json)?,
             "decay" => of.decay = int(json)?,
+            "pressure" => of.pressure = int(json)?,
+            "slide" => of.slide = int(json)?,
             "lfos" => {
                 let mut lfos = of.lfos.iter_mut();
                 json.array(|json| {
@@ -275,7 +281,11 @@ fn modulation(of: &mut Modulation, json: &mut Json) -> Result<(), Error> {
     })
 }
 
-fn pattern(track: &mut Track, json: &mut Json) -> Result<(), Error> {
+fn pattern(
+    track: &mut Track,
+    (moves, of_track): (&mut Moves, usize),
+    json: &mut Json,
+) -> Result<(), Error> {
     let mut number = None;
     json.object(|json, name| {
         if name == "pattern" {
@@ -289,6 +299,10 @@ fn pattern(track: &mut Track, json: &mut Json) -> Result<(), Error> {
             "lanes" => json.array(|json| lane(pattern, json))?,
             "glitches" => json.array(|json| glitch(pattern, json))?,
             "notes" => json.array(|json| note(pattern, json))?,
+            "moves" => {
+                let place = moves::place(of_track, number.ok_or(DAMAGED)?);
+                json.array(|json| movement(moves, place, json))?;
+            }
             _ => json.skip()?,
         }
         Ok(())
@@ -340,6 +354,18 @@ fn glitch(pattern: &mut Pattern, json: &mut Json) -> Result<(), Error> {
         Ok(())
     })?;
     pattern.glitches[number.ok_or(DAMAGED)?] = glitch.fitted();
+    Ok(())
+}
+
+/// `[start, key, what, value]`
+fn movement(moves: &mut Moves, place: u8, json: &mut Json) -> Result<(), Error> {
+    let mut values = [0i16; 4];
+    list(json, &mut values)?;
+    let [start, key, what, value] = values;
+    let start = u16::try_from(start).map_err(|_| DAMAGED)?;
+    let key = u8::try_from(key).map_err(|_| DAMAGED)?;
+    let what = u8::try_from(what).map_err(|_| DAMAGED)?;
+    moves.write(Move::new(place, start, key, what, value));
     Ok(())
 }
 

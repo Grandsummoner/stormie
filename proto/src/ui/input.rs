@@ -396,6 +396,7 @@ impl Ui {
     pub fn touch_up(&mut self, studio: &mut Studio) {
         self.hands.finger(false);
         self.release_roll(studio);
+        self.drop_stray_moves(studio);
         self.pencil = None;
     }
 
@@ -515,6 +516,7 @@ impl Ui {
             | Tap::OtherName
             | Tap::RenameTrack => self.tap_keyboard(tap, studio.project),
             Tap::SeqView | Tap::LaneRow(_) => self.tap_lanes(tap),
+            Tap::Mpe | Tap::Touch(_) | Tap::ClearMoves => self.tap_touch(tap, studio),
             Tap::Choose(strength) => self.answer(strength, studio),
             _ => self.tap_project(tap),
         }

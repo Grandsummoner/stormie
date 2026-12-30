@@ -1,6 +1,6 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
 //! `{"pads": [[down, let go], ...], "click": [level, count-in bars, output], "key": n,
-//! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n,
+//! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n, "mpe": n,
 //! "last": "name"}`, one
 //! pair of pads for each of the 16 pads.
 
@@ -26,6 +26,8 @@ pub struct Settings {
     pub as_played: bool,
     /// Minutes until the screensaver, and until the screen is off, 0 being never (#158).
     pub saver_after: u8,
+    /// MPE is on (#159).
+    pub mpe: bool,
     pub off_after: u8,
     /// The name of the project that was last opened or saved, which may be none.
     pub last: Text,
@@ -81,6 +83,7 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
     writeln!(to, "  \"volumes\": [{master}, {first}, {second}, {third}],")?;
     writeln!(to, "  \"as_played\": {},", u8::from(settings.as_played))?;
     writeln!(to, "  \"saver\": {},", settings.saver_after)?;
+    writeln!(to, "  \"mpe\": {},", u8::from(settings.mpe))?;
     writeln!(to, "  \"screen_off\": {},", settings.off_after)?;
     // A project's name can't have a quote or a backslash, which are no file name's.
     let (start, last) = (settings.start, settings.last.as_str());
@@ -145,6 +148,7 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
     };
     let saver_after = minutes("\"saver\"", saver::SAVER_AFTER)?;
     let off_after = minutes("\"screen_off\"", saver::OFF_AFTER)?;
+    let mpe = minutes("\"mpe\"", 0)? != 0;
     let mut last = Text::EMPTY;
     let value = text.split_once("\"last\"").map(|(_, value)| value);
     if let Some(name) = value.and_then(|value| value.split('"').nth(1)) {
@@ -159,6 +163,7 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         as_played,
         saver_after,
         off_after,
+        mpe,
         last,
     })
 }
@@ -185,6 +190,7 @@ mod tests {
             start: START_TEMPLATE,
             as_played: true,
             saver_after: 10,
+            mpe: true,
             off_after: 0,
             last: name("My click pads start 2"),
         };

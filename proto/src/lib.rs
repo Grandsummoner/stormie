@@ -42,6 +42,7 @@ pub mod mass_storage;
 pub mod midi;
 pub mod midi_clock;
 pub mod modulation;
+pub mod moves;
 pub mod note_timing;
 pub mod preset;
 pub mod project;

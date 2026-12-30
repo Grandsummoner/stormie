@@ -11,6 +11,7 @@ use crate::effects;
 use crate::engine::SampleInfo;
 use crate::instrument;
 use crate::modulation::{Lane, Modulation, POINTS};
+use crate::moves::{self, Move};
 use crate::preset::{self, decimals, escaped};
 use crate::project::*;
 
@@ -150,7 +151,8 @@ fn write_track(
             continue;
         }
         between.next(to)?;
-        write_pattern(n, pattern, to)?;
+        let moved = project.moves.of(moves::place(number, n));
+        write_pattern(n, pattern, moved, to)?;
     }
     to.write_str("]}")
 }
@@ -242,7 +244,11 @@ fn write_modulation(of: &Modulation, to: &mut impl Write) -> fmt::Result {
         write!(to, "{comma}[{},{},{}]", lfo.shape, lfo.rate, lfo.restart)?;
     }
     // A row for each source that goes somewhere: the source, then to each destination.
-    to.write_str("], \"amounts\": [")?;
+    let (pressure, slide) = (of.pressure, of.slide);
+    write!(
+        to,
+        "], \"pressure\": {pressure}, \"slide\": {slide}, \"amounts\": ["
+    )?;
     let mut between = Commas::default();
     for (source, row) in of.amounts.iter().enumerate() {
         if row.iter().all(|amount| *amount == 0) {
@@ -258,7 +264,12 @@ fn write_modulation(of: &Modulation, to: &mut impl Write) -> fmt::Result {
 
 /// A pattern and its notes. A note is `[start, length, key, velocity, chance]`, then when
 /// it plays and which of the pattern's glitches it has, where it has any.
-fn write_pattern(number: usize, pattern: &Pattern, to: &mut impl Write) -> fmt::Result {
+fn write_pattern(
+    number: usize,
+    pattern: &Pattern,
+    moved: &[Move],
+    to: &mut impl Write,
+) -> fmt::Result {
     let (number, steps, direction) = (number + 1, pattern.steps, pattern.direction);
     write!(
         to,
@@ -266,6 +277,7 @@ fn write_pattern(number: usize, pattern: &Pattern, to: &mut impl Write) -> fmt::
     )?;
     write_lanes(pattern, to)?;
     write_glitches(pattern, to)?;
+    write_moves(moved, to)?;
     to.write_str(", \"notes\": [")?;
     for (n, note) in pattern.notes().iter().enumerate() {
         let comma = if n == 0 { "" } else { "," };
@@ -283,6 +295,26 @@ fn write_pattern(number: usize, pattern: &Pattern, to: &mut impl Write) -> fmt::
         to.write_char(']')?;
     }
     to.write_str("]}")
+}
+
+/// How notes were bent and pressed, each as `[start, key, what, value]`.
+fn write_moves(moved: &[Move], to: &mut impl Write) -> fmt::Result {
+    if moved.is_empty() {
+        return Ok(());
+    }
+    to.write_str(", \"moves\": [")?;
+    for (n, one) in moved.iter().enumerate() {
+        let comma = if n == 0 { "" } else { "," };
+        let Move {
+            start,
+            key,
+            what,
+            value,
+            ..
+        } = one;
+        write!(to, "{comma}\n[{start},{key},{what},{value}]")?;
+    }
+    to.write_char(']')
 }
 
 /// Nothing is drawn in as much of the lane as the pattern plays.

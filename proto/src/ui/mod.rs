@@ -17,6 +17,7 @@ mod looks;
 mod midi;
 mod modulate;
 pub mod monitor;
+mod mpe;
 mod pages;
 mod played;
 mod presets;
@@ -234,6 +235,8 @@ pub struct Extras {
     pub as_played: bool,
     /// Minutes until the screensaver, and until the screen is off (#158).
     pub saver_after: u8,
+    /// Each note of a controller has its own channel to bend and press it (#159).
+    pub mpe: bool,
     pub off_after: u8,
     /// The project that was last opened or saved, which the program around the screens keeps.
     pub last_project: Text,
@@ -398,6 +401,12 @@ enum Tap {
     RenameTrack,
     /// Between Seq's notes and its lanes.
     SeqView,
+    /// MPE on or off.
+    Mpe,
+    /// The chosen pattern's recorded bends and pressure go.
+    ClearMoves,
+    /// What a key's pressure, or its slide, changes on the chosen track.
+    Touch(bool),
     /// The reverb's type, and holding what rings.
     Cloud,
     Freeze,
@@ -624,6 +633,7 @@ pub struct Ui {
     pads: [Pad; 16],
     /// The keys of a MIDI keyboard.
     keys: midi::Keys,
+    mpe: mpe::Mpe,
     sync: midi::Sync,
     selection: select::Selection,
     buttons_down: u16,
@@ -749,6 +759,7 @@ unsafe fn write_own(at: *mut Ui) {
         soloed: 0,
         pads: [Pad::UP; 16],
         keys: midi::Keys::NONE,
+        mpe: mpe::Mpe::NEW,
         sync: midi::Sync::NONE,
         buttons_down: 0,
         rec_held: None,
@@ -827,6 +838,7 @@ unsafe fn write_extras(at: *mut Extras) {
         start: START_LAST,
         as_played: false,
         saver_after: saver::SAVER_AFTER,
+        mpe: false,
         off_after: saver::OFF_AFTER,
         last_project: Text::EMPTY,
         pads: [60, 50, 25],

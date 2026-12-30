@@ -380,13 +380,30 @@ the MIDI in. Claude's choices, to be changed where the user dislikes them:
 
 - All channels play the chosen track, with velocity, and record like the pads do.
 - A kit's sounds are keys 36 and up (36 is the first), as most controllers' pads send them.
-- The sustain pedal works. Pitch bend, the mod wheel and other controllers do nothing yet.
-- Nothing to set up, and nothing new on the screens.
+- The sustain pedal works. So do pitch bend (2 semitones), pressure and the mod wheel (#159).
+  Other controllers do nothing.
 - A USB controller is powered while the groovebox is open. One at a time, plugged in
   directly: hubs don't work, nor controllers that need their own driver.
 
-Not built: a channel for each track, controller knobs. Tried only with bytes sent from a
-computer: not yet with a USB controller or on the jack.
+Not built: a channel for each track, controller knobs.
+
+**Bend, pressure and slide** (#159, built on 2026-12-30, not tried with a controller):
+
+- **MPE** is switched on from ☰ on Proj, System, off by default and kept in `system.json`.
+  With it, each note has its own bend (48 semitones), pressure and slide, and channel 1 bends
+  all of them (2). A controller can change both ranges (RPN 0), and its configuration message
+  puts them back.
+- **Pressure** and **Slide** in ☰ on Tracks choose what each changes on the chosen track:
+  nothing, Volume, Pan, Cutoff, Resonance or Shape. Usually Volume and Cutoff. Cutoff needs the
+  filter on.
+- While recording, the movements go into the pattern with their notes and play back with them.
+  "Clear expression" in Seq's menu takes out those of the pattern. They aren't shown.
+
+Claude's choices: the list of targets and their menu; the mod wheel pushes where an upward slide
+does; 4096 movements in a project, at most one for each 64th, note and kind; a note that is
+taken off or moved on the piano roll loses its movements; a key that is let go keeps the last
+shape for its tail; arpeggiator notes aren't shaped by hand; keeping what was played (#89)
+keeps the notes only.
 
 ## MIDI clock
 

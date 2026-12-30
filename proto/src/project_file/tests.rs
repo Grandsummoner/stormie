@@ -270,6 +270,8 @@ fn the_fullest_project_fits() {
         (track.kind, track.volume, track.pan, track.mute) = (u8::MAX, u8::MAX, i8::MIN, u8::MAX);
         track.slots = [slot; SOUNDS];
         track.modulation = Modulation {
+            pressure: 3,
+            slide: 0,
             amounts: [[-100; 8]; 8],
             lfos: [Lfo {
                 shape: 255,

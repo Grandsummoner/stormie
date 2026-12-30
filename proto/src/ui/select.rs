@@ -5,6 +5,7 @@ use super::roll::View;
 use super::*;
 use crate::glitch::{Glitch, GLITCHES};
 use crate::modulation::{Lane, LANES, POINTS};
+use crate::moves;
 
 /// The chosen notes of one pattern, and what was copied. The second core draws from a copy of
 /// the screens' state, which has little room, so this is kept small.
@@ -323,10 +324,12 @@ impl Ui {
         queued.unwrap_or_else(|| studio.engine.pattern(self.track))
     }
 
-    pub(super) fn copy_pattern(&mut self, studio: &Studio) {
+    pub(super) fn copy_pattern(&mut self, studio: &mut Studio) {
         let number = self.launch_pattern(studio);
         let pattern = &studio.project.tracks[self.track].patterns[number];
         self.selection.copy_all(pattern);
+        let from = moves::place(self.track, number);
+        studio.project.moves.copy(from, moves::COPIED);
         let message = text(format_args!("Copied pattern {}", letter(number)));
         self.say(message.as_str());
     }
@@ -340,6 +343,8 @@ impl Ui {
             return;
         }
         let message = if self.selection.paste_all(pattern) {
+            let to = moves::place(self.track, number);
+            studio.project.moves.copy(moves::COPIED, to);
             text(format_args!("Pasted into pattern {}", letter(number)))
         } else {
             text(format_args!("Copy a pattern first"))

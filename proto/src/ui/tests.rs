@@ -2208,6 +2208,43 @@ fn seq_shows_a_lane_and_a_finger_draws_what_it_is_given_to_change() {
 }
 
 #[test]
+fn a_bend_is_recorded_with_its_note_and_played_back() {
+    use crate::midi::Message;
+    use crate::moves::{self, BEND};
+    let mut setup = Setup::new();
+    setup.press(crate::ui::buttons::REC);
+    setup.press(PLAY);
+    setup.hear(96_000 * 2);
+    let key = 38;
+    let on = Message::NoteOn {
+        channel: 1,
+        key,
+        velocity: 100,
+    };
+    let send = |setup: &mut Setup, message| {
+        setup.with(|ui, studio| ui.midi(message, 0, studio));
+    };
+    setup.with(|ui, _| ui.extras.mpe = true);
+    send(&mut setup, on);
+    setup.hear(12_000);
+    let bend = Message::Bend {
+        channel: 1,
+        value: 1024,
+    };
+    send(&mut setup, bend);
+    setup.hear(2400);
+    send(&mut setup, Message::NoteOff { channel: 1, key });
+    let pattern = setup.engine.pattern(0);
+    let moved = setup.project.moves.of(moves::place(0, pattern));
+    assert_eq!(moved.len(), 1, "{moved:?}");
+    assert_eq!(
+        (moved[0].what, moved[0].value, moved[0].key),
+        (BEND, 6 * 256, key)
+    );
+    assert!(moved[0].start > 0);
+}
+
+#[test]
 fn a_loop_can_follow_the_tempo_and_has_its_length_on_a_knob() {
     let mut setup = Setup::new();
     setup.press(INST);
@@ -2227,10 +2264,14 @@ fn a_midi_keyboard_plays_the_chosen_track_and_records() {
     let mut setup = Setup::new();
     let message = |setup: &mut Setup, message| setup.with(|ui, studio| ui.midi(message, 0, studio));
     let on = Message::NoteOn {
+        channel: 0,
         key: 38,
         velocity: 90,
     };
-    let off = Message::NoteOff { key: 38 };
+    let off = Message::NoteOff {
+        channel: 0,
+        key: 38,
+    };
     setup.press(buttons::REC);
     setup.press(PLAY);
     message(&mut setup, on);
@@ -2254,10 +2295,17 @@ fn a_midi_keyboard_plays_the_chosen_track_and_records() {
 
     // More keys than are kept, then all let go: nothing stays held.
     for key in 0..40 {
-        message(&mut setup, Message::NoteOn { key, velocity: 1 });
+        message(
+            &mut setup,
+            Message::NoteOn {
+                channel: 0,
+                key,
+                velocity: 1,
+            },
+        );
     }
     for key in 0..40 {
-        message(&mut setup, Message::NoteOff { key });
+        message(&mut setup, Message::NoteOff { channel: 0, key });
     }
     assert!(setup.ui.keys_down() == 0);
 }
