@@ -825,6 +825,8 @@ impl Voice {
             let (places, most): (&[usize], f32) = match track.kind {
                 WAVETABLE => (&[FIRST_WAVE, SECOND_WAVE], 1000.0),
                 RINGS => (&[POSITION_OF_STRIKE], 100.0),
+                // Its timbre is moved where it is made.
+                PLAITS => (&[], 0.0),
                 _ => (&[POSITION], 1000.0),
             };
             for &place in places {

@@ -265,7 +265,8 @@ impl Notes {
     }
 
     fn fm(&mut self, knobs: &Knobs, step: f32, mut put: impl Put, out: &mut [[f32; 2]]) {
-        let ratio = RATIOS[(knobs.harmonics * 15.99) as usize];
+        // Nearest, so that the middle of the knob is an octave up.
+        let ratio = RATIOS[(knobs.harmonics * 15.0 + 0.5) as usize];
         let modulator = (step * two_to(ratio / 12.0)).min(0.5);
         // Less for high notes, or it aliases: from 520 Hz up, none left at 5 kHz.
         let taming = (1.0 - (modulator - 0.011) * 10.0).clamp(0.0, 1.0);
@@ -428,6 +429,30 @@ mod tests {
         }
     }
 
+    /// Harmonics once started at 30, which tuned the analog model's second oscillator a
+    /// major seventh away from the note.
+    #[test]
+    fn a_new_track_plays_its_note_in_every_pitched_model() {
+        for model in 0..5 {
+            let mut own = usual(PLAITS);
+            own[MODEL] = model;
+            assert!(repeats(&own), "{}", MODELS[usize::from(model)]);
+        }
+    }
+
+    /// Does the sound come round again 100 periods of 440 Hz later?
+    fn repeats(own: &[u16; OWN]) -> bool {
+        // 440 Hz is 1100 periods in 2.5 s.
+        let out = sound(own, 69.0, 24_000);
+        let period = 48_000.0 / 440.0;
+        let later = (period * 100.0f32).round() as usize;
+        let differs: f32 = (1_000..5_000)
+            .map(|n| (out[n] - out[n + later]).abs())
+            .sum();
+        let loud: f32 = (1_000..5_000).map(|n| out[n].abs()).sum();
+        differs < 0.15 * loud
+    }
+
     /// The pitched models repeat once each period of their note.
     #[test]
     fn the_pitched_models_are_in_tune() {
@@ -442,15 +467,7 @@ mod tests {
             let mut own = usual(PLAITS);
             (own[MODEL], own[HARMONICS]) = (knobs[0], knobs[1]);
             (own[TIMBRE], own[MORPH]) = (knobs[2], knobs[3]);
-            // 440 Hz is 1100 periods in 2.5 s: compare with 100 periods later.
-            let out = sound(&own, 69.0, 24_000);
-            let period = 48_000.0 / 440.0;
-            let later = (period * 100.0f32).round() as usize;
-            let differs: f32 = (1_000..5_000)
-                .map(|n| (out[n] - out[n + later]).abs())
-                .sum();
-            let loud: f32 = (1_000..5_000).map(|n| out[n].abs()).sum();
-            assert!(differs < 0.15 * loud, "{knobs:?}: {differs} of {loud}");
+            assert!(repeats(&own), "{knobs:?}");
         }
     }
 }

@@ -108,7 +108,7 @@ A setting that is left out has its usual value.
 | | `mix` | 0 is only A, 100 only B | 50 |
 | | `spread` | how far apart A and B are, 0 to 100 | 40 |
 | plaits | `model` | 0 Analog, 1 Shaper, 2 FM, 3 Formant, 4 Additive, 5 Noise | 0 |
-| | `harmonics`, `timbre`, `morph` | 0 to 100 | 30, 50, 50 |
+| | `harmonics`, `timbre`, `morph` | 0 to 100 | 50, 50, 50 |
 | | `aux` | how much of the second output is heard in place of the first, 0 to 100 | 0 |
 
 ```json

@@ -70,7 +70,7 @@ pub fn usual(kind: u8) -> [u16; OWN] {
         GRANULAR => own[..7].copy_from_slice(&[250, 50, 60, 70, 15, 50, 0]),
         WAVETABLE => own[..7].copy_from_slice(&[0, 500, 50, 40, 0, 50, 40]),
         RINGS => own[..5].copy_from_slice(&[0, 30, 50, 40, 30]),
-        PLAITS => own[..5].copy_from_slice(&[0, 30, 50, 50, 0]),
+        PLAITS => own[..5].copy_from_slice(&[0, 50, 50, 50, 0]),
         _ => {}
     }
     own
