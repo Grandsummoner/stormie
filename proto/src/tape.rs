@@ -26,14 +26,14 @@
 //! Ours: in single precision, for 48 kHz only and without dither. The wobble's speed is fixed,
 //! its memory is in 16 bits, and the tone and the drive's making up for level are ours.
 
-use core::f32::consts::{PI, TAU};
+use crate::modulation::sine;
 
 /// The wobble's memory, in moments. Each keeps both sides.
 pub const LINE: usize = 1000;
 /// A value of 1 in that memory, which leaves room for four times full scale.
 const KEPT: f32 = 8192.0;
-/// How far the sweep moves in a moment at most: Flutter2's frequency at its middle.
-const SWEEP: f32 = 0.002_297;
+/// How far the sweep moves in a moment at most, in turns: Flutter2's frequency at its middle.
+const SWEEP: f32 = 0.000_365_6;
 /// Where the series that stands in for a sine has its top.
 const BEND_MOST: f32 = 2.305_929;
 
@@ -51,7 +51,7 @@ impl Side {
     const NONE: Self = Self {
         before: [0.0; 2],
         after: [0.0; 2],
-        sweep: PI,
+        sweep: 0.5,
         speed: 0.5,
         tone: 0.0,
     };
@@ -142,10 +142,10 @@ impl Tape {
     /// How many moments late this side is heard now, and on to the next.
     fn late(&mut self, side: usize, depth: f32) -> f32 {
         let one = &mut self.sides[side];
-        let late = depth + depth * libm::sinf(one.sweep);
+        let late = (depth + depth * sine(one.sweep)).max(0.0);
         one.sweep += one.speed * SWEEP;
-        if one.sweep > TAU {
-            one.sweep -= TAU;
+        if one.sweep > 1.0 {
+            one.sweep -= 1.0;
             self.random ^= self.random << 13;
             self.random ^= self.random >> 17;
             self.random ^= self.random << 5;

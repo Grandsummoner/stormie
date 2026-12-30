@@ -28,7 +28,8 @@
 //! controls (all four stages run). The resonance knob, and making up for the level that they
 //! take off first, are ours.
 
-use core::f32::consts::{FRAC_1_SQRT_2, PI};
+use crate::modulation::sine;
+use core::f32::consts::FRAC_1_SQRT_2;
 
 const STAGES: usize = 4;
 const RATE: f32 = 48_000.0;
@@ -78,7 +79,8 @@ struct Second {
 impl Second {
     /// `kind` 0 is a low pass, 1 a high pass, 2 a band pass. `at` is a part of the rate.
     fn new(kind: usize, at: f32, resonance: f32) -> Self {
-        let warped = libm::tanf(PI * at);
+        // The tangent of half a turn times `at`, without `libm`'s 64 bit maths.
+        let warped = sine(0.5 * at) / sine(0.5 * at + 0.25);
         let norm = 1.0 / (1.0 + warped / resonance + warped * warped);
         let forward = match kind {
             0 => [
@@ -139,7 +141,13 @@ impl SamplerFilter {
         let shape = &SHAPES[kind];
         let part = |value: u8| f32::from(value.min(100)) / 100.0;
         let cutoff = part(cutoff);
-        let at = libm::powf(cutoff, shape.power as f32) * shape.highest / RATE + shape.lowest;
+        let squared = cutoff * cutoff;
+        let curve = if shape.power == 3 {
+            squared * cutoff
+        } else {
+            squared * squared
+        };
+        let at = curve * shape.highest / RATE + shape.lowest;
         let sharp = shape.resonance * (1.0 + 3.0 * part(resonance) * part(resonance));
         let stage = Second::new(kind, at, sharp);
         let top = Second::new(0, 15_500.0 / RATE, 0.935);
@@ -174,7 +182,7 @@ mod tests {
         let mut filter = SamplerFilter::NONE;
         let mut most = 0.0_f32;
         for n in 0..48_000 {
-            let wave = 0.1 * libm::sinf(n as f32 * hertz * 2.0 * PI / RATE);
+            let wave = 0.1 * libm::sinf(n as f32 * hertz * core::f32::consts::TAU / RATE);
             let mut moment = [[wave; 2]];
             filter.run(kind, [cutoff, 0, 100], &mut moment);
             if n > 24_000 {

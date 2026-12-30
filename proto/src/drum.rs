@@ -26,6 +26,8 @@
 //! Ours: in single precision, for 48 kHz only and without dither, how the three are put
 //! together, the drive, and everything that the originals let be set.
 
+use crate::modulation::sine;
+
 /// Point's two followers at the middle of its speed control, in moments.
 const QUICK: f32 = 5.6;
 /// OrbitKick's controls at their middles.
@@ -34,7 +36,8 @@ const ZONE: f32 = 0.005;
 const START: f32 = 0.5;
 const ENVELOPE: f32 = 4.8;
 const THRESHOLD: f32 = 0.125;
-const TURN: f32 = 31_415.926;
+/// A radian, in turns.
+const RADIAN: f32 = 0.159_154_94;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Drum {
@@ -87,18 +90,33 @@ impl Drum {
                 self.speed = value.min(2.0) * START;
             }
         }
-        self.position += self.speed * START;
+        // In turns, a quarter of one ahead of a sine.
+        self.position += self.speed * START * RADIAN;
         self.speed /= DROP + self.speed * ZONE * START;
-        if self.position > TURN {
-            self.position -= TURN;
+        if self.position > 1.0 {
+            self.position -= 1.0;
         }
-        self.orbit = (self.orbit + libm::cosf(self.position) * 0.001) * 0.998_272;
-        let held = libm::cbrtf(self.speed) * ENVELOPE;
+        self.orbit = (self.orbit + sine(self.position + 0.25) * 0.001) * 0.998_272;
+        let held = cube_root(self.speed) * ENVELOPE;
         if held < 1.0 {
             self.orbit *= held;
         }
         self.orbit * 2.0
     }
+}
+
+/// The cube root of 0 and up, good to 1e-4. `libm::cbrtf` works in 64 bit maths, which this
+/// chip does in software.
+fn cube_root(value: f32) -> f32 {
+    if value <= 0.0 {
+        return 0.0;
+    }
+    // A third of the exponent, then Newton's way twice.
+    let mut root = f32::from_bits(value.to_bits() / 3 + 0x2A51_4067);
+    for _ in 0..2 {
+        root = (2.0 * root + value / (root * root)) * (1.0 / 3.0);
+    }
+    root
 }
 
 #[cfg(test)]
@@ -126,6 +144,18 @@ mod tests {
             }
         }
         (first, later)
+    }
+
+    #[test]
+    fn the_cube_root_is_close() {
+        for value in [1e-6, 0.008, 0.5, 1.0, 27.0] {
+            let root = cube_root(value);
+            assert!(
+                (root - libm::cbrtf(value)).abs() < root * 1e-3,
+                "{value}: {root}"
+            );
+        }
+        assert_eq!(cube_root(0.0), 0.0);
     }
 
     #[test]
