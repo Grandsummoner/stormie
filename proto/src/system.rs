@@ -1,11 +1,13 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
 //! `{"pads": [[down, let go], ...], "click": [level, count-in bars, output], "key": n,
-//! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "last": "name"}`, one
+//! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n,
+//! "last": "name"}`, one
 //! pair of pads for each of the 16 pads.
 
 use core::fmt::{self, Write as _};
 
 use crate::click;
+use crate::ui::saver;
 use crate::ui::scale::KEYS_RANDOM;
 use crate::ui::Text;
 
@@ -22,6 +24,9 @@ pub struct Settings {
     pub start: u8,
     /// Recording keeps notes where they were played, instead of on the grid.
     pub as_played: bool,
+    /// Minutes until the screensaver, and until the screen is off, 0 being never (#158).
+    pub saver_after: u8,
+    pub off_after: u8,
     /// The name of the project that was last opened or saved, which may be none.
     pub last: Text,
 }
@@ -75,6 +80,8 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
     let [master, first, second, third] = settings.volumes;
     writeln!(to, "  \"volumes\": [{master}, {first}, {second}, {third}],")?;
     writeln!(to, "  \"as_played\": {},", u8::from(settings.as_played))?;
+    writeln!(to, "  \"saver\": {},", settings.saver_after)?;
+    writeln!(to, "  \"screen_off\": {},", settings.off_after)?;
     // A project's name can't have a quote or a backslash, which are no file name's.
     let (start, last) = (settings.start, settings.last.as_str());
     writeln!(to, "  \"start\": {start},\n  \"last\": \"{last}\"\n}}")
@@ -132,6 +139,12 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         Some((_, value)) => numbers(value).next().ok_or(BAD)?? != 0,
         None => false,
     };
+    let minutes = |name, usual| match text.split_once(name) {
+        Some((_, value)) => Ok(numbers(value).next().ok_or(BAD)??.min(99) as u8),
+        None => Ok::<u8, &'static str>(usual),
+    };
+    let saver_after = minutes("\"saver\"", saver::SAVER_AFTER)?;
+    let off_after = minutes("\"screen_off\"", saver::OFF_AFTER)?;
     let mut last = Text::EMPTY;
     let value = text.split_once("\"last\"").map(|(_, value)| value);
     if let Some(name) = value.and_then(|value| value.split('"').nth(1)) {
@@ -144,6 +157,8 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         volumes,
         start: u8::try_from(start).map_or(START_LAST, |start| start.min(START_TEMPLATE)),
         as_played,
+        saver_after,
+        off_after,
         last,
     })
 }
@@ -169,6 +184,8 @@ mod tests {
             volumes: [80, 100, 0, 46],
             start: START_TEMPLATE,
             as_played: true,
+            saver_after: 10,
+            off_after: 0,
             last: name("My click pads start 2"),
         };
         let mut text = String::new();

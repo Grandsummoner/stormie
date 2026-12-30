@@ -542,6 +542,10 @@ impl Ui {
             self.keep_played(bars, studio);
             return;
         }
+        if matches!(question, Question::Saver | Question::ScreenOff) {
+            self.set_saver(question, choice);
+            return;
+        }
         let grid = self.grid_ticks();
         let number = studio.engine.pattern(self.track);
         let pattern = &mut studio.project.tracks[self.track].patterns[number];
@@ -568,7 +572,7 @@ impl Ui {
                 pattern.direction = choice.min(when::BOTH_WAYS);
                 return;
             }
-            Question::Keep | Question::ReplacePattern => {}
+            Question::Keep | Question::ReplacePattern | Question::Saver | Question::ScreenOff => {}
         }
         // The selected notes may have moved.
         self.note = None;

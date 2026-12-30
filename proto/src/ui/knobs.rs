@@ -399,6 +399,7 @@ impl Ui {
     pub fn knob(&mut self, knob: usize, steps: i32, studio: &mut Studio) {
         self.held_used = true;
         self.splash_until = 0;
+        self.used();
         self.hands.turned(self.now);
         let setting = self.settings(studio.project)[knob];
         let shown = self.values_on_page(studio.project);

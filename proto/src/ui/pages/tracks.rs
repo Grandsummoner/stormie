@@ -15,7 +15,7 @@ pub(super) fn meter(canvas: &mut Canvas, rect: Rect, level: f32, color: u16) {
 }
 
 /// How far up a meter is lit for a level of 1 at most: in decibels, from -48 up.
-pub(super) fn shown_level(level: f32) -> f32 {
+pub(in crate::ui) fn shown_level(level: f32) -> f32 {
     20.0 * libm::log10f(level.max(0.001)) / 48.0 + 1.0
 }
 

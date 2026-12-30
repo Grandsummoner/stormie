@@ -1,6 +1,7 @@
 //! The parts every page has: the bottom bar, the menu, the knob drawer and messages on top.
 
 use super::canvas::*;
+use super::saver::Screen;
 use super::*;
 use crate::when::{BACKWARDS, BOTH_WAYS, FORWARDS};
 
@@ -48,8 +49,17 @@ impl Style {
 impl Ui {
     /// Draw the whole screen.
     pub fn draw(&mut self, canvas: &mut Canvas, studio: &Studio) {
-        self.area_count = 0;
         canvas.fill(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), BACKGROUND);
+        // What the last page had stays where a finger finds it: a touch wakes the screen and
+        // does what it would have done.
+        let screen = self.screen();
+        if self.loading.is_none() && screen != Screen::Page {
+            if screen == Screen::Saver {
+                self.draw_saver(canvas, studio);
+            }
+            return;
+        }
+        self.area_count = 0;
         if self.loading.is_some() || self.now < self.splash_until {
             draw_splash(canvas, self.loading.as_ref().map_or("", Text::as_str));
             return;
@@ -165,9 +175,12 @@ impl Ui {
                 ("Rename", Tap::Rename),
                 ("Resample", Tap::Resample),
             ],
-            Page::Proj if self.view == View::Project && self.tab() == SYSTEM_TAB => {
-                &[("Pad settings", Tap::ShowPads), ("microSD mode", Tap::Card)]
-            }
+            Page::Proj if self.view == View::Project && self.tab() == SYSTEM_TAB => &[
+                ("Screensaver", Tap::Question(Question::Saver)),
+                ("Screen off", Tap::Question(Question::ScreenOff)),
+                ("Pad settings", Tap::ShowPads),
+                ("microSD mode", Tap::Card),
+            ],
             Page::Proj if self.view == View::Pads => &[("Reset all pads", Tap::ResetPads)],
             _ => &[],
         }
@@ -324,6 +337,10 @@ impl Ui {
                 self.draw_output_question(canvas, project);
                 return;
             }
+            Question::Saver | Question::ScreenOff => {
+                self.draw_saver_question(canvas, question);
+                return;
+            }
         };
         let choices = [
             (names[0], Tap::Choose(0)),
@@ -402,7 +419,7 @@ impl Ui {
     }
 
     /// A question with the choice number `white` in white, if any.
-    fn draw_choices(
+    pub(super) fn draw_choices(
         &mut self,
         canvas: &mut Canvas,
         title: &str,

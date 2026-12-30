@@ -16,6 +16,7 @@ impl Ui {
     /// A button went down or up.
     pub fn button(&mut self, button: usize, down: bool, studio: &mut Studio) {
         self.splash_until = 0;
+        self.used();
         self.hands.touched();
         let was = self.buttons_down;
         self.buttons_down = was & !(1 << button) | u16::from(down) << button;
@@ -223,6 +224,7 @@ impl Ui {
         if self.pads[pad].down == down {
             return;
         }
+        self.used();
         self.hands.touched();
         self.pads[pad].down = down;
         self.splash_until = 0;
@@ -367,6 +369,7 @@ impl Ui {
 
     /// A finger landed on the screen.
     pub fn touch_down(&mut self, x: i32, y: i32, studio: &mut Studio) {
+        self.used();
         self.hands.finger(true);
         if self.now < self.splash_until {
             self.splash_until = 0;
@@ -384,6 +387,7 @@ impl Ui {
 
     /// The finger on the screen moved.
     pub fn touch_move(&mut self, x: i32, y: i32, studio: &mut Studio) {
+        self.used();
         self.drag_roll((x, y), studio);
         self.draw_on_lane((x, y), studio);
     }

@@ -3,6 +3,7 @@
 use super::buttons::{self, FX, INST, LAUNCH, MIXER, PLAY, PROJ, SCENE, SEQ, STOP};
 use super::canvas::{self, rgb, Canvas, Rect};
 use super::presets::Listing;
+use super::saver::Screen;
 use super::*;
 use crate::controls::Controls;
 use crate::engine::{SampleInfo, EMPTY_BANK};
@@ -420,6 +421,25 @@ fn a_track_takes_a_typed_name_and_an_empty_one_gives_it_back() {
         setup.tap(Tap::KeyDone);
         assert_eq!(setup.project.track_names[0].as_str(), kept);
     }
+}
+
+#[test]
+fn a_bento_left_alone_shows_the_saver_and_then_nothing() {
+    let mut setup = Setup::new();
+    let start = 5_000;
+    setup.ui.frame(start);
+    for (minutes, screen) in [(1, Screen::Page), (2, Screen::Saver), (5, Screen::Dark)] {
+        setup.ui.frame(start + minutes * 60_000);
+        assert_eq!(setup.ui.screen(), screen, "after {minutes} minutes");
+        setup.draw();
+    }
+    // A pad wakes it, and plays.
+    setup.pad(0);
+    assert_eq!(setup.ui.screen(), Screen::Page);
+    // Never is never.
+    (setup.ui.extras.saver_after, setup.ui.extras.off_after) = (0, 0);
+    setup.ui.frame(start + 3_600_000);
+    assert_eq!(setup.ui.screen(), Screen::Page);
 }
 
 #[test]

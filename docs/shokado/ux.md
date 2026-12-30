@@ -129,6 +129,19 @@ asks for ship mode, which the charger carries out when USB power goes. So an alm
 battery can't leave it on in the dark. Turning it on takes the request back, and so does every
 start.
 
+## Screensaver and screen off
+
+#158, built on 2026-12-30, not tried on a bento.
+
+- With nothing touched for 2 minutes the screensaver shows, after 5 the screen goes dark. Both
+  are set in the menu of Proj, System (Never, 1, 2, 5, 10 or 30 minutes) and kept in
+  `system.json`.
+- Only pads, buttons, knobs and the screen count, not a playing song or MIDI. Any of them brings
+  the page back and also does its own job, a tap where the button was before included.
+- The screensaver is eight boxes in the tracks' colours, one lighting up as its track plays.
+  With nothing playing, one after another glows. The boxes and the glow are Claude's.
+- The pad lights stay as they are.
+
 ## Pages
 
 | Button | What it does | Tabs | Screen and touch | Knobs | Pads |

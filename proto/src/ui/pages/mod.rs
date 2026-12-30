@@ -10,4 +10,4 @@ mod play;
 mod project;
 pub(super) mod seq;
 mod shape;
-mod tracks;
+pub(super) mod tracks;

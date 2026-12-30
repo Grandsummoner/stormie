@@ -36,6 +36,7 @@ use shokado_proto::instrument::{self, Hold};
 use shokado_proto::project::*;
 use shokado_proto::ui::bento::{self, Hands};
 use shokado_proto::ui::monitor::Measured;
+use shokado_proto::ui::saver::Screen;
 use shokado_proto::ui::{scale, PresetAsk, Request, Studio, Text as Label, Ui};
 use shokado_proto::{kit, preset, project_file, resample, sample, system, wav, wavetable};
 
@@ -431,7 +432,13 @@ impl Session {
         {
             self.display.strip(self.screens, &studio, held);
         }
-        screen::set_light(u32::from(self.screens.extras.brightness));
+        let dark = self.screens.screen() == Screen::Dark;
+        let light = if dark {
+            0
+        } else {
+            self.screens.extras.brightness
+        };
+        screen::set_light(u32::from(light));
     }
 
     /// Wait until the second core has stopped drawing.
@@ -858,6 +865,8 @@ impl Session {
             self.screens.extras.click = settings.click;
             self.screens.extras.start = settings.start;
             self.screens.extras.as_played = settings.as_played;
+            self.screens.extras.saver_after = settings.saver_after;
+            self.screens.extras.off_after = settings.off_after;
             self.screens.extras.last_project = settings.last;
             self.screens.extras.new_key = settings.key;
             let [master, outputs @ ..] = settings.volumes;
@@ -899,6 +908,8 @@ impl Session {
             ],
             start: extras.start,
             as_played: extras.as_played,
+            saver_after: extras.saver_after,
+            off_after: extras.off_after,
             last: extras.last_project,
         };
         system::write(&settings, &mut text).map_err(|_| "no room")?;

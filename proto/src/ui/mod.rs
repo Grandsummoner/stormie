@@ -21,6 +21,7 @@ mod pages;
 mod played;
 mod presets;
 mod roll;
+pub mod saver;
 pub mod scale;
 mod scenes;
 mod split;
@@ -231,6 +232,9 @@ pub struct Extras {
     pub start: u8,
     /// Recording keeps notes where they were played, instead of on the grid.
     pub as_played: bool,
+    /// Minutes until the screensaver, and until the screen is off (#158).
+    pub saver_after: u8,
+    pub off_after: u8,
     /// The project that was last opened or saved, which the program around the screens keeps.
     pub last_project: Text,
     /// Pad lights, pad sensitivity and velocity curve.
@@ -547,6 +551,9 @@ pub enum Question {
     Output,
     /// Whether a copied pattern replaces one that has notes.
     ReplacePattern,
+    /// Minutes until the screensaver, and until the screen is off.
+    Saver,
+    ScreenOff,
 }
 
 pub struct Ui {
@@ -668,6 +675,8 @@ pub struct Ui {
     /// it is tapped away.
     missing: Option<(Text, Text)>,
     now: u32,
+    /// When the bento was last touched.
+    used_at: u32,
     projects: [Text; PROJECTS],
     project_count: usize,
     request: Option<Request>,
@@ -770,6 +779,7 @@ unsafe fn write_own(at: *mut Ui) {
         message_until: 0,
         missing: None,
         now: 0,
+        used_at: 0,
         projects: [Text::EMPTY; PROJECTS],
         project_count: 0,
         request: None,
@@ -805,6 +815,8 @@ unsafe fn write_extras(at: *mut Extras) {
         click: click::Settings::DEFAULT,
         start: START_LAST,
         as_played: false,
+        saver_after: saver::SAVER_AFTER,
+        off_after: saver::OFF_AFTER,
         last_project: Text::EMPTY,
         pads: [60, 50, 25],
         levels: [PadLevels::DEFAULT; 16],
@@ -967,6 +979,10 @@ impl Ui {
             held.2 = held
                 .2
                 .saturating_add(now.wrapping_sub(self.now).min(STALL_MS));
+        }
+        // The first time round, it has only just been opened.
+        if self.now == 0 {
+            self.used_at = now;
         }
         self.now = now;
         if now >= self.message_until {
