@@ -204,7 +204,11 @@ impl Modulation {
 
     /// Does anything move?
     pub fn moves(&self) -> bool {
-        self.amounts.iter().flatten().any(|amount| *amount != 0)
+        // Four amounts at a time: asked for every voice and piece of sound (#153).
+        const _: () = assert!((SOURCES * DESTINATIONS).is_multiple_of(4));
+        let (fours, _) = self.amounts.as_flattened().as_chunks::<4>();
+        let word = |four: &[i8; 4]| u32::from_ne_bytes(four.map(i8::cast_unsigned));
+        fours.iter().fold(0, |all, four| all | word(four)) != 0
     }
 
     /// Where each destination is moved to by these values of the sources. Pitch is in
@@ -278,6 +282,17 @@ mod tests {
         assert_eq!(lane_value(&lane, 0, 256), 0.0);
         assert_eq!(lane_value(&lane, 1, 256), 0.5);
         assert_eq!(lane_value(&lane, 2, 256), 1.0);
+    }
+
+    #[test]
+    fn any_one_amount_moves() {
+        for source in 0..SOURCES {
+            for destination in 0..DESTINATIONS {
+                let mut matrix = Modulation::NONE;
+                matrix.amounts[source][destination] = -1;
+                assert!(matrix.moves());
+            }
+        }
     }
 
     #[test]
