@@ -112,15 +112,8 @@ fn play(setup: &Setup, moments: usize, every: usize) -> (Vec<i32>, Vec<i32>, Box
     let (mut expected, mut got) = (Vec::new(), Vec::new());
     for moment in 0..moments {
         if moment % every == 0 {
-            if let Some(request) = feeder.want(&other, project, &bank, stored) {
-                let bytes: Vec<u8> = request.parts[..request.count]
-                    .iter()
-                    .flat_map(|run| {
-                        let at = run.block as usize * BLOCK;
-                        card[at..at + run.count as usize * BLOCK].iter().copied()
-                    })
-                    .collect();
-                assert!(bytes.len() <= PIECE_MAX);
+            if let Some(request) = feeder.want(&other, project, &bank, stored, None) {
+                let bytes = read(card, &request);
                 feeder.arrived(&request, &bytes, &mut rings);
             }
         }
@@ -133,6 +126,19 @@ fn play(setup: &Setup, moments: usize, every: usize) -> (Vec<i32>, Vec<i32>, Box
         }));
     }
     (expected, got, other)
+}
+
+/// The request's blocks of the pretend card.
+fn read(card: &[u8], request: &Request) -> Vec<u8> {
+    let bytes: Vec<u8> = request.parts[..request.count]
+        .iter()
+        .flat_map(|run| {
+            let at = run.block as usize * BLOCK;
+            card[at..at + run.count as usize * BLOCK].iter().copied()
+        })
+        .collect();
+    assert!(bytes.len() <= PIECE_MAX);
+    bytes
 }
 
 fn same(expected: &[i32], got: &[i32]) {
@@ -260,4 +266,78 @@ fn short_and_fast_files_are_loaded_whole() {
     assert_eq!(head_of(&wav(44_100, 1_000_000)), Some(HEAD));
     assert_eq!(head_of(&wav(96_000, 1_000_000)), None);
     assert_eq!(head_of(&wav(48_000, HEAD as usize)), None);
+}
+
+/// Two long notes, with the next piece read while the one before is put into its ring, as
+/// the bento does it (#148).
+#[test]
+fn reading_ahead_gives_the_same_sound() {
+    for (points, percent) in [((0, 0), 0), ((60_000, 100_000), 30)] {
+        let mode = if percent > 0 { LOOP } else { ONE_SHOT };
+        let mut setup = setup(2, Sample::Int16, mode, points, 0);
+        setup.project.tracks[0].slots[0].loop_fade = percent;
+        setup.project.tracks[0].slots[0].volume = 50;
+        setup.project.tracks[0].slots[1] = setup.project.tracks[0].slots[0];
+        let Setup {
+            project,
+            whole,
+            stored,
+            card,
+            info,
+        } = &setup;
+        let mut loaded = EMPTY_BANK;
+        loaded[0] = SampleInfo { head: 0, ..*info };
+        let mut bank = EMPTY_BANK;
+        bank[0] = *info;
+        let head = &whole[..HEAD as usize * 2];
+        let at_once = |data| Source {
+            project,
+            bank: &loaded,
+            data,
+            streamed: Streamed::NONE,
+        };
+        let mut feeder = Feeder::new();
+        let mut rings = vec![0i16; VOICES * RING];
+        let (mut one, mut other) = (Box::new(Engine::new()), Box::new(Engine::new()));
+        let start = Source {
+            bank: &bank,
+            ..at_once(head)
+        };
+        for pad in [FIRST_PAD, FIRST_PAD + 1] {
+            one.note_on(&at_once(whole), 0, pad, 127);
+            other.note_on(&start, 0, pad, 127);
+        }
+        let mut arriving: Option<Request> = None;
+        let mut ahead = 0;
+        let (mut expected, mut got) = (Vec::new(), Vec::new());
+        for moment in 0..200_000 {
+            if moment % 512 == 0 {
+                let next = if arriving.is_some_and(|request| request.holds_back()) {
+                    None
+                } else {
+                    let busy = arriving.map(|request| request.voice());
+                    feeder.want(&other, project, &bank, stored, busy)
+                };
+                if let Some(request) = arriving {
+                    assert!(next.is_none_or(|next| next.voice() != request.voice()));
+                    ahead += usize::from(next.is_some());
+                    feeder.arrived(&request, &read(card, &request), &mut rings);
+                }
+                arriving = next;
+            }
+            expected.extend(one.next(&at_once(whole)));
+            got.extend(other.next(&Source {
+                streamed: feeder.streamed(&rings),
+                bank: &bank,
+                ..at_once(head)
+            }));
+        }
+        assert!(ahead > 2, "nothing was read ahead");
+        assert_eq!(other.gaps(), 0);
+        if percent > 0 {
+            nearly_same(&expected, &got);
+        } else {
+            same(&expected, &got);
+        }
+    }
 }

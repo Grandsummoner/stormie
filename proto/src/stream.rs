@@ -22,8 +22,8 @@ pub const RING: usize = 1 << 16;
 /// Pieces a streamed file may be in on the card. Files in more are loaded whole.
 pub const RUNS: usize = 64;
 /// Bytes that one read is after. It may start up to a block earlier.
-pub const PIECE: u32 = 32 << 10;
-/// Room that a request's bytes need.
+pub const PIECE: u32 = (32 << 10) - BLOCK as u32;
+/// Room that a request's bytes need. Two of them fit in the 64 KB that the card writes to.
 pub const PIECE_MAX: usize = PIECE as usize + BLOCK;
 /// Runs of blocks that one request may be spread over.
 pub const PARTS: usize = 4;
@@ -154,6 +154,19 @@ pub struct Request {
     stage: Stage,
 }
 
+impl Request {
+    /// Which voice it is for. Nothing more is to be planned for that one until this has
+    /// arrived.
+    pub fn voice(&self) -> usize {
+        self.voice
+    }
+
+    /// Nothing else may be planned until this has arrived: its other half comes first then.
+    pub fn holds_back(&self) -> bool {
+        matches!(self.stage, Stage::First)
+    }
+}
+
 /// What the moments that are read are for.
 #[derive(Debug, Clone, Copy)]
 enum Stage {
@@ -199,15 +212,23 @@ impl Feeder {
     }
 
     /// What to read next: for the voice that would run out first. None if every voice has
-    /// enough. Read it and hand it to [`Feeder::arrived`] before asking again.
+    /// enough. Read it and hand it to [`Feeder::arrived`].
+    ///
+    /// The next one may be asked for, and read, while this one is still being put into its
+    /// ring: then `busy` is that voice, which is left out (#148). Not while
+    /// [`Request::holds_back`].
     pub fn want(
         &mut self,
         engine: &Engine,
         project: &Project,
         bank: &Bank,
         stored: &[Stored; SAMPLES],
+        busy: Option<usize>,
     ) -> Option<Request> {
-        if let Some((voice, _)) = self.waiting {
+        let waiting = self
+            .waiting
+            .filter(|(voice, _)| Some(usize::from(*voice)) != busy);
+        if let Some((voice, _)) = waiting {
             let voice = usize::from(voice);
             let rest = engine.need(voice, project, bank).and_then(|need| {
                 let file = stored.get(usize::from(need.stored))?;
@@ -219,7 +240,7 @@ impl Feeder {
             self.waiting = None;
         }
         let mut best: Option<(u64, Request)> = None;
-        for voice in 0..VOICES {
+        for voice in (0..VOICES).filter(|voice| Some(*voice) != busy) {
             let Some(need) = engine.need(voice, project, bank) else {
                 continue;
             };

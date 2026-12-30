@@ -15,18 +15,20 @@ use crate::clock::Millis;
 use crate::files::{self, CardDisk, FILE};
 use crate::timing::{self, Part};
 
-/// Where a piece arrives from the card. The card writes here by itself, so this block isn't
-/// cached, see memory_protection.rs.
+/// Where pieces arrive from the card: one is read while the one before is put into its ring.
+/// The card writes here by itself, so these 64 KB aren't cached, see memory_protection.rs.
 /// The first of the memory used here.
 pub const START: u32 = ARRIVING;
 const ARRIVING: u32 = 0xC4A0_0000;
+const BUFFER: u32 = 0x8000;
 /// Where the streamed files are on the card.
 const FILES: u32 = 0xC4A1_0000;
 /// The rings of the voices.
 const RINGS: u32 = 0xC4B0_0000;
 const RINGS_LEN: usize = shokado_proto::engine::VOICES * RING;
 pub const END: u32 = 0xC4E0_0000;
-const _: () = assert!(ARRIVING as usize + PIECE_MAX <= FILES as usize);
+const _: () = assert!(PIECE_MAX <= BUFFER as usize);
+const _: () = assert!(ARRIVING + 2 * BUFFER <= FILES);
 const _: () = assert!(FILES as usize + size_of::<[Stored; SAMPLES]>() <= RINGS as usize);
 const _: () = assert!(RINGS as usize + RINGS_LEN * 2 <= END as usize);
 
@@ -37,6 +39,8 @@ const RETRY_MS: u32 = 1_000;
 
 struct Job {
     request: Request,
+    /// Where it arrives.
+    buffer: u32,
     /// The part being read, and the blocks read before it.
     part: usize,
     done: u32,
@@ -50,7 +54,9 @@ pub struct Stream {
     files: &'static mut [Stored; SAMPLES],
     rings: &'static mut [i16],
     card: Option<Card>,
-    job: Option<Job>,
+    /// The piece that is being read, and the one before it, on its way into its ring.
+    reading: Option<Job>,
+    copying: Option<Job>,
     trouble_at: Option<u32>,
 }
 
@@ -76,7 +82,8 @@ impl Stream {
             files,
             rings,
             card: None,
-            job: None,
+            reading: None,
+            copying: None,
             trouble_at: None,
         }
     }
@@ -106,7 +113,7 @@ impl Stream {
         bank: &Bank,
     ) -> Result<(), &'static str> {
         if let Err(why) = self.step(time, engine, project, bank) {
-            (self.card, self.job) = (None, None);
+            (self.card, self.reading, self.copying) = (None, None, None);
             self.trouble_at = Some(time.now());
             return Err(why);
         }
@@ -120,23 +127,47 @@ impl Stream {
         project: &Project,
         bank: &Bank,
     ) -> Result<(), &'static str> {
-        if let Some(job) = self.job.take() {
-            return self.go_on(time, job);
+        if let Some(job) = self.reading.take() {
+            self.go_on(time, job)?;
+        } else {
+            self.start_next(time, engine, project, bank)?;
         }
+        self.copy();
+        Ok(())
+    }
+
+    /// Start reading what is needed next, if anything is.
+    fn start_next(
+        &mut self,
+        time: &mut Millis,
+        engine: &Engine,
+        project: &Project,
+        bank: &Bank,
+    ) -> Result<(), &'static str> {
         if let Some(at) = self.trouble_at {
             if time.now().wrapping_sub(at) < RETRY_MS {
                 return Ok(());
             }
         }
-        let Some(request) = self.feeder.want(engine, project, bank, self.files) else {
+        let copying = self.copying.as_ref();
+        if copying.is_some_and(|job| job.request.holds_back()) {
+            return Ok(());
+        }
+        let busy = copying.map(|job| job.request.voice());
+        let buffer = match copying {
+            Some(job) if job.buffer == ARRIVING => ARRIVING + BUFFER,
+            _ => ARRIVING,
+        };
+        let Some(request) = self.feeder.want(engine, project, bank, self.files, busy) else {
             return Ok(());
         };
         // Takes a while, so the sound may stutter once. Normally it was started already.
         self.start_card(time)?;
         self.trouble_at = None;
-        let reading = self.begin(time, request.parts[0], 0)?;
-        self.job = Some(Job {
+        let reading = self.begin(time, request.parts[0], buffer)?;
+        self.reading = Some(Job {
             request,
+            buffer,
             part: 0,
             done: 0,
             reading,
@@ -145,36 +176,43 @@ impl Stream {
         Ok(())
     }
 
-    /// Look at the read that runs, and do what comes after it.
+    /// Look at the read that runs, and do what comes after it. A piece that is all there
+    /// waits until the one before it is in its ring.
     fn go_on(&mut self, time: &mut Millis, mut job: Job) -> Result<(), &'static str> {
-        if job.part == job.request.count {
-            self.copy(job);
-            return Ok(());
-        }
-        let card = self.card.as_ref().ok_or("the card was let go")?;
-        let before = timing::now();
-        let Some(result) = card.poll_read(time, &job.reading) else {
-            self.job = Some(job);
-            return Ok(());
-        };
-        timing::took(Part::CardEnd, before);
-        result?;
-        job.done += job.request.parts[job.part].count;
-        job.part += 1;
         if job.part < job.request.count {
-            job.reading = self.begin(time, job.request.parts[job.part], job.done)?;
+            let card = self.card.as_ref().ok_or("the card was let go")?;
+            let before = timing::now();
+            let Some(result) = card.poll_read(time, &job.reading) else {
+                self.reading = Some(job);
+                return Ok(());
+            };
+            timing::took(Part::CardEnd, before);
+            result?;
+            job.done += job.request.parts[job.part].count;
+            job.part += 1;
+            if job.part < job.request.count {
+                let to = job.buffer + job.done * BLOCK as u32;
+                job.reading = self.begin(time, job.request.parts[job.part], to)?;
+            }
         }
-        self.job = Some(job);
+        if job.part == job.request.count && self.copying.is_none() {
+            self.copying = Some(job);
+        } else {
+            self.reading = Some(job);
+        }
         Ok(())
     }
 
     /// Put the next slice of what was read into its ring. One at a time, so that sound is
     /// filled in between.
-    fn copy(&mut self, mut job: Job) {
+    fn copy(&mut self) {
+        let Some(mut job) = self.copying.take() else {
+            return;
+        };
         cortex_m::asm::dsb();
         // The compiler doesn't know that the card port wrote this.
-        let from = core::hint::black_box(ARRIVING as *const u8);
-        // Safe: nothing is being read into it now.
+        let from = core::hint::black_box(job.buffer as *const u8);
+        // Safe: nothing is being read into this buffer now.
         let bytes = unsafe { core::slice::from_raw_parts(from, job.done as usize * BLOCK) };
         let before = timing::now();
         let more = self
@@ -183,23 +221,23 @@ impl Stream {
         timing::took(Part::Copy, before);
         if let Some(copied) = more {
             job.copied = copied;
-            self.job = Some(job);
+            self.copying = Some(job);
         }
     }
 
-    fn begin(&self, time: &mut Millis, run: Run, done: u32) -> Result<Reading, &'static str> {
+    fn begin(&self, time: &mut Millis, run: Run, to: u32) -> Result<Reading, &'static str> {
         let card = self.card.as_ref().ok_or("the card was let go")?;
         let before = timing::now();
-        // Safe: only this uses that memory, one read at a time, and a request's parts fit.
-        let reading =
-            unsafe { card.begin_read(time, run.block, run.count, ARRIVING + done * BLOCK as u32) };
+        // Safe: only this uses that memory, one read at a time, a request's parts fit, and
+        // the piece in the other buffer isn't touched.
+        let reading = unsafe { card.begin_read(time, run.block, run.count, to) };
         timing::took(Part::CardStart, before);
         reading
     }
 
     /// A read is under way: `feed` has more to do.
     pub fn busy(&self) -> bool {
-        self.job.is_some()
+        self.reading.is_some() || self.copying.is_some()
     }
 
     /// Have the card ready, so that the first read doesn't have to wait for it.
@@ -231,8 +269,9 @@ impl Stream {
     }
 
     fn finish_read(&mut self, time: &mut Millis) {
-        if let (Some(job), Some(card)) = (self.job.take(), &self.card) {
-            // What isn't in its ring yet is read again later.
+        // What isn't in its ring yet is read again later.
+        self.copying = None;
+        if let (Some(job), Some(card)) = (self.reading.take(), &self.card) {
             let reading = job.part < job.request.count;
             while reading && card.poll_read(time, &job.reading).is_none() {
                 crate::watchdog::feed();
