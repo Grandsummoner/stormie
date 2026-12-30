@@ -333,6 +333,13 @@ fn what_the_screens_add_is_kept() {
     (track.kind, track.output, track.volume) = (WAVETABLE, OUT_1, 0);
     track.own = crate::instrument::usual(WAVETABLE);
     track.own[0] = 123;
+    let synth = &mut project.tracks[5];
+    (synth.kind, synth.own) = (PLAITS, crate::instrument::usual(PLAITS));
+    synth.own[crate::instrument::MODEL] = 4;
+    synth.slots[0] = Slot {
+        release: 700,
+        ..Slot::SYNTH
+    };
     let mut back = boxed();
     read(&mut back, &text(&project)).unwrap();
     assert_eq!((back.solo, back.tempo), (project.solo, 1337));
@@ -344,6 +351,9 @@ fn what_the_screens_add_is_kept() {
         (WAVETABLE, OUT_1, 0)
     );
     assert_eq!(again.own, project.tracks[2].own);
+    let synth = &back.tracks[5];
+    assert_eq!((synth.kind, synth.own), (PLAITS, project.tracks[5].own));
+    assert_eq!(synth.slots[0], project.tracks[5].slots[0]);
     for volume in 0..=200 {
         project.tracks[0].volume = volume;
         read(&mut back, &text(&project)).unwrap();

@@ -45,7 +45,9 @@ impl Ui {
             Setting::SoundPan => here(PAN),
             Setting::Gain => here(VOLUME),
             Setting::Pitch | Setting::Fine => here(PITCH),
-            Setting::Start if kind != GRANULAR && kind != WAVETABLE => here(SHAPE),
+            Setting::Start if kind != GRANULAR && kind != WAVETABLE && !is_synth(kind) => {
+                here(SHAPE)
+            }
             Setting::TrackPan(n) => Some((n.into(), PAN)),
             Setting::TrackVolume(n) => Some((n.into(), VOLUME)),
             Setting::TrackSend(n) => Some((n.into(), REVERB)),
@@ -55,7 +57,8 @@ impl Ui {
                 let wave = kind == WAVETABLE
                     && (n == instrument::FIRST_WAVE || n == instrument::SECOND_WAVE);
                 let grains = kind == GRANULAR && n == instrument::POSITION;
-                (wave || grains).then_some((self.track, SHAPE))
+                let timbre = kind == PLAITS && n == instrument::TIMBRE;
+                (wave || grains || timbre).then_some((self.track, SHAPE))
             }
             _ => None,
         }

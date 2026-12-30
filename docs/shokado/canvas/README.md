@@ -23,7 +23,7 @@ A name ending in `Knobs` is the same screen with the knob drawer open.
 | `Tracks`, `Launch` | choosing and playing tracks and patterns |
 | `Scene*`, `Song*` | whole scenes, and putting them in order |
 | `NotesDrums`, `NotesKeys` | Seq, for a drum kit and a multisample |
-| `Drums`, `Multisample`, `Sampler`, `Granular`, `Wavetable` | Inst, one per type of instrument |
+| `Drums`, `Multisample`, `Sampler`, `Granular`, `Wavetable`, `Plaits` | Inst, one per type of instrument |
 | `Envelope`, `Filter`, `InstMenu` | Inst's Envelope and Filter tabs, and its menu |
 | `Lfo` | Inst's LFO tab, with the lanes. The Mod tab isn't drawn yet |
 | `Play*` | Inst's Play tab: chords, voices and glide, and the arpeggiator |

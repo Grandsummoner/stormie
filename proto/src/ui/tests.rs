@@ -900,7 +900,7 @@ fn every_screen(setup: &mut Setup, mut check: impl FnMut(&mut Setup)) {
         setup.press(button);
         check(setup);
     }
-    for kind in [KEYS, SAMPLER, GRANULAR, WAVETABLE] {
+    for kind in [KEYS, SAMPLER, GRANULAR, WAVETABLE, PLAITS] {
         setup.project.tracks[0].kind = kind;
         setup.press(INST);
         for _ in 0..5 {
@@ -2004,6 +2004,25 @@ fn a_wavetable_has_its_knobs_and_buttons() {
     assert_eq!(setup.ui.take_request(), Some(Request::StepBack));
     setup.tap(Tap::Switch(crate::instrument::WAY as u8));
     assert_eq!(setup.project.tracks[0].own[crate::instrument::WAY], 1);
+}
+
+#[test]
+fn a_plaits_track_has_its_models_and_knobs() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Make(PLAITS));
+    assert_eq!(setup.ui.take_request(), Some(Request::Make(PLAITS)));
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.own) = (PLAITS, crate::instrument::usual(PLAITS));
+    track.slots.fill(Slot::EMPTY);
+    track.slots[0] = Slot::SYNTH;
+    setup.draw();
+    setup.tap(Tap::Model(2));
+    assert_eq!(setup.project.tracks[0].own[crate::instrument::MODEL], 2);
+    // Its sound's settings are turned although it has no sample.
+    setup.turn(6, 3);
+    assert!(setup.project.tracks[0].slots[0].release > Slot::SYNTH.release);
 }
 
 #[test]

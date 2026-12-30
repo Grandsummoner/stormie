@@ -9,7 +9,8 @@ stability, performance and features.
 
 GPL-3.0-or-later, chosen by the user on 2026-12-23. Code from other GPL-3 compatible projects,
 such as the Deluge firmware, may be used: keep their copyright notices and say where it came
-from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), and from
+from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), models of
+Mutable Instruments Plaits (MIT, `proto/src/engine/plaits.rs`), and from
 Chris Johnson's Airwindows (MIT) the clipper of ClipOnly3 (`proto/src/clipper.rs`) and the EQ of
 SmoothEQ3 (`proto/src/eq.rs`), and the filters of ZLowpass2, ZHighpass2 and ZBandpass2
 (`proto/src/sampler_filter.rs`), TapeHack2 and Flutter2 (`proto/src/tape.rs`), and Point and

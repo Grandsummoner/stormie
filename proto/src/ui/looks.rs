@@ -11,6 +11,7 @@ pub enum Look {
     Sampler,
     Granular,
     Wavetable,
+    Plaits,
 }
 
 impl Look {
@@ -21,6 +22,7 @@ impl Look {
             Self::Sampler => "Sampler",
             Self::Granular => "Granular",
             Self::Wavetable => "Wavetable",
+            Self::Plaits => "Plaits",
         }
     }
 
@@ -38,6 +40,8 @@ impl Look {
             Self::Multisample => &[SAMPLE, ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
             Self::Granular => &[("Grain", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
             Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
+            // Its presets tab is for loading another instrument: it saves none yet.
+            Self::Plaits => &[("Model", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
         }
     }
 }
@@ -92,6 +96,9 @@ const WAVE_ICON: Blocks = &[
     (19, 8, 3, 6),
 ];
 
+/// Rows of sounds to choose from.
+const MODELS_ICON: Blocks = &[(0, 2, 22, 4), (0, 9, 14, 4), (0, 16, 18, 4)];
+
 impl Look {
     /// Its icon, 22 by 22. Made of blocks and not a letter of a font: the fonts are in the
     /// flashed build, so a new one there means flashing.
@@ -102,6 +109,7 @@ impl Look {
             Self::Sampler => SLICES_ICON,
             Self::Granular => GRAINS_ICON,
             Self::Wavetable => WAVE_ICON,
+            Self::Plaits => MODELS_ICON,
         };
         for &(right, down, wide, high) in blocks {
             canvas.fill(Rect::new(x + right, y + down, wide, high), ink);
@@ -111,7 +119,7 @@ impl Look {
 
 /// Nothing is loaded on this track. It counts as a drum kit, but nobody chose one.
 pub(super) fn is_empty(track: &Track) -> bool {
-    track.slots.iter().all(|slot| slot.sample == 0)
+    !is_synth(track.kind) && track.slots.iter().all(|slot| slot.sample == 0)
 }
 
 impl Ui {
@@ -121,6 +129,7 @@ impl Ui {
             SAMPLER => Look::Sampler,
             GRANULAR => Look::Granular,
             WAVETABLE => Look::Wavetable,
+            PLAITS => Look::Plaits,
             _ => Look::Multisample,
         }
     }

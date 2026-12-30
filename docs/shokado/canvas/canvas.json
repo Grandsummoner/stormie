@@ -441,6 +441,14 @@
       "w": 1280,
       "x": 10880,
       "y": 4000
+    },
+    "Plaits.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Plaits",
+      "w": 1280,
+      "x": 12240,
+      "y": 4000
     }
   },
   "createdOnFiles": {
@@ -580,7 +588,8 @@
     "InstMenu.dc.html",
     "SystemAsk.dc.html",
     "Ready.dc.html",
-    "Lfo.dc.html"
+    "Lfo.dc.html",
+    "Plaits.dc.html"
   ],
   "pages": [],
   "title": "Shokado design A"

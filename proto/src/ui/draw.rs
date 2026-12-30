@@ -176,6 +176,7 @@ impl Ui {
                 ("Cut into slices", Tap::Make(SAMPLER)),
                 ("Play as grains", Tap::Make(GRANULAR)),
                 ("Random wavetable", Tap::Make(WAVETABLE)),
+                ("Plaits synth", Tap::Make(PLAITS)),
             ],
             Page::Proj if self.view == View::Project && self.tab() == 0 => &[
                 ("New project", Tap::New),

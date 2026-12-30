@@ -187,6 +187,27 @@ impl Ui {
         self.draw_note_buttons(canvas, studio);
     }
 
+    /// A button for each of Plaits' models.
+    pub(super) fn draw_plaits(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        let chosen = usize::from(studio.project.tracks[self.track].own[MODEL]);
+        for (number, name) in MODELS.iter().enumerate() {
+            let at = Rect::new(
+                4 + (number as i32 % 4) * 320,
+                4 + (number as i32 / 4) * 112,
+                312,
+                104,
+            );
+            let style = if number == chosen {
+                Style::Main
+            } else {
+                Style::Plain
+            };
+            let tap = Tap::Model(number as u8);
+            self.push_button(canvas, at, (name, Face::B31), style, tap);
+        }
+        self.draw_note_buttons(canvas, studio);
+    }
+
     pub(super) fn draw_wavetable(&mut self, canvas: &mut Canvas, studio: &Studio) {
         let own = studio.project.tracks[self.track].own;
         for second in [false, true] {

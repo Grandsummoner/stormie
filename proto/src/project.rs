@@ -56,6 +56,13 @@ pub const GRANULAR: u8 = 3;
 /// Two oscillators that play wavetables, [`crate::wavetable`]. Its first two sounds are the
 /// tables and how each is tuned, and the first one's other settings are for both.
 pub const WAVETABLE: u8 = 4;
+/// Makes its sound without samples, with one of Plaits' models. 5 is kept for Rings (#173).
+pub const PLAITS: u8 = 6;
+
+/// Whether a track of this kind sounds without any sample. Its settings are its first sound's.
+pub const fn is_synth(kind: u8) -> bool {
+    matches!(kind, PLAITS)
+}
 /// The most slices a sample is cut into.
 pub const SLICES: usize = 64;
 /// How many settings a track has for its kind of instrument.
@@ -64,7 +71,7 @@ pub const OWN: usize = 12;
 /// The most sounds a track of this kind takes.
 pub const fn most_sounds(kind: u8) -> usize {
     match kind {
-        GRANULAR => 1,
+        GRANULAR | PLAITS => 1,
         WAVETABLE => 2,
         SAMPLER => SLICES,
         DRUMS => PADS,
@@ -222,6 +229,13 @@ impl Slot {
         filter: NO_FILTER,
         cutoff: 100,
         resonance: 0,
+    };
+
+    /// The one sound of a track that needs no sample: held as long as its note.
+    pub const SYNTH: Self = Self {
+        mode: GATE,
+        release: 300,
+        ..Self::EMPTY
     };
 }
 
@@ -451,6 +465,9 @@ impl Track {
     /// The sound that this note plays, hit this hard. On a track of keys with layers, the
     /// layer that is for this velocity, and if none is, any for the note.
     pub fn slot_for(&self, key: u8, velocity: u8) -> Option<usize> {
+        if is_synth(self.kind) {
+            return Some(0);
+        }
         if pads(self.kind) > 0 {
             let pad = usize::from(key.checked_sub(FIRST_PAD)?);
             return (pad < pads(self.kind) && self.slots[pad].sample != 0).then_some(pad);
@@ -506,6 +523,9 @@ impl Track {
     /// the pads' lights ask often.
     pub fn sounding(&self, keys: &[u8; PADS]) -> u16 {
         let mut found = 0;
+        if is_synth(self.kind) {
+            return u16::MAX;
+        }
         if pads(self.kind) > 0 {
             for (bit, key) in keys.iter().enumerate() {
                 found |= u16::from(self.slot_for(*key, 127).is_some()) << bit;

@@ -49,5 +49,5 @@ Copyright (C) 2026 Aurélien Leblond. GPL-3.0-or-later, see [LICENSE](LICENSE). 
 and notes, nothing of 1010music's. The works of others in the firmware, with their licences, are in
 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
 
-Shokado has code ported from [Mutable Instruments Clouds](https://github.com/pichenettes/eurorack)
+Shokado has code ported from [Mutable Instruments Clouds and Plaits](https://github.com/pichenettes/eurorack)
 (MIT, Emilie Gillet) and [Airwindows](https://github.com/airwindows/airwindows) (MIT, Chris Johnson).

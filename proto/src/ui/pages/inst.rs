@@ -1,6 +1,7 @@
 //! The sound of the chosen track, with a screen for each kind of instrument. Those of the
 //! sampler, the granular and the wavetable instrument are in engines.rs.
 
+use crate::instrument::{MODEL, MODELS};
 use crate::ui::canvas::*;
 use crate::ui::draw::{Style, COLUMN};
 use crate::ui::knobs::note_name;
@@ -33,6 +34,7 @@ impl Ui {
                 Look::Sampler => self.draw_sampler(canvas, studio),
                 Look::Granular => self.draw_granular(canvas, studio),
                 Look::Wavetable => self.draw_wavetable(canvas, studio),
+                Look::Plaits => self.draw_plaits(canvas, studio),
             },
         }
     }
@@ -40,6 +42,10 @@ impl Ui {
     /// The name of the chosen sound's sample.
     pub(super) fn chosen_name<'a>(&self, project: &'a Project) -> &'a str {
         let chosen = usize::from(self.chosen[self.track]);
+        let track = &project.tracks[self.track];
+        if track.kind == PLAITS {
+            return MODELS[usize::from(track.own[MODEL]) % MODELS.len()];
+        }
         match self.sample_of(project, chosen) {
             Some(number) => stem(project.samples[number].as_str()),
             None => "no sample",

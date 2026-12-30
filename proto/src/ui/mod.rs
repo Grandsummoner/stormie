@@ -346,6 +346,8 @@ enum View {
 /// What a tap on the screen does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tap {
+    /// A Plaits track's model.
+    Model(u8),
     /// Under a box that lies over the page.
     Nothing,
     /// The list of missing samples was read.

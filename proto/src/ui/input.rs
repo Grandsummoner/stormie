@@ -446,7 +446,7 @@ impl Ui {
             Tap::Switch(setting) => {
                 studio.project.tracks[self.track].own[usize::from(setting)] ^= 1;
             }
-            Tap::Make(kind) => self.make(kind, studio.project),
+            Tap::Make(_) | Tap::Model(_) => self.tap_instrument(tap, studio.project),
             Tap::StepBack => self.request = Some(Request::StepBack),
             Tap::Chords | Tap::Arp | Tap::Hold => self.tap_play(tap, studio.project),
             Tap::LoadFolder => self.say("Choosing a folder isn't designed yet"),
@@ -534,10 +534,21 @@ impl Ui {
         self.chosen[self.track] = found.unwrap_or(0) as u8;
     }
 
+    /// Another kind of instrument, or another model of a Plaits track.
+    fn tap_instrument(&mut self, tap: Tap, project: &mut Project) {
+        match tap {
+            Tap::Make(kind) => self.make(kind, project),
+            Tap::Model(model) => {
+                project.tracks[self.track].own[instrument::MODEL] = model.into();
+            }
+            _ => {}
+        }
+    }
+
     /// Ask for another instrument on the track, made out of what is there.
     fn make(&mut self, kind: u8, project: &Project) {
         let slot = &project.tracks[self.track].slots[usize::from(self.chosen[self.track])];
-        if kind != WAVETABLE && slot.sample == 0 {
+        if kind != WAVETABLE && !is_synth(kind) && slot.sample == 0 {
             self.say("There is no sample here");
         } else {
             (self.request, self.tabs[Page::Inst as usize]) = (Some(Request::Make(kind)), 0);
