@@ -120,6 +120,8 @@ pub struct Sends {
     pub ping_pong: bool,
     /// The master's Loud switch (#170): peaks are clipped instead of the mix turned down.
     pub loud: bool,
+    /// Low, mid and high of each track, then of the master, -100 to 100 (#169).
+    pub eq: [[i8; 3]; TRACKS + 1],
 }
 
 impl Sends {
@@ -129,6 +131,7 @@ impl Sends {
         returns: [70, 60, 45, 60, 7, 35],
         ping_pong: false,
         loud: false,
+        eq: [[0; 3]; TRACKS + 1],
     };
 }
 

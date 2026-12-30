@@ -203,6 +203,8 @@ const LFO_TAB: usize = 6;
 const SYSTEM_TAB: usize = 1;
 /// The Mixer's tab for the reverb, the delay and the master.
 const MASTER_TAB: usize = 2;
+/// The Mixer's tab for low, mid and high (#169).
+const EQ_TAB: usize = 3;
 /// The tab of Proj that shows how busy the bento is.
 const MONITOR_TAB: usize = 2;
 

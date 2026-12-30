@@ -78,6 +78,8 @@ pub(super) enum Setting {
     PadRelease,
     TrackDelay(u8),
     TrackFault(u8),
+    /// A strip of the Mixer's EQ, the master being the last, and low, mid or high.
+    Band(u8, u8),
     /// What the two sends come back as: reverb, then delay.
     Return(u8),
     Root,
@@ -223,6 +225,10 @@ impl Ui {
                 3 => TrackDelay,
                 _ => TrackFault,
             }),
+            (Page::Mixer, EQ_TAB) => match self.shown_row(EQ_TAB) {
+                8 => row(&[Band(8, 0), Band(8, 1), Band(8, 2)]),
+                band => core::array::from_fn(|n| Band(n as u8, band - 5)),
+            },
             (Page::Mixer, _) => row(&[
                 Return(0),
                 Return(1),
@@ -418,6 +424,10 @@ impl Ui {
         match setting {
             TrackVolume(_) | TrackPan(_) | TrackSend(_) | TrackDelay(_) | TrackFault(_) => {
                 turn_track(setting, steps, project)
+            }
+            Band(strip, band) => {
+                let value = &mut project.sends.eq[usize::from(strip)][usize::from(band)];
+                *value = turned((*value).into(), steps, 4, -100, 100) as i8;
             }
             Return(n) => turn_return(&mut project.sends, usize::from(n), steps),
             SceneWhen | SceneWith | SceneOver | SceneKeeps(_) => {
@@ -852,24 +862,37 @@ impl Ui {
             Glide => self.show_glide(studio.project),
             Own(n) => self.show_own(n, project),
             Detune | Octave => self.show_tuning(setting, project),
+            Band(strip, band) => show_band(&project.sends, strip, band),
             Nothing => ("", Text::EMPTY, 0),
         };
         Shown {
-            name: match setting {
-                TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) | TrackFault(n) => {
-                    self.track_name(project, usize::from(n))
-                }
-                // Say which note a finger is on.
-                Velocity | Length | Chance | Strikes | Spacing | Fade | Into | Backwards | Drop
-                    if self.press.is_some() =>
-                {
-                    let note = self.note.map_or(0, |(_, key)| key);
-                    text(format_args!("{} {}", note_name(note).as_str(), name))
-                }
-                _ => text(format_args!("{name}")),
-            },
+            name: self.named(setting, name, project),
             value,
             amount: amount.min(100),
+        }
+    }
+
+    /// What a setting is called above its knob: some are named after a track or a note.
+    fn named(&self, setting: Setting, name: &str, project: &Project) -> Text {
+        use Setting::*;
+        match setting {
+            TrackVolume(n) | TrackPan(n) | TrackSend(n) | TrackDelay(n) | TrackFault(n) => {
+                self.track_name(project, usize::from(n))
+            }
+            // Which band of which strip.
+            Band(8, _) => text(format_args!("Master {name}")),
+            Band(n, _) => text(format_args!(
+                "{} {name}",
+                self.track_name(project, usize::from(n)).as_str()
+            )),
+            // Say which note a finger is on.
+            Velocity | Length | Chance | Strikes | Spacing | Fade | Into | Backwards | Drop
+                if self.press.is_some() =>
+            {
+                let note = self.note.map_or(0, |(_, key)| key);
+                text(format_args!("{} {}", note_name(note).as_str(), name))
+            }
+            _ => text(format_args!("{name}")),
         }
     }
 
@@ -1225,6 +1248,13 @@ fn turn_loop(setting: Setting, steps: i32, project: &mut Project) {
         let to = turned(to, steps, 1, from + 1, len);
         project.song_to = if to == len { 0 } else { to as u8 };
     }
+}
+
+fn show_band(sends: &Sends, strip: u8, band: u8) -> (&'static str, Text, u8) {
+    let value = sends.eq[usize::from(strip)][usize::from(band)];
+    let name = ["Low", "Mid", "High"][usize::from(band)];
+    let amount = (i16::from(value) + 100) / 2;
+    (name, text(format_args!("{value}")), amount as u8)
 }
 
 /// What the Mixer's knobs turn of one track.

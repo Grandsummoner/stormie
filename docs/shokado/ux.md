@@ -139,7 +139,7 @@ start.
 | Launch | Play patterns live, track by track | | Every pattern: tracks across, A to H down. Tap one. The current one is filled in the track's colour, or has an outline in it if it is empty | None | Patterns of the chosen track. Up, Down, Left and Right: track |
 | Scene | Whole scenes: how they sound and come in | | 16 tiles laid out as the pads, and under them the chosen scene's settings. Save what is playing, in the menu | 1: when it comes in. 2: with what. 4 to 6: bring back mutes, levels, effects | Start a scene. Up, Down, Left and Right: choose |
 | Song | Arrange scenes | | Timeline: add, move, repeat. A line under the parts that loop, if that isn't all of them | Position, repeats, loop from, loop to ("End" is the song's end, also when parts are added) | Add a scene to the end |
-| Mixer | Balance the mix | Tracks, Sends, Master | The 8 tracks: their faders, or what they send. Or the two effect sends and the master | Tracks: one per track, volume or pan, whichever was tapped. Sends: one per track, reverb, delay or fault, whichever row was tapped. Master: the reverb's and delay's settings, 7: master | Mute and solo |
+| Mixer | Balance the mix | Tracks, Sends, Master, EQ | The 8 tracks: their faders, or what they send. Or the two effect sends and the master | Tracks: one per track, volume or pan, whichever was tapped. Sends: one per track, reverb, delay or fault, whichever row was tapped. Master: the reverb's and delay's settings, 7: master | Mute and solo |
 | FX | 2 inserts per track, master chain | Track, Master | Effect slots, tap to choose | The effect's settings | Play the chosen track |
 | Proj | Project and device | Project, System, Monitor | The project: load, save, new, card. System: screen and pad settings, the scale of new projects, back to stock. Monitor: how busy the bento is (below) | Project: tempo, swing, root, scale, 8 master. System: screen, pad lights, pad touch, velocity curve, new scale. System's menu has Pad settings (below) | Not used |
 
@@ -477,6 +477,13 @@ meters its two effects are named, dimmed when off, and a tap there opens them on
 it on, peaks are cut off softly and the mix is no longer turned down when it gets loud, so drums
 stay up. The clipper is a port of ClipOnly3 from Airwindows (Chris Johnson, MIT). It works on all
 four outputs, and on what is resampled from the mix.
+
+**EQ** (#169), the Mixer's fourth tab: High, Mid and Low of each track in its column, and of the
+master below. Knobs 1 to 8 turn the row that was tapped, of the eight tracks. After a tap on the
+master, knobs 1, 2 and 3 turn its Low, Mid and High. Each goes from -100 (the band is gone) through
+0 to 100 (twice as loud, 6 dB), in steps of 4. The bands split at 200 Hz and 4 kHz. It takes no
+effect slot, costs nothing while all three are 0, sits after the inserts and before the sends, and
+is saved in the project. A port of SmoothEQ3 from Airwindows (Chris Johnson, MIT).
 
 Claude's choices: the meters go from -48 dB to full and fall by 40 dB a second. "CLIP" shows
 for a second when the master mix was over full scale before the limiter turned it down, so it

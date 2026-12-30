@@ -15,6 +15,10 @@ impl Ui {
             self.draw_sends(canvas, studio);
             return;
         }
+        if tab == EQ_TAB {
+            self.draw_eq(canvas, studio);
+            return;
+        }
         for number in 0..TRACKS {
             if tab == 0 {
                 self.draw_strip(canvas, studio, number);
@@ -33,11 +37,14 @@ impl Ui {
 
     /// The row whose value the knobs turn on this tab of the Mixer: volume or pan of the
     /// tracks, or what they send to the reverb, to the delay, or their fault.
+    /// On the EQ tab: low, mid or high of the tracks, or the master's three.
     pub(in crate::ui) fn shown_row(&self, tab: usize) -> u8 {
         match (tab, self.mix_row) {
+            (EQ_TAB, row @ 5..=8) => row,
+            (EQ_TAB, _) => 5,
             (0, row @ 0..=1) => row,
             (0, _) => 0,
-            (_, row @ 2..) => row,
+            (_, row @ 2..=4) => row,
             _ => 2,
         }
     }
@@ -115,6 +122,51 @@ impl Ui {
             draw_amount(canvas, bed, value, color);
             self.area(rect, Tap::MixRow(n as u8 + 2));
         }
+    }
+
+    /// Low, mid and high of each track in its column, high on top, and the master's below.
+    fn draw_eq(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        let project = &*studio.project;
+        for number in 0..TRACKS {
+            let x = number as i32 * COLUMN + 4;
+            let color = TRACK_COLORS[number];
+            let column = Rect::new(x, 4, 152, 348);
+            canvas.round(column, 8, PANEL);
+            self.area(column, Tap::Track(number as u8));
+            let chip = Rect::new(x + 8, 10, 136, 28);
+            canvas.round(chip, 6, color);
+            let name = self.track_name(project, number);
+            canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
+            for (n, (label, band)) in [("High", 2), ("Mid", 1), ("Low", 0)]
+                .into_iter()
+                .enumerate()
+            {
+                let rect = Rect::new(x + 8, 46 + n as i32 * 102, 136, 98);
+                let value = project.sends.eq[number][band];
+                draw_band(canvas, rect, label, value, color);
+                self.area(rect, Tap::MixRow(5 + band as u8));
+            }
+        }
+        let master = Rect::new(4, 356, 1272, 80);
+        canvas.round(master, 8, PANEL);
+        let at = Rect::new(20, 356, 200, 80);
+        canvas.text(at, "Master", Face::B26, TEXT, Align::Left);
+        for (band, label) in ["Low", "Mid", "High"].into_iter().enumerate() {
+            let rect = Rect::new(160 + band as i32 * COLUMN * 2, 362, 300, 68);
+            let value = project.sends.eq[TRACKS][band];
+            canvas.round(rect, 6, SOFT);
+            let inner = Rect::new(rect.x + 12, rect.y, rect.wide - 24, rect.high);
+            canvas.text(inner, label, Face::S22, DIM, Align::Left);
+            let shown = text(format_args!("{value}"));
+            canvas.text(inner, shown.as_str(), Face::B31, TEXT, Align::Right);
+        }
+        self.area(master, Tap::MixRow(8));
+        // What the knobs turn.
+        let row = match self.shown_row(EQ_TAB) {
+            8 => Rect::new(2, 354, 1276, 84),
+            band => Rect::new(2, 44 + i32::from(7 - band) * 102, 1276, 102),
+        };
+        canvas.outline(row, 8, WHITE, 2);
     }
 
     /// The two sends and the master, each over the knobs that turn it.
@@ -279,4 +331,21 @@ impl Ui {
         let tap = Tap::ToggleEffect(n as u8);
         self.push_button(canvas, toggle, (label, Face::S22), style, tap);
     }
+}
+
+/// One band of one track: its setting, and a bar from the middle.
+fn draw_band(canvas: &mut Canvas, rect: Rect, label: &str, value: i8, color: u16) {
+    canvas.round(rect, 6, SOFT);
+    let at = |down, high| Rect::new(rect.x + 8, rect.y + down, rect.wide - 16, high);
+    canvas.text(at(6, 24), label, Face::S19, DIM, Align::Left);
+    let shown = text(format_args!("{value}"));
+    canvas.text(at(30, 44), shown.as_str(), Face::B41, TEXT, Align::Center);
+    let middle = rect.x + rect.wide / 2;
+    let wide = i32::from(value) * (rect.wide / 2 - 8) / 100;
+    canvas.fill(Rect::new(rect.x + 8, rect.y + 84, rect.wide - 16, 7), PANEL);
+    canvas.fill(
+        Rect::new(middle + wide.min(0), rect.y + 84, wide.abs(), 7),
+        color,
+    );
+    canvas.fill(Rect::new(middle - 1, rect.y + 80, 2, 15), DIM);
 }

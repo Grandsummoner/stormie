@@ -25,6 +25,7 @@ pub mod crash;
 pub mod cutoff;
 pub mod effects;
 pub mod engine;
+pub mod eq;
 pub mod exfat;
 pub mod fault;
 pub mod glitch;

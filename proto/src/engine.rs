@@ -10,6 +10,7 @@ use crate::click;
 use crate::clipper::Clipper;
 use crate::cutoff;
 use crate::effects::{self, CHAINS};
+use crate::eq::{self, Eq};
 use crate::fault;
 use crate::glitch::{Glitch, CUT, MOST_START};
 use crate::granular::{Buffer, Clouds};
@@ -1283,6 +1284,8 @@ pub struct Engine {
     out_1_alone: bool,
     /// Of the headphones and of Out 1 to 3.
     limiters: [Limiter; 4],
+    /// Of each track, then of the master.
+    eqs: [Eq; CHAINS],
     /// With Loud on, the four mixes and what is resampled are clipped instead, a moment at a
     /// time. The mixes of the moment given last are kept for [`Engine::outputs`].
     loud: bool,
@@ -1348,6 +1351,7 @@ impl Engine {
             out_1_alone: false,
             limiters: [Limiter::OPEN; 4],
             loud: false,
+            eqs: [Eq::NONE; CHAINS],
             clippers: [[Clipper::NONE; 2]; 5],
             at_the_outputs: [[0.0; 2]; 4],
             master: 1.0,
@@ -1414,6 +1418,7 @@ impl Engine {
             addr_of_mut!((*new).out_1_alone).write(false);
             addr_of_mut!((*new).limiters).write([Limiter::OPEN; 4]);
             addr_of_mut!((*new).loud).write(false);
+            addr_of_mut!((*new).eqs).write([Eq::NONE; CHAINS]);
             addr_of_mut!((*new).clippers).write([[Clipper::NONE; 2]; 5]);
             addr_of_mut!((*new).at_the_outputs).write([[0.0; 2]; 4]);
             addr_of_mut!((*new).master).write(1.0);
@@ -2258,7 +2263,8 @@ impl Engine {
             let changed = chain
                 .iter()
                 .any(|insert| insert.on && effects::sounds(insert.kind));
-            if changed || self.sends_of(source.project, track) != [0; 2] {
+            let shaped = !eq::is_flat(source.project.sends.eq[track]);
+            if changed || shaped || self.sends_of(source.project, track) != [0; 2] {
                 apart |= 1 << track;
                 self.buses[track] = [[0.0; 2]; BLOCK];
             }
@@ -2394,6 +2400,7 @@ impl Engine {
             let silent = apart & (1 << track) == 0 || loudest(&self.buses[track]) <= sends::QUIET;
             if apart & (1 << track) == 0 || silent && self.still[track] > sends::QUIET_FOR {
                 self.effects[track] = [effects::State::NONE; 2];
+                self.eqs[track] = Eq::NONE;
                 continue;
             }
             self.run_chain(project, track);
@@ -2459,6 +2466,7 @@ impl Engine {
                 None => state.run(insert, project.tempo, block, line),
             }
         }
+        self.eqs[place].run(project.sends.eq[place], block);
     }
 
     /// Each moment counts tempo times ticks per beat, and a minute of moments is one tick.

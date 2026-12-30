@@ -464,6 +464,8 @@ fn returns(sends: &mut Sends, json: &mut Json) -> Result<(), Error> {
             sends.returns[at] = int(json)?;
         } else if name == "ping_pong" {
             sends.ping_pong = json.boolean()?;
+        } else if name == "eq" {
+            list(json, sends.eq.as_flattened_mut())?;
         } else if name == "loud" {
             sends.loud = json.boolean()?;
         } else {

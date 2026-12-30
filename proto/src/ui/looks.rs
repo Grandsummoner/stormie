@@ -133,7 +133,12 @@ impl Ui {
     ) -> &'static [(&'static str, usize)] {
         match page {
             Page::Inst => self.look(project, self.track).tabs(),
-            Page::Mixer => &[("Tracks", 0), ("Sends", 1), ("Master", MASTER_TAB)],
+            Page::Mixer => &[
+                ("Tracks", 0),
+                ("Sends", 1),
+                ("Master", MASTER_TAB),
+                ("EQ", EQ_TAB),
+            ],
             Page::Proj => &[
                 ("Project", 0),
                 ("System", SYSTEM_TAB),

@@ -427,6 +427,12 @@ fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
         write!(to, "\"{name}\": {value}, ")?;
     }
     let sends = &project.sends;
+    to.write_str("\"eq\": [")?;
+    for (n, value) in sends.eq.as_flattened().iter().enumerate() {
+        let between = if n == 0 { "" } else { ", " };
+        write!(to, "{between}{value}")?;
+    }
+    to.write_str("], ")?;
     write!(
         to,
         "\"ping_pong\": {}, \"loud\": {}}}",

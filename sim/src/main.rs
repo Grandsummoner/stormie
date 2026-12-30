@@ -194,6 +194,7 @@ fn shots(folder: &Path, machine: &mut Machine, ui: &mut Ui) -> std::io::Result<(
         (buttons::MIXER, "mixer"),
         (buttons::MIXER, "mixer-sends"),
         (buttons::MIXER, "mixer-master"),
+        (buttons::MIXER, "mixer-eq"),
         (buttons::FX, "fx"),
         (buttons::PROJ, "proj"),
     ] {
