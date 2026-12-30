@@ -47,6 +47,7 @@ mod usb_storage;
 mod watchdog;
 
 use core::fmt::Write;
+use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 use shokado_proto::controls::{second_program, OUR_SECOND, STOCK_SECOND};
 use shokado_proto::crash::Why;
@@ -129,10 +130,11 @@ extern "C" fn main() -> ! {
     usb::init();
     report.usb33 = power::usb_voltage_detector(&mut time);
 
-    static mut APP: Option<App> = None;
+    // Filled in below, so that the builds don't carry an empty one around.
+    static mut APP: MaybeUninit<App> = MaybeUninit::uninit();
     // Safe: main runs once.
     let app = unsafe { &mut *addr_of_mut!(APP) };
-    let app = app.insert(App::new(&mut time, report.full_speed));
+    let app = app.write(App::new(&mut time, report.full_speed));
     app.boot(&mut time, left, report.last);
 
     usb::disconnect(&mut time);
@@ -165,10 +167,10 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
     let mut storage = usb_storage::Storage::new(&bus);
     let mut device = usb_device(&bus);
 
-    static mut OUTPUT: Output = Output::new(PACKET);
+    static mut OUTPUT: MaybeUninit<Output> = MaybeUninit::uninit();
     // Like the USB memory above, only this call uses it.
     let output = unsafe { &mut *addr_of_mut!(OUTPUT) };
-    output.clear();
+    let output = output.write(Output::new(PACKET));
     // It holds a whole line and a file on its way in: too big for the stack, which the card
     // needs.
     static mut PC: Pc = Pc::new();
