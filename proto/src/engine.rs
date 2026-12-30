@@ -16,7 +16,7 @@ use crate::instrument::{FIRST_WAVE, POSITION, SECOND_WAVE};
 use crate::limiter::Limiter;
 use crate::project::*;
 use crate::resample::Take;
-use crate::sends::Returns;
+use crate::sends::{self, Returns};
 use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
 use crate::stretch;
@@ -1196,6 +1196,8 @@ pub struct Engine {
     pub filling: bool,
     /// What the inserts remember, two for each track and two for the master.
     effects: [[effects::State; 2]; CHAINS],
+    /// For how many moments nothing has gone into or come out of each track's inserts.
+    still: [u32; TRACKS],
     /// Where a track with inserts is mixed, before they change it.
     buses: [[[f32; 2]; BLOCK]; TRACKS],
     /// How loud each meter is, left and right, and for how many blocks the master was
@@ -1260,6 +1262,7 @@ impl Engine {
             nudge: 0,
             filling: false,
             effects: [[effects::State::NONE; 2]; CHAINS],
+            still: [0; TRACKS],
             buses: [[[0.0; 2]; BLOCK]; TRACKS],
             levels: [[0.0; 2]; METERS],
             clipped: 0,
@@ -1322,6 +1325,7 @@ impl Engine {
             for number in 0..CHAINS {
                 addr_of_mut!((*new).effects[number]).write([effects::State::NONE; 2]);
             }
+            addr_of_mut!((*new).still).write([0; TRACKS]);
             addr_of_mut!((*new).buses).write_bytes(0, 1);
             addr_of_mut!((*new).direct).write_bytes(0, 1);
             addr_of_mut!((*new).levels).write_bytes(0, 1);
@@ -2292,12 +2296,20 @@ impl Engine {
         let project = source.project;
         let way = self.way(project, self.tick.saturating_sub(1));
         for track in 0..TRACKS {
-            if apart & (1 << track) == 0 {
+            // Nothing goes in, and for a while nothing has come out: its inserts have nothing
+            // left to say, so they aren't run until something comes (#151).
+            let silent = apart & (1 << track) == 0 || loudest(&self.buses[track]) <= sends::QUIET;
+            if apart & (1 << track) == 0 || silent && self.still[track] > sends::QUIET_FOR {
                 self.effects[track] = [effects::State::NONE; 2];
                 continue;
             }
             self.run_chain(project, track);
-            meter(&mut self.levels[track], &self.buses[track], 1.0);
+            let out = meter(&mut self.levels[track], &self.buses[track], 1.0);
+            self.still[track] = if silent && out <= sends::QUIET {
+                self.still[track].saturating_add(BLOCK as u32)
+            } else {
+                0
+            };
             let goes = &project.tracks[track];
             if goes.output == MAIN {
                 let shares = self.sends_of(project, track);
@@ -2441,6 +2453,14 @@ fn meter(level: &mut [f32; 2], block: &[[f32; 2]], volume: f32) -> f32 {
         *level = level.max(loudest * volume);
     }
     loudest[0].max(loudest[1])
+}
+
+/// The loudest moment of a block, either side.
+fn loudest(block: &[[f32; 2]]) -> f32 {
+    block
+        .iter()
+        .flatten()
+        .fold(0.0, |peak, value| peak.max(libm::fabsf(*value)))
 }
 
 /// The mix that a track's sound goes into.

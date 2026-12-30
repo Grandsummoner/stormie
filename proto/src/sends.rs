@@ -9,8 +9,9 @@ use crate::reverb;
 const DELAY_TONE: u8 = 70;
 /// With nothing sent, and this long as quiet as this, the reverb or the delay goes to sleep.
 /// Each by itself, so that one that isn't used doesn't run for the other's sake (#152).
-const QUIET_FOR: u32 = 3 * RATE;
-const QUIET: f32 = 0.000_1;
+/// The inserts of a track go to sleep by the same measure (#151).
+pub(crate) const QUIET_FOR: u32 = 3 * RATE;
+pub(crate) const QUIET: f32 = 0.000_1;
 
 /// The two sends of a piece of sound of `N` moments.
 #[derive(Debug, Clone, Copy)]

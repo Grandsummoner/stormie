@@ -926,6 +926,25 @@ fn a_tracks_insert_changes_only_that_track() {
     assert!(loudest(&dry(low, TRACKS)) < 0.1 * loudest(&plain));
 }
 
+#[test]
+fn a_silent_tracks_inserts_sleep_only_once_they_have_nothing_left_to_say() {
+    let mut setup = Setup::new();
+    setup.project.inserts[0][0] = crate::effects::chosen(crate::effects::DELAY);
+    setup.engine.set_delay_memory(Box::leak(
+        vec![0; crate::effects::MEMORY].into_boxed_slice(),
+    ));
+    let loudest = |sound: &[f32]| sound.iter().fold(0.0f32, |most, x| most.max(x.abs()));
+    setup.on(FIRST_PAD + 1);
+    let first = setup.hear(400_000);
+    // The echoes go on after the sound has gone, then die away.
+    assert!(loudest(&first[10_000..100_000]) > 0.001);
+    assert!(loudest(&first[390_000..]) < 0.000_1);
+    // After the sleep, a new sound gets its echoes again, and nothing of the old ones.
+    setup.on(FIRST_PAD + 1);
+    let again = setup.hear(100_000);
+    assert!(loudest(&again[10_000..]) > 0.001);
+}
+
 /// How loud pad 2 is after half a second, with this insert on a chain and pad 1 as well.
 fn pad_2_with(insert: Insert, place: usize, kick: bool) -> Vec<f32> {
     let mut setup = Setup::new();
