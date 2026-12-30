@@ -408,8 +408,10 @@ Claude's choices, to be changed where the user dislikes them:
   nothing within 2 s of the computer's last write.
 - Unplugging the cable doesn't leave the mode: press Left.
 - While it lasts, a PC can't load builds or send files over the serial port.
+- A plain "stop" from the computer counts as ejecting, as Linux's "safely remove" sends that.
+  It also drops everything else on USB until the cable is plugged in again.
 
-Not tried on a real card.
+Tried on a real card with a Linux computer.
 
 ## Pad lights
 
