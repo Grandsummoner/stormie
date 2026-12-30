@@ -578,13 +578,18 @@ effect has four knobs:
 
 | Effect | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|
-| Filter | Type: low, high or band pass | Cutoff | Resonance | Mix |
+| Filter | Type, see below | Cutoff | Resonance | Mix |
 | Drive | Amount | Tone | Level | Mix |
 | Delay | Time | Feedback | Tone | Mix |
 | Compressor | Threshold | Ratio | Release | Attack |
 | Crusher | Bits | Sample rate | Tone | Mix |
 | Chorus | Rate | Depth | Tone | Mix |
 
+- The filter's type is a clean low, high or band pass, or one of three in the style of an old
+  sampler (#168): Sampler low, high and band. These are steeper (four stages), clip inside and have
+  their own colour. Ported from ZLowpass2, ZHighpass2 and ZBandpass2 of Airwindows (Chris Johnson,
+  MIT). Cutoff, Resonance and Mix work as for the clean ones; the originals have no resonance,
+  ours raises the sharpness of the stages.
 - A delay's time goes through note values (1/32 to 1/2) and then on into milliseconds, up to
   2 s. Ping-pong is a button on its card.
 - There is no reverb insert. Reverb is a send, from a small room to nearly endless. It is dark on

@@ -5,6 +5,7 @@ use crate::beeps::RATE;
 use crate::cutoff;
 use crate::modulation::sine;
 use crate::project::{Insert, BEAT, TRACKS};
+use crate::sampler_filter::SamplerFilter;
 use crate::sidechain::LOOK;
 
 pub const NONE: u8 = 0;
@@ -66,7 +67,14 @@ const fn percent(name: &'static str, start: u8) -> Knob {
 
 const UNUSED: Knob = knob("", 0, 0);
 
-pub const FILTER_TYPES: [&str; 3] = ["Low pass", "High pass", "Band pass"];
+pub const FILTER_TYPES: [&str; 6] = [
+    "Low pass",
+    "High pass",
+    "Band pass",
+    "Sampler low",
+    "Sampler high",
+    "Sampler band",
+];
 
 /// Note values that a delay's time goes through first, in ticks.
 const NOTES: [(&str, u32); 11] = [
@@ -99,7 +107,7 @@ pub fn knobs(kind: u8) -> [Knob; 4] {
             percent("Mix", 30),
         ],
         FILTER => [
-            knob("Type", 2, 0),
+            knob("Type", 5, 0),
             percent("Cutoff", 70),
             percent("Resonance", 20),
             mix,
@@ -213,6 +221,8 @@ pub struct State {
     held: [f32; 2],
     /// How many decibels the compressor takes off now.
     less: f32,
+    /// The sampler types of the filter.
+    sampler: SamplerFilter,
 }
 
 /// How long the chorus's delay is in the middle, and how far it sways at most.
@@ -230,6 +240,7 @@ impl State {
         phase: 0.0,
         held: [0.0; 2],
         less: 0.0,
+        sampler: SamplerFilter::NONE,
     };
 
     /// A compressor that listens to `key`, how loud that is for each [`LOOK`] moments of
@@ -299,6 +310,10 @@ impl State {
     /// A state variable filter that stays stable while it is changed.
     fn filter(&mut self, settings: [u8; 4], block: &mut [[f32; 2]]) {
         let [kind, cutoff, resonance, mix] = settings;
+        if let Some(kind) = kind.checked_sub(3) {
+            self.sampler.run(kind, [cutoff, resonance, mix], block);
+            return;
+        }
         let warped = cutoff::warped(cutoff);
         let damping = 2.0 - 1.9 * part(resonance);
         let first = 1.0 / (1.0 + warped * (warped + damping));

@@ -48,6 +48,7 @@ pub mod project_file;
 pub mod resample;
 pub mod reverb;
 pub mod sample;
+pub mod sampler_filter;
 pub mod second_chip;
 pub mod sends;
 pub mod sidechain;
