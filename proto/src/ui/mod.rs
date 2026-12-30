@@ -398,6 +398,9 @@ enum Tap {
     RenameTrack,
     /// Between Seq's notes and its lanes.
     SeqView,
+    /// The reverb's type, and holding what rings.
+    Cloud,
+    Freeze,
     LaneRow(u8),
     Part(u8),
     AddPart,

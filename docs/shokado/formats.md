@@ -202,7 +202,8 @@ song's end.
 
 **Effects.** `inserts` lists them: `track` (9 is the master) and `insert` with `slot` (1 or 2),
 `effect` (its name, as on the screen), `on`, four `settings`, `ping_pong` and `sidechain`.
-`returns` is what the two sends are set to.
+`returns` is what the two sends are set to. With `cloud` true the reverb is a Cloud, and
+`shimmer` is its percent.
 
 Track and scene names aren't saved yet.
 

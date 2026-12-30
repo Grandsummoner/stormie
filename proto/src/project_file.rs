@@ -476,6 +476,9 @@ fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
         write!(to, "\"{name}\": {value}, ")?;
     }
     let sends = &project.sends;
+    if sends.cloud {
+        write!(to, "\"cloud\": true, \"shimmer\": {}, ", sends.shimmer)?;
+    }
     to.write_str("\"eq\": [")?;
     for (n, value) in sends.eq.as_flattened().iter().enumerate() {
         let between = if n == 0 { "" } else { ", " };

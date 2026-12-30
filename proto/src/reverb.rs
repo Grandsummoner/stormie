@@ -1,6 +1,9 @@
 //! The reverb of the send: eight delays that feed each other, so that echoes soon become too
 //! many to tell apart. The size sets how long it rings, from a small room to nearly endless.
 //!
+//! Its other type, Cloud (#99), rings three times as long, sways more, can feed its tail back
+//! an octave up (shimmer), and can hold what rings for good (freeze).
+//!
 //! It works on every second moment, which halves what it costs. That leaves out everything above
 //! about 10 kHz, where a room gives little back anyway.
 
@@ -26,7 +29,18 @@ const SHARE: f32 = core::f32::consts::FRAC_1_SQRT_2 / 2.0;
 const INNER: f32 = 0.562_5;
 const OUTER: f32 = -0.062_5;
 /// Values that the reverb keeps, which [`crate::engine::Engine`] is given.
-pub const MEMORY: usize = LINES * LINE + SMEARS.len() * SMEAR;
+pub const MEMORY: usize = LINES * LINE + SMEARS.len() * SMEAR + SHIFT;
+/// Steps that the octave up works over: a twelfth of a second.
+const SHIFT: usize = 2048;
+
+/// What the Cloud type adds.
+#[derive(Debug, Clone, Copy)]
+pub struct Cloud {
+    /// How much of the tail comes back an octave up, in percent.
+    pub shimmer: u8,
+    /// Nothing goes in and nothing dies away.
+    pub freeze: bool,
+}
 
 /// What the reverb remembers, apart from its memory.
 #[derive(Debug, Clone, Copy)]
@@ -42,6 +56,9 @@ pub struct State {
     dull: [f32; LINES],
     /// Where in its slow sway the lengths are, 0 to 1.
     sway: f32,
+    /// Steps of the octave up, and how many of its memory are filled.
+    shift_at: usize,
+    shifted: usize,
 }
 
 impl State {
@@ -53,32 +70,74 @@ impl State {
         went: [[0.0; 2]; 4],
         dull: [0.0; LINES],
         sway: 0.0,
+        shift_at: 0,
+        shifted: 0,
     };
 
     /// Take `block` in, and leave what rings in its place. `memory` holds [`MEMORY`] values.
     /// The block must have an even length.
-    pub fn run(&mut self, size: u8, tone: u8, block: &mut [[f32; 2]], memory: &mut [f32]) {
+    pub fn run(
+        &mut self,
+        [size, tone]: [u8; 2],
+        cloud: Option<Cloud>,
+        block: &mut [[f32; 2]],
+        memory: &mut [f32],
+    ) {
         if memory.len() < MEMORY {
             return;
         }
-        let (long, short) = memory.split_at_mut(LINES * LINE);
+        let frozen = cloud.is_some_and(|cloud| cloud.freeze);
+        let (long, rest) = memory.split_at_mut(LINES * LINE);
+        let (short, shift) = rest.split_at_mut(SMEARS.len() * SMEAR);
         let (long, short) = (long.as_chunks_mut::<LINE>().0, short.as_chunks_mut().0);
         let scale = 0.3 + 1.2 * part(size);
         // Seconds until a sound is 60 dB quieter.
-        let seconds = 0.3 * libm::powf(400.0, part(size) * part(size));
-        self.sway = (self.sway + 0.4 * block.len() as f32 / RATE as f32) % 1.0;
-        let swayed = sine(self.sway) * 3.0;
+        let (longer, depth) = if cloud.is_some() {
+            (3.0, 14.0)
+        } else {
+            (1.0, 3.0)
+        };
+        let seconds = 0.3 * libm::powf(400.0, part(size) * part(size)) * longer;
+        if !frozen {
+            self.sway = (self.sway + 0.4 * block.len() as f32 / RATE as f32) % 1.0;
+        }
+        let swayed = sine(self.sway) * depth;
         let lengths: [f32; LINES] = core::array::from_fn(|line| {
             let way = if line % 2 == 0 { swayed } else { -swayed };
-            LENGTHS[line] * scale + way
+            let length = LENGTHS[line] * scale + way;
+            // Held, the echoes are read on the step, which loses nothing.
+            if frozen {
+                length as usize as f32
+            } else {
+                length
+            }
         });
-        let keeps = lengths.map(|length| libm::powf(0.001, length / (seconds * STEPS)));
+        let keeps = lengths.map(|length| {
+            if frozen {
+                1.0
+            } else {
+                libm::powf(0.001, length / (seconds * STEPS))
+            }
+        });
         // Two moments of the low pass in one step.
         let closed = 1.0 - one_pole(tone);
-        let open = 1.0 - closed * closed;
+        let open = if frozen { 1.0 } else { 1.0 - closed * closed };
+        // The longer the tail, the less of it goes round again, or it would grow for good.
+        let shimmer = cloud.filter(|_| !frozen).map_or(0.0, |cloud| {
+            let lost = 1.0 - keeps[0] * keeps[0];
+            part(cloud.shimmer) * 0.25 * libm::sqrtf(lost)
+        });
         for pair in block.as_chunks_mut::<2>().0 {
             let input = self.halve(pair[0][0] + pair[0][1], pair[1][0] + pair[1][1]);
-            let input = self.smear(input * 0.15, short);
+            let mut input = input * 0.15;
+            if shimmer > 0.0 {
+                let [left, right] = self.went[3];
+                input += self.octave_up((left + right) * 0.5, shift) * shimmer;
+            }
+            let mut input = self.smear(input, short);
+            if frozen {
+                input = 0.0;
+            }
             let mut out = [0.0; LINES];
             for (line, delay) in long.iter().enumerate() {
                 let echo = self.echo(delay, lengths[line]);
@@ -105,6 +164,26 @@ impl State {
             self.short_at = (self.short_at + 1) % SMEAR;
             self.filled = self.filled.saturating_add(1);
         }
+    }
+
+    /// What came a moment ago, read twice as fast: by two readers half the memory apart,
+    /// each loudest when it is furthest from where the new steps go in.
+    fn octave_up(&mut self, value: f32, memory: &mut [f32]) -> f32 {
+        let at = self.shift_at;
+        // Held below 1, so that it can't run away.
+        memory[at] = value / (1.0 + libm::fabsf(value));
+        self.shift_at = (at + 1) % SHIFT;
+        self.shifted = (self.shifted + 1).min(SHIFT);
+        let mut out = 0.0;
+        for half in [0, SHIFT / 2] {
+            // Behind the new step by one less each step, which is twice the speed.
+            let ago = (SHIFT + half - 1 - at % SHIFT) % SHIFT;
+            if ago < self.shifted {
+                let share = ago.min(SHIFT - ago) as f32 / (SHIFT / 2) as f32;
+                out += memory[(at + SHIFT - ago) % SHIFT] * share;
+            }
+        }
+        out
     }
 
     /// Two more moments came: what is left of them at half the rate.

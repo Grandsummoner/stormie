@@ -471,7 +471,7 @@ impl Ui {
                     .engine
                     .queue(usize::from(track), usize::from(pattern));
             }
-            Tap::SendPingPong | Tap::Loud | Tap::SendUnit => {
+            Tap::SendPingPong | Tap::Loud | Tap::SendUnit | Tap::Cloud | Tap::Freeze => {
                 switch(&mut studio.project.sends, tap, studio.project.tempo);
             }
             Tap::Insert(_)
@@ -773,6 +773,11 @@ fn switch(sends: &mut Sends, tap: Tap, tempo: u16) {
     let switch = match tap {
         Tap::Loud => &mut sends.loud,
         Tap::SendPingPong => &mut sends.ping_pong,
+        Tap::Cloud => {
+            (sends.cloud, sends.freeze) = (!sends.cloud, false);
+            return;
+        }
+        Tap::Freeze => &mut sends.freeze,
         _ => {
             sends.returns[4] = effects::other_unit(sends.returns[4], tempo);
             return;

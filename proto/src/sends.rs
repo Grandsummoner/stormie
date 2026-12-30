@@ -116,7 +116,13 @@ impl<const N: usize> Returns<N> {
         let moments = N as u32;
         let mut heard = [[0.0f32; 2]; 2];
         if let Some(room) = room.filter(|_| self.reverb_runs.awake) {
-            self.reverb.run(size, tone, &mut self.reverb_in, room);
+            let sends = &project.sends;
+            let cloud = sends.cloud.then_some(reverb::Cloud {
+                shimmer: sends.shimmer,
+                freeze: sends.freeze,
+            });
+            self.reverb
+                .run([size, tone], cloud, &mut self.reverb_in, room);
             let level = part(level);
             for (out, back) in block.iter_mut().zip(&self.reverb_in) {
                 heard[0] = [

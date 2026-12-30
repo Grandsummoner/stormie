@@ -618,8 +618,13 @@ effect has four knobs:
 - A delay's time goes through note values (1/32 to 1/2) and then on into milliseconds, up to
   2 s. Ping-pong is a button on its card.
 - There is no reverb insert. Reverb is a send, from a small room to nearly endless. It is dark on
-  purpose: it runs at half the sound's rate, and the user likes it so. Later a
-  "Cloud" insert, with shimmer and freeze.
+  purpose: it runs at half the sound's rate, and the user likes it so.
+- The reverb has a second type, **Cloud** (#99, built on 2026-12-30, not listened to yet): a
+  button on its card switches between Room and Cloud. A Cloud rings three times as long and
+  sways more. Knob 8 is its **Shimmer**, how much of the tail comes back an octave up.
+  **Freeze** holds what rings: nothing new goes in until it is tapped again. Claude's choices:
+  the two buttons on the reverb's card, shimmer on the free knob, the same Size and Tone as
+  the room, and Freeze not saved in the project.
 - The two sends are shared by all tracks, after a track's inserts and volume, and come back
   ahead of the master's inserts. Each has a level. The reverb has size and tone, the delay
   time and feedback, and on its panel ping-pong and a switch between note values and

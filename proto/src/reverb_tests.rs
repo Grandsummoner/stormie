@@ -11,7 +11,7 @@ fn tail(size: u8, seconds: usize) -> Vec<f32> {
                 sound[0] = [1.0, 1.0];
             }
             for block in sound.chunks_mut(32) {
-                state.run(size, 80, block, &mut memory);
+                state.run([size, 80], None, block, &mut memory);
             }
             sound
                 .iter()
@@ -42,7 +42,7 @@ fn tone(hz: f32) -> f32 {
         .map(|n| [libm::sinf(core::f32::consts::TAU * hz * n as f32 / RATE as f32); 2])
         .collect();
     for block in sound.chunks_mut(32) {
-        state.run(50, 100, block, &mut memory);
+        state.run([50, 100], None, block, &mut memory);
     }
     let heard = &sound[RATE as usize..];
     heard
@@ -55,4 +55,44 @@ fn high_tones_dont_come_back_as_low_ones() {
     // At half the rate, 21 kHz would turn into 3 kHz without a filter.
     let (heard, left_out) = (tone(3000.0), tone(21_000.0));
     assert!(left_out < heard / 50.0, "{heard} {left_out}");
+}
+
+#[test]
+fn a_cloud_rings_longer_shimmer_stays_bounded_and_freeze_holds() {
+    let mut memory = std::vec![0.0; MEMORY];
+    // The loudest moment of each second after a short burst.
+    let mut run = |shimmer: u8, freeze_after: usize, size: u8| {
+        let mut state = State::NONE;
+        std::array::from_fn::<f32, 20, _>(|second| {
+            let mut most = 0.0_f32;
+            for piece in 0..1500 {
+                let mut block = [[0.0; 2]; 32];
+                if second == 0 && piece < 100 {
+                    for (n, moment) in block.iter_mut().enumerate() {
+                        *moment = [libm::sinf((piece * 32 + n) as f32 * 0.06); 2];
+                    }
+                }
+                let cloud = Cloud {
+                    shimmer,
+                    freeze: second >= freeze_after,
+                };
+                state.run([size, 100], Some(cloud), &mut block, &mut memory);
+                for [left, right] in block {
+                    most = most.max(left.abs()).max(right.abs());
+                }
+            }
+            most
+        })
+    };
+    for size in [0, 60, 100] {
+        let loud = run(100, 99, size);
+        assert!(
+            loud.iter().all(|most| most.is_finite() && *most < 1.5),
+            "{loud:?}"
+        );
+        assert!(loud[19] < loud[0] * 0.7, "size {size}: {loud:?}");
+    }
+    let held = run(0, 2, 50);
+    assert!(held[19] > held[2] * 0.5 && held[19] > 0.01, "{held:?}");
+    assert!(held[19] < held[2] * 1.5, "{held:?}");
 }

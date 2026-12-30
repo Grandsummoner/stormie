@@ -212,6 +212,15 @@ impl Ui {
         let style = Style::on(project.sends.loud, Style::Plain);
         let rect = Rect::new(1180, 372, 88, 54);
         self.push_button(canvas, rect, ("Loud", Face::S22), style, Tap::Loud);
+        let cloud = project.sends.cloud;
+        let rect = Rect::new(328, 372, 140, 54);
+        let label = (if cloud { "Cloud" } else { "Room" }, Face::S22);
+        self.push_button(canvas, rect, label, Style::Plain, Tap::Cloud);
+        if cloud {
+            let style = Style::on(project.sends.freeze, Style::Plain);
+            let rect = Rect::new(328, 312, 140, 54);
+            self.push_button(canvas, rect, ("Freeze", Face::S22), style, Tap::Freeze);
+        }
         let style = Style::on(project.sends.ping_pong, Style::Plain);
         let rect = Rect::new(808, 312, 140, 54);
         let label = ("Ping-pong", Face::S22);

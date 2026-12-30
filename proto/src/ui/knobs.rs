@@ -82,6 +82,8 @@ pub(super) enum Setting {
     Band(u8, u8),
     /// What the two sends come back as: reverb, then delay.
     Return(u8),
+    /// How much of the Cloud's tail comes back an octave up.
+    Shimmer,
     Root,
     Scale,
     PadLights,
@@ -237,6 +239,11 @@ impl Ui {
                 Return(4),
                 Return(5),
                 Master,
+                if project.sends.cloud {
+                    Shimmer
+                } else {
+                    Nothing
+                },
             ]),
             (Page::Inst, 0) => self.sample_settings(project),
             (Page::Inst, ENVELOPE_TAB) => row(&[Attack, Decay, Sustain, Release]),
@@ -431,6 +438,10 @@ impl Ui {
                 *value = turned((*value).into(), steps, 4, -100, 100) as i8;
             }
             Return(n) => turn_return(&mut project.sends, usize::from(n), steps),
+            Shimmer => {
+                let value = &mut project.sends.shimmer;
+                *value = turned((*value).into(), steps, 2, 0, 100) as u8;
+            }
             SceneWhen | SceneWith | SceneOver | SceneKeeps(_) => {
                 self.turn_scene(setting, steps, project)
             }
@@ -852,8 +863,8 @@ impl Ui {
                 ("Playhead", value, bar.min(100) as u8)
             }
             Brightness => percent("Screen", self.extras.brightness),
-            Output(_) | Return(_) | SceneWhen | SceneWith | SceneOver | SceneKeeps(_) | Root
-            | Scale | ClickLevel | CountIn | ClickOut | NewKey | PadLights | PadTouch
+            Output(_) | Return(_) | Shimmer | SceneWhen | SceneWith | SceneOver | SceneKeeps(_)
+            | Root | Scale | ClickLevel | CountIn | ClickOut | NewKey | PadLights | PadTouch
             | PadPress | PadRelease | Curve | Choice | Folder | InFolder => {
                 self.show_other(setting, project)
             }
@@ -1078,6 +1089,7 @@ impl Ui {
     fn show_other(&self, setting: Setting, project: &Project) -> (&'static str, Text, u8) {
         match setting {
             Setting::Return(n) => show_return(&project.sends, usize::from(n)),
+            Setting::Shimmer => percent("Shimmer", project.sends.shimmer),
             Setting::Output(n) => {
                 let level = self.extras.outputs[usize::from(n)];
                 let name = ["Out 1", "Out 2", "Out 3"][usize::from(n)];

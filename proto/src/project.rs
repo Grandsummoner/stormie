@@ -120,6 +120,11 @@ pub struct Sends {
     pub ping_pong: bool,
     /// The master's Loud switch (#170): peaks are clipped instead of the mix turned down.
     pub loud: bool,
+    /// The reverb's type: Cloud (#99), with its shimmer in percent. Freeze isn't saved, as
+    /// there is nothing to hold in a project that was just opened.
+    pub cloud: bool,
+    pub shimmer: u8,
+    pub freeze: bool,
     /// Low, mid and high of each track, then of the master, -100 to 100 (#169).
     pub eq: [[i8; 3]; TRACKS + 1],
 }
@@ -130,6 +135,9 @@ impl Sends {
         delay: [0; TRACKS],
         returns: [70, 60, 45, 60, 7, 35],
         ping_pong: false,
+        cloud: false,
+        shimmer: 0,
+        freeze: false,
         loud: false,
         eq: [[0; 3]; TRACKS + 1],
     };
