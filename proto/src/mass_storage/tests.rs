@@ -189,6 +189,18 @@ fn what_goes_wrong_is_said() {
 }
 
 #[test]
+fn a_plain_stop_ejects_too_but_not_one_to_save_power() {
+    let mut computer = Computer::new();
+    computer.mount();
+    for keeps in [0x01, 0x03, 0x30] {
+        assert_eq!(computer.ask(&[0x1B, 0, 0, 0, keeps], &[], 0).1, 0);
+        assert!(!computer.drive.take_ejected(), "{keeps:02x}");
+    }
+    assert_eq!(computer.ask(&[0x1B, 0, 0, 0, 0], &[], 0).1, 0);
+    assert!(computer.drive.take_ejected());
+}
+
+#[test]
 fn ejecting_takes_the_card_away() {
     let mut computer = Computer::new();
     computer.mount();

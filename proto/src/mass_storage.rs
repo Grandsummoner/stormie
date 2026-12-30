@@ -175,7 +175,9 @@ impl Drive {
             // Removing may be forbidden and allowed: our button works either way.
             0x1E => {}
             0x1B => {
-                if command[4] & 0b11 == 0b10 {
+                // Stop, with "eject" or without: Linux's "safely remove" leaves that out.
+                // A stop that only asks to save power says so in the upper half.
+                if command[4] & 0xF1 == 0 {
                     self.ejected = disk.is_some();
                 }
             }
