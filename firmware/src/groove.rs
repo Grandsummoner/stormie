@@ -106,14 +106,13 @@ const CONVERT: usize = 2048;
 const TOLD: usize = 3;
 /// How many words of the project are looked at in one turn, to see whether it changed.
 const CHECK: usize = 1024;
-/// The voices and the sequencer, in DTCM behind the strip that display.rs draws into: mixing
-/// goes to them all the time, and DTCM is the fastest memory. Behind them, from 2000E000, is
-/// the stack of fast_stack.rs.
-const ENGINE: u32 = 0x2000_A000;
-const _: () = assert!(size_of::<Engine>() <= 0x4000);
-/// The screens' state, in DTCM behind that stack.
+/// The voices, the sequencer and the effects, in DTCM up to its end: mixing goes to them all
+/// the time, and DTCM is the fastest memory.
+const ENGINE: u32 = 0x2001_A000;
+const _: () = assert!(size_of::<Engine>() <= 0x6000);
+/// The screens' state, in DTCM behind the stack of fast_stack.rs.
 const UI: u32 = 0x2001_0000;
-const _: () = assert!(size_of::<Ui>() <= 0x1_0000);
+const _: () = assert!(size_of::<Ui>() <= (ENGINE - UI) as usize);
 
 struct State {
     hands: Hands,

@@ -414,8 +414,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   the main loop.
 - `firmware/src/fast_stack.rs`: the sound is mixed on a stack in DTCM, where the engine is too
   (#78). The card can't reach that memory, so nothing that uses the card may run on it. In DTCM,
-  from 20000000: the strip being drawn (A000 long), the engine, the mixing stack from 2000E000,
-  the screens' state from 20010000.
+  from 20000000: the strip being drawn (A000 long), the mixing stack from 2000E000,
+  the screens' state from 20010000, the engine from 2001A000 to the end.
 - `firmware/src/temperature.rs`: the chip's own temperature, `proto/src/temperature.rs` the sums.
 - `firmware/src/crash.rs`: why the last restart happened (#62), kept in D3 SRAM (38000000),
   which nothing else of ours uses. `proto/src/crash.rs` has the words. A panic leaves the
