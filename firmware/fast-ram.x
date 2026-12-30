@@ -21,6 +21,9 @@
     *(.text.*13shokado_proto6engine*6Engine8position*)
     *(.text.*13shokado_proto6engine*10SampleInfo6values*)
     *(.text.*13shokado_proto6engineNtB5_6Engine11since_start*)
+    /* The newer kinds of track, which the fast memory has no room for. */
+    *(.text.*13shokado_proto5rings*)
+    *(.text.*6plaits*)
     /* Only when a card or a file of it is opened, not while it is read. */
     *(.text.*13shokado_proto5exfatNt*6Volume5mount*)
     *(.text.*13shokado_proto5exfatNt*6Volume4find*)

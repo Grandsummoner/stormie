@@ -38,7 +38,7 @@ use shokado_proto::ui::bento::{self, Hands};
 use shokado_proto::ui::monitor::Measured;
 use shokado_proto::ui::saver::Screen;
 use shokado_proto::ui::{scale, PresetAsk, Request, Studio, Text as Label, Ui};
-use shokado_proto::{kit, preset, project_file, resample, sample, system, wav, wavetable};
+use shokado_proto::{kit, preset, project_file, resample, rings, sample, system, wav, wavetable};
 
 use crate::card::Card;
 use crate::charger::Battery;
@@ -78,10 +78,12 @@ const _: () = assert!(stream::END <= POOL);
 const DELAYS: u32 = 0xC800_0000 - (effects::MEMORY * 2) as u32;
 /// The reverb's memory, right before the delays'.
 const ROOM: u32 = DELAYS - (reverb::MEMORY * 4) as u32;
-/// The undo history, right before the reverb's: the project as of its last step, then the
+/// The strings of the resonators (#173), right before the reverb's.
+const STRINGS: u32 = ROOM - (rings::MEMORY * 4) as u32;
+/// The undo history, right before the strings': the project as of its last step, then the
 /// steps. Cached, like all of this end of the memory.
 const UNDO_LOG_BYTES: usize = 4 << 20;
-const UNDO_LOG: u32 = ROOM - UNDO_LOG_BYTES as u32;
+const UNDO_LOG: u32 = STRINGS - UNDO_LOG_BYTES as u32;
 const SHADOW: u32 = UNDO_LOG - (PROJECT_ROOM as u32);
 const PROJECT_ROOM: usize = 0x9_0000;
 /// A recording of what was played, as the WAV file that is saved (#69).
@@ -309,6 +311,10 @@ impl Session {
         // Safe: the same goes for this memory.
         let room = unsafe { core::slice::from_raw_parts_mut(ROOM as *mut f32, reverb::MEMORY) };
         engine.set_reverb_memory(room);
+        // Safe: and for this one. A string is wiped before it is first heard.
+        let strings =
+            unsafe { core::slice::from_raw_parts_mut(STRINGS as *mut f32, rings::MEMORY) };
+        engine.set_rings_memory(strings);
         take::give_memory(engine);
         fast_stack::prepare();
         state.hands = Hands::new();

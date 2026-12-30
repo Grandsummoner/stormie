@@ -26,7 +26,7 @@
 <li><a href="#idea">How a song is built</a></li>
 <li><a href="#start">Your first pattern</a></li>
 <li><a href="#tracks">Tracks</a></li>
-<li><a href="#inst">Inst</a><ul><li><a href="#kit">Drum kit</a></li><li><a href="#multisample">Multisample</a></li><li><a href="#sampler">Sampler</a></li><li><a href="#granular">Granular</a></li><li><a href="#wavetable">Wavetable</a></li><li><a href="#shape">Envelope and Filter</a></li><li><a href="#mod">Modulation</a></li><li><a href="#samples">Your own samples</a></li><li><a href="#play">Play</a></li><li><a href="#presets">Presets</a></li></ul></li>
+<li><a href="#inst">Inst</a><ul><li><a href="#kit">Drum kit</a></li><li><a href="#multisample">Multisample</a></li><li><a href="#sampler">Sampler</a></li><li><a href="#granular">Granular</a></li><li><a href="#wavetable">Wavetable</a></li><li><a href="#resonator">Resonator</a></li><li><a href="#shape">Envelope and Filter</a></li><li><a href="#mod">Modulation</a></li><li><a href="#samples">Your own samples</a></li><li><a href="#play">Play</a></li><li><a href="#presets">Presets</a></li></ul></li>
 <li><a href="#notes">Seq</a><ul><li><a href="#variation">Variation</a></li><li><a href="#glitch">Glitch</a></li></ul></li>
 <li><a href="#launch">Launch</a></li>
 <li><a href="#scene">Scene</a></li>
@@ -75,7 +75,7 @@ and mutes. When a step changes what a knob of the open page sets, the knob row o
 <section id="idea">
 <h2>How a song is built</h2>
 <ul>
-  <li>A <strong>project</strong> has 8 tracks. Each is a drum kit, multisample, sampler, granular or wavetable.</li>
+  <li>A <strong>project</strong> has 8 tracks. Each is a drum kit, multisample, sampler, granular, wavetable or resonator.</li>
   <li>Each track has 8 <strong>patterns</strong>, A to H, of up to 32 bars.</li>
   <li>A <strong>scene</strong> picks one pattern for each track and remembers the mix. There are 16.</li>
   <li>A <strong>song</strong> is a list of up to 32 scenes in order, each with a number of repeats.</li>
@@ -167,6 +167,15 @@ press it again. <strong>Step back</strong> returns to the last 8 sounds. When yo
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Wave A</li><li>Wave B</li><li>Move</li><li>Speed</li><li>Mix A to B</li><li>Detune</li><li>Octave</li><li>Spread</li></ol>
 <p>To make one on any track: ☰, <strong>Random wavetable</strong>.</p>
+<h3 id="resonator">Resonator</h3>
+<p>Strings, plates and tubes that each note strikes, from Mutable Instruments Rings. It needs no sample. To make
+one on any track: ☰, <strong>New resonator</strong>.</p>
+<p>Three buttons, or knob 1, pick what is struck: <strong>Plate</strong>, <strong>Sympathetic</strong> (a string
+and a second one that rings along) or <strong>String</strong> (stiff or buzzing). Knobs 2 to 5 are Structure,
+Brightness, Ring (how long it sounds) and Position (where it is struck), then pitch, gain and pan. Structure sets
+how far apart a plate's tones are, the second string's interval, or how stiff the string is.</p>
+<p>Four notes ring at once, over all resonator tracks. It isn't tried on a bento yet.</p>
+
 <h3 id="shape">Envelope and Filter</h3>
 <p>For a drum kit these belong to the chosen sound, for any other track to all of it. The filter is off, low pass,
 high pass or band pass.</p>
@@ -473,7 +482,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
 </div>
 
 <footer>
-  <p>Shokado is free software under the GPL, version 3 or later. It has parts of Mutable Instruments Clouds
+  <p>Shokado is free software under the GPL, version 3 or later. It has parts of Mutable Instruments Clouds and Rings
   (MIT) and of Chris Johnson's Airwindows
   (MIT). The font is Barlow Semi Condensed (<a href="fonts/OFL.txt">OFL</a>).
   <a href="https://github.com/blablack/shokado-firmware/blob/main/THIRD-PARTY-LICENSES.txt">All licences</a>.</p>

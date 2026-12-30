@@ -1,4 +1,4 @@
-//! The screens of the sampler, the granular and the wavetable instrument.
+//! The screens of the sampler, the granular, the wavetable and the resonator instrument.
 
 use crate::instrument::*;
 use crate::ui::canvas::*;
@@ -6,7 +6,7 @@ use crate::ui::draw::Style;
 use crate::ui::wave::Wave;
 use crate::ui::zoom::View;
 use crate::ui::*;
-use crate::{granular, slices, wavetable};
+use crate::{granular, rings, slices, wavetable};
 
 /// The columns of a sampler's waveform.
 const LEFT: i32 = 16;
@@ -185,6 +185,44 @@ impl Ui {
         self.small_button(canvas, 940, 178, label, Tap::Switch(MOVES as u8));
         self.small_button(canvas, 1126, 140, "Load sample", Tap::LoadSample);
         self.draw_note_buttons(canvas, studio);
+    }
+
+    /// A resonator: what its model is, and where it is struck.
+    pub(super) fn draw_resonator(&mut self, canvas: &mut Canvas, studio: &Studio) {
+        canvas.round(Rect::new(4, 4, 1272, 336), 8, PANEL);
+        let own = studio.project.tracks[self.track].own;
+        let color = TRACK_COLORS[self.track];
+        let model = usize::from(own[MODEL].min(rings::STRING));
+        let at = Rect::new(16, 12, 900, 40);
+        let title = [
+            "A struck plate or tube",
+            "A plucked string, and one that rings along",
+            "A plucked string, stiff or buzzing",
+        ][model];
+        canvas.text(at, title, Face::B26, TEXT, Align::Left);
+        // A string from end to end, pulled where it is struck.
+        let pulled = 140 + i32::from(own[POSITION_OF_STRIKE].min(100)) * 10;
+        for x in (140..=1140).step_by(4) {
+            let (along, whole) = if x < pulled {
+                (x - 140, pulled - 140)
+            } else {
+                (1140 - x, 1140 - pulled)
+            };
+            let y = 210 - 90 * along / whole.max(1);
+            canvas.fill(Rect::new(x, y, 4, 6), color);
+        }
+        for x in [132, 1144] {
+            canvas.fill(Rect::new(x, 170, 8, 80), DIM);
+        }
+        canvas.fill(Rect::new(pulled - 2, 100, 4, 160), WHITE);
+        let at = Rect::new(16, 290, 900, 36);
+        let line = "Each note strikes it. Four ring at once.";
+        canvas.text(at, line, Face::S22, DIM, Align::Left);
+        for (n, name) in rings::MODELS.into_iter().enumerate() {
+            let rect = Rect::new(4 + 428 * n as i32, 348, 416, 88);
+            let style = Style::on(model == n, Style::Plain);
+            self.push_button(canvas, rect, (name, Face::B31), style, Tap::Model(n as u8));
+        }
     }
 
     pub(super) fn draw_wavetable(&mut self, canvas: &mut Canvas, studio: &Studio) {

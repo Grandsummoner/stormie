@@ -13,7 +13,7 @@ tried on a bento yet.
 - A `"sample"` is a WAV on the card. Without a `/` in front it is relative to the file's folder,
   so a folder can be moved or copied as it is. Capitals don't matter.
 - A preset is named by its file name. Any `.json` file in `/Presets`, or in a folder in it, with
-  `"shokado"` of `"drumkit"`, `"multisample"`, `"sampler"`, `"granular"` or `"wavetable"` is one. Elsewhere on the card it isn't read (#104).
+  `"shokado"` of `"drumkit"`, `"multisample"`, `"sampler"`, `"granular"` or `"wavetable"` is one (a project's tracks can also be `"rings"`, below). Elsewhere on the card it isn't read (#104).
 
 ## Sound settings
 
@@ -116,6 +116,17 @@ A setting that is left out has its usual value.
   "sounds": [{"sample": "/Samples/Choir.wav", "root": 60}]
 }
 ```
+
+## Resonator
+
+A resonator track (#173) has `"type": "rings"` in a project. There are no preset files for it
+yet. Its `sound` has at most one slot, without a `sample`, for the envelope, the filter, the
+gain, pan and pitch, and these `settings`:
+
+| Name | Meaning | A new one |
+|---|---|---|
+| `model` | 0 plate, 1 sympathetic strings, 2 string | 0 |
+| `structure`, `brightness`, `damping`, `position` | Rings' four knobs, in percent | 30, 50, 40, 30 |
 
 ## Project
 

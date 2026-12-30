@@ -14,11 +14,12 @@ use crate::eq::{self, Eq};
 use crate::fault;
 use crate::glitch::{Glitch, CUT, MOST_START};
 use crate::granular::{Buffer, Clouds};
-use crate::instrument::{FIRST_WAVE, POSITION, SECOND_WAVE};
+use crate::instrument::{FIRST_WAVE, POSITION, POSITION_OF_STRIKE, SECOND_WAVE};
 use crate::limiter::Limiter;
 use crate::moves::{self, Express};
 use crate::project::*;
 use crate::resample::Take;
+use crate::rings::{self, Rings};
 use crate::sends::{self, Returns};
 use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
@@ -821,14 +822,14 @@ impl Voice {
         // Where the waves or the grains come from, moved.
         let mut own = track.own;
         if moved.shape != 0.0 {
-            let places: &[usize] = if track.kind == WAVETABLE {
-                &[FIRST_WAVE, SECOND_WAVE]
-            } else {
-                &[POSITION]
+            let (places, most): (&[usize], f32) = match track.kind {
+                WAVETABLE => (&[FIRST_WAVE, SECOND_WAVE], 1000.0),
+                RINGS => (&[POSITION_OF_STRIKE], 100.0),
+                _ => (&[POSITION], 1000.0),
             };
             for &place in places {
-                let at = f32::from(own[place]) + moved.shape * 1000.0;
-                own[place] = at.clamp(0.0, 1000.0) as u16;
+                let at = f32::from(own[place]) + moved.shape * most;
+                own[place] = at.clamp(0.0, most) as u16;
             }
         }
         if track.kind == WAVETABLE {
@@ -837,6 +838,9 @@ impl Voice {
             let apart = libm::exp2f(f32::from(second.tune - slot.tune) / 1200.0);
             let notes = &mut made.oscillators[number];
             notes.render(tables, &own, (step, apart), raw);
+        } else if track.kind == RINGS {
+            let turns = step as f32 / 4_294_967_296.0;
+            made.rings.render(number, &own, turns, raw);
         } else {
             let Some(buffer) = grains_of(source, slot) else {
                 self.stage = Stage::Off;
@@ -979,23 +983,25 @@ impl Voice {
     }
 }
 
-/// What the voices of granular and wavetable tracks remember besides, a place for each.
+/// What the voices of granular, wavetable and resonator tracks remember besides, a place for each.
 #[cfg_attr(test, derive(Debug))]
 struct Made {
     clouds: Clouds<VOICES>,
     oscillators: [Oscillators; VOICES],
+    rings: Rings,
 }
 
 impl Made {
     const NEW: Self = Self {
         clouds: Clouds::NEW,
         oscillators: [Oscillators::NEW; VOICES],
+        rings: Rings::NEW,
     };
 }
 
 /// Whether the engine makes the sound of this kind of track itself, not only plays samples.
 fn is_made(kind: u8) -> bool {
-    matches!(kind, GRANULAR | WAVETABLE)
+    matches!(kind, GRANULAR | WAVETABLE | RINGS)
 }
 
 fn sample_of(source: &Source, slot: &Slot) -> Option<SampleInfo> {
@@ -1150,6 +1156,9 @@ fn natural_speed(source: &Source, slot: &Slot) -> u64 {
 
 /// How fast to run through the sample of a sound for this note.
 fn speed(source: &Source, kind: u8, slot: &Slot, key: u8) -> u64 {
+    if kind == RINGS {
+        return rings::speed(key, slot.tune);
+    }
     if kind == WAVETABLE {
         return wavetable::speed(f32::from(key) + f32::from(slot.tune) / 100.0);
     }
@@ -1449,6 +1458,11 @@ impl Engine {
     /// Give the reverb its memory, [`reverb::MEMORY`] values.
     pub fn set_reverb_memory(&mut self, memory: &'static mut [f32]) {
         self.room = Some(memory);
+    }
+
+    /// Give the resonators their memory, [`rings::MEMORY`] values.
+    pub fn set_rings_memory(&mut self, memory: &'static mut [f32]) {
+        self.made.rings.set_memory(memory);
     }
 
     /// How often a sound had a hole because the card was behind.
@@ -1770,6 +1784,7 @@ impl Engine {
         for (number, voice) in self.voices.iter_mut().enumerate() {
             if usize::from(voice.track) == track {
                 self.made.clouds.end(number);
+                self.made.rings.end(number);
                 *voice = SILENT;
             }
         }
@@ -1791,6 +1806,7 @@ impl Engine {
         self.stop();
         self.voices = [SILENT; VOICES];
         self.made.clouds.clear();
+        self.made.rings.clear();
         self.held = [Held::NONE; TRACKS];
         self.block = [[0.0; 2]; BLOCK];
         self.block_at = BLOCK;
@@ -2037,6 +2053,19 @@ impl Engine {
             voice.ticks = 0;
         }
         voice.glitched(glitch, struck.ticks, source.project.tempo);
+        self.take_note(number, track, of, struck);
+    }
+
+    /// Give a new voice one of the resonator's notes, or take back the one it had.
+    fn take_note(&mut self, number: usize, track: usize, of: &Track, struck: Struck) {
+        if of.kind != RINGS {
+            self.made.rings.end(number);
+            return;
+        }
+        let alone = one_at_a_time(of) && struck.together == 1;
+        if let Some(robbed) = self.made.rings.strike(number, track, alone) {
+            self.voices[robbed] = SILENT;
+        }
     }
 
     /// Cut off what a sound of this choke group cuts off.
@@ -2387,6 +2416,7 @@ impl Engine {
                 voice.render_made(source, &mut self.made, number, &moved, into);
                 if voice.stage == Stage::Off {
                     self.made.clouds.end(number);
+                    self.made.rings.end(number);
                 }
             } else {
                 self.gaps +=

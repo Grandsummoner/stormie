@@ -11,6 +11,7 @@ pub enum Look {
     Sampler,
     Granular,
     Wavetable,
+    Rings,
 }
 
 impl Look {
@@ -21,6 +22,7 @@ impl Look {
             Self::Sampler => "Sampler",
             Self::Granular => "Granular",
             Self::Wavetable => "Wavetable",
+            Self::Rings => "Resonator",
         }
     }
 
@@ -38,6 +40,7 @@ impl Look {
             Self::Multisample => &[SAMPLE, ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
             Self::Granular => &[("Grain", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
             Self::Wavetable => &[("Waves", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
+            Self::Rings => &[("Strike", 0), ENVELOPE, FILTER, PLAY, PRESETS, MOD, LFO],
         }
     }
 }
@@ -102,12 +105,23 @@ impl Look {
             Self::Sampler => SLICES_ICON,
             Self::Granular => GRAINS_ICON,
             Self::Wavetable => WAVE_ICON,
+            Self::Rings => STRING_ICON,
         };
         for &(right, down, wide, high) in blocks {
             canvas.fill(Rect::new(x + right, y + down, wide, high), ink);
         }
     }
 }
+
+/// A plucked string between its two ends.
+const STRING_ICON: Blocks = &[
+    (0, 3, 3, 16),
+    (19, 3, 3, 16),
+    (3, 11, 4, 3),
+    (7, 8, 4, 3),
+    (11, 6, 3, 3),
+    (14, 9, 5, 3),
+];
 
 /// Nothing is loaded on this track. It counts as a drum kit, but nobody chose one. An empty
 /// instrument of another kind was chosen (#175).
@@ -122,6 +136,7 @@ impl Ui {
             SAMPLER => Look::Sampler,
             GRANULAR => Look::Granular,
             WAVETABLE => Look::Wavetable,
+            RINGS => Look::Rings,
             _ => Look::Multisample,
         }
     }

@@ -55,7 +55,8 @@ impl Ui {
                 let wave = kind == WAVETABLE
                     && (n == instrument::FIRST_WAVE || n == instrument::SECOND_WAVE);
                 let grains = kind == GRANULAR && n == instrument::POSITION;
-                (wave || grains).then_some((self.track, SHAPE))
+                let struck = kind == RINGS && n == instrument::POSITION_OF_STRIKE;
+                (wave || grains || struck).then_some((self.track, SHAPE))
             }
             _ => None,
         }

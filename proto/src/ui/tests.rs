@@ -2427,3 +2427,23 @@ fn an_effect_that_might_not_fit_is_passed_over() {
     assert_ne!(setup.project.inserts[0][0].kind, effects::TAPE);
     assert_eq!(setup.project.inserts[0][0].kind, effects::DRUM);
 }
+
+#[test]
+fn a_resonator_needs_no_sample() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Make(RINGS));
+    assert_eq!(setup.ui.take_request(), Some(Request::Make(RINGS)));
+    setup.project.tracks[0].make_resonator();
+    setup.tap(Tap::Model(2));
+    assert_eq!(setup.project.tracks[0].own[crate::instrument::MODEL], 2);
+    // Its knobs set the one sound, which has no sample.
+    setup.turn(6, -5);
+    assert!(setup.project.tracks[0].slots[0].volume < 100);
+    let track = &setup.project.tracks[0];
+    assert_eq!(
+        (track.slot_for(20, 1), track.sounding(&[60; 16])),
+        (Some(0), u16::MAX)
+    );
+}

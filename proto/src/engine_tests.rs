@@ -2005,3 +2005,23 @@ fn the_playhead_can_be_moved_back_and_on() {
     setup.engine.seek(&setup.project, 384);
     assert_eq!(setup.starts(1000).len(), 1);
 }
+
+#[test]
+fn a_resonator_rings_at_a_pad_and_stops_after_its_release() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].make_resonator();
+    setup.project.tracks[0].slots[0].release = 50;
+    let memory = vec![0.0; crate::rings::MEMORY].leak();
+    setup.engine.set_rings_memory(memory);
+    for key in [48, 55, 60, 64, 67] {
+        setup.on(key);
+    }
+    // Four ring at once: the fifth took the oldest one's place.
+    assert_eq!(setup.engine.voices_on(), 4);
+    assert!(setup.hear(2400).iter().any(|value| value.abs() > 0.01));
+    for key in [48, 55, 60, 64, 67] {
+        setup.off(key);
+    }
+    setup.hear(9600);
+    assert_eq!(setup.engine.voices_on(), 0);
+}

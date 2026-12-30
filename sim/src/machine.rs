@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use shokado_proto::engine::{Bank, Engine, SampleInfo, EMPTY_BANK};
 use shokado_proto::history::History;
 use shokado_proto::project::*;
+use shokado_proto::rings;
 use shokado_proto::tables::Tables;
 use shokado_proto::ui::{Entry, Listing, PresetAsk, Studio, Trial, Ui, ENTRIES};
 use shokado_proto::wavetable::{self, Dice};
@@ -103,6 +104,7 @@ impl Machine {
         engine.set_loudness(20);
         engine.set_reverb_memory(Box::leak(vec![0.0; reverb::MEMORY].into_boxed_slice()));
         engine.set_delay_memory(Box::leak(vec![0; effects::MEMORY].into_boxed_slice()));
+        engine.set_rings_memory(Box::leak(vec![0.0; rings::MEMORY].into_boxed_slice()));
         let take = vec![0; 2 * resample::MOST_FRAMES].into_boxed_slice();
         let take: &'static mut [i16] = Box::leak(take);
         // Safe: the engine writes it, and this only reads it once the engine is done.
@@ -414,6 +416,12 @@ impl Machine {
             let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
             let mut dice = Dice::new(clock.map_or(1, |time| time.subsec_nanos()));
             return self.random_waves(track, &mut dice);
+        }
+        if kind == RINGS {
+            self.engine.cut();
+            self.project.tracks[track].make_resonator();
+            ui.new_sounds(track);
+            return "Done".to_string();
         }
         let slot = self.project.tracks[track].slots[ui.chosen_sound()];
         let Some(number) = usize::from(slot.sample).checked_sub(1) else {
