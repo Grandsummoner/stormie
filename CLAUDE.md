@@ -639,7 +639,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
 
 ## The base
 
-Ours in place of stock's main app (0x08040000, 640 KB). Since 2026-12-28 nothing of stock's is in
+Ours in place of stock's main app and disk mode (0x08040000, 768 KB; 640 KB until the user
+allowed both on 2026-12-30). Since 2026-12-28 nothing of stock's is in
 `bento1.bin` any more: the place of its disk mode is empty, and the second core starts with
 `sleeper.rs`. The files are as long as stock's, so that REC does what it always did. Installed
 since the same day. The base never wakes the second core: it goes to sleep at once after

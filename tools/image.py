@@ -23,7 +23,8 @@ STOCK_SHA256 = {
     "bento2.bin": "8100906327093463fb58f531ee28583423a9881ea3a7d5b77874a7700735e99d",
 }
 FLASH_BASE = 0x08040000  # where bento1.bin goes
-APP_LEN = 0xA0000  # stock's main app, which we replace
+# Stock's main app, which we replace, and the place of its disk mode after it (the user, 2026-12-30).
+APP_LEN = 0xC0000
 SLEEPER = 0x08100000  # where the chip starts the second core
 SLEEPER_LEN = 0x400
 # As long as stock's files. The rest is empty, and the bootloader installs what it always did.
