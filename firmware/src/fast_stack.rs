@@ -2,6 +2,9 @@
 //! Mixing goes to the stack far more often than to anything else, and the main stack is in
 //! memory that isn't cached (issue #78).
 //!
+//! Drawing a strip of the screen runs here too (display.rs): it goes deep, and the main stack
+//! has little room.
+//!
 //! The main stack stays where it is: the card moves blocks by itself into buffers that may be
 //! on it, and it can't reach this memory. So nothing that uses the card may run here.
 

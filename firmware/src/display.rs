@@ -9,6 +9,7 @@
 use shokado_proto::ui::canvas::{self, Canvas};
 use shokado_proto::ui::{self, Studio, Ui, HEIGHT, WIDTH};
 
+use crate::fast_stack;
 use crate::mmio::write;
 use crate::screen;
 use crate::timing::{self, Part};
@@ -102,7 +103,10 @@ impl Display {
         let hidden = 1 - screen::front();
         let top = self.next * ROWS;
         let before = timing::now();
-        ui.draw(&mut Canvas::strip(self.pixels, WIDTH, top), studio);
+        // Drawing goes deep and never uses the card, so it runs on the stack that the sound
+        // is mixed on, in the fast memory.
+        let pixels = &mut *self.pixels;
+        fast_stack::run(|| ui.draw(&mut Canvas::strip(pixels, WIDTH, top), studio));
         timing::took(Part::Draw, before);
         let before = timing::now();
         self.show(hidden, top);
