@@ -1433,18 +1433,15 @@ fn every_tab_has_an_icon_of_its_own() {
 #[test]
 fn the_effects_names_have_all_their_letters() {
     // Their font holds no others, see tools/font.py.
-    for letter in crate::effects::NAMES.concat().chars() {
-        let mut pixels = vec![0; 80 * 80];
-        let mut canvas = Canvas::strip(&mut pixels, 80, 0);
-        let place = Rect::new(0, 0, 80, 80);
-        canvas.text(
-            place,
-            &letter.to_string(),
-            canvas::Face::B52,
-            1,
-            canvas::Align::Left,
-        );
-        assert!(pixels.iter().any(|&pixel| pixel != 0), "no {letter}");
+    for (kind, name) in (0..).zip(crate::effects::NAMES) {
+        for letter in name.chars() {
+            let mut pixels = vec![0; 80 * 80];
+            let mut canvas = Canvas::strip(&mut pixels, 80, 0);
+            let place = Rect::new(0, 0, 80, 80);
+            let face = super::draw::name_face(kind);
+            canvas.text(place, &letter.to_string(), face, 1, canvas::Align::Left);
+            assert!(pixels.iter().any(|&pixel| pixel != 0), "no {letter}");
+        }
     }
 }
 

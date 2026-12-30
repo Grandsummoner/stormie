@@ -12,7 +12,8 @@ such as the Deluge firmware, may be used: keep their copyright notices and say w
 from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), and from
 Chris Johnson's Airwindows (MIT) the clipper of ClipOnly3 (`proto/src/clipper.rs`) and the EQ of
 SmoothEQ3 (`proto/src/eq.rs`), and the filters of ZLowpass2, ZHighpass2 and ZBandpass2
-(`proto/src/sampler_filter.rs`).
+(`proto/src/sampler_filter.rs`), TapeHack2 and Flutter2 (`proto/src/tape.rs`), and Point and
+OrbitKick (`proto/src/drum.rs`).
 
 `THIRD-PARTY-LICENSES.txt` has the notices of everything in the firmware, and goes with every
 release. `tools/licenses.py` makes it. `tools/check.sh` fails if it is out of date: run it after

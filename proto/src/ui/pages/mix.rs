@@ -5,7 +5,7 @@ use crate::effects;
 use crate::engine::{DELAY_METER, MASTER_METER, REVERB_METER};
 use crate::sidechain;
 use crate::ui::canvas::*;
-use crate::ui::draw::{draw_amount, Style, COLUMN};
+use crate::ui::draw::{draw_amount, name_face, Style, COLUMN};
 use crate::ui::*;
 
 impl Ui {
@@ -308,7 +308,7 @@ impl Ui {
         canvas.text(at, title.as_str(), Face::S22, DIM, Align::Left);
         let name = effects::NAMES[usize::from(insert.kind) % effects::NAMES.len()];
         let at = Rect::new(x, 90, 632, 70);
-        canvas.text(at, name, Face::B52, TEXT, Align::Center);
+        canvas.text(at, name, name_face(insert.kind), TEXT, Align::Center);
         if insert.kind == effects::DELAY {
             let button = Rect::new(x + 171, 166, 290, 52);
             let style = Style::on(insert.ping_pong, Style::Plain);

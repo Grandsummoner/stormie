@@ -128,7 +128,7 @@ fn switching_the_effect_starts_it_afresh() {
 #[test]
 fn every_effect_but_the_reverb_is_offered() {
     let mut kind = NONE;
-    let offered: Vec<u8> = (0..7)
+    let offered: Vec<u8> = (0..9)
         .map(|_| {
             kind = after(kind);
             kind
@@ -136,7 +136,7 @@ fn every_effect_but_the_reverb_is_offered() {
         .collect();
     assert_eq!(
         offered,
-        [DRIVE, DELAY, FILTER, CHORUS, COMPRESSOR, CRUSHER, NONE]
+        [DRIVE, DELAY, FILTER, CHORUS, COMPRESSOR, CRUSHER, TAPE, DRUM, NONE]
     );
 }
 

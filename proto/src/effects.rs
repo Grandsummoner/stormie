@@ -3,10 +3,12 @@
 
 use crate::beeps::RATE;
 use crate::cutoff;
+use crate::drum::Drum;
 use crate::modulation::sine;
 use crate::project::{Insert, BEAT, TRACKS};
 use crate::sampler_filter::SamplerFilter;
 use crate::sidechain::LOOK;
+use crate::tape::{self, Tape};
 
 pub const NONE: u8 = 0;
 pub const DRIVE: u8 = 1;
@@ -17,8 +19,10 @@ pub const CHORUS: u8 = 4;
 pub const REVERB: u8 = 5;
 pub const COMPRESSOR: u8 = 6;
 pub const CRUSHER: u8 = 7;
+pub const TAPE: u8 = 8;
+pub const DRUM: u8 = 9;
 
-pub const NAMES: [&str; 8] = [
+pub const NAMES: [&str; 10] = [
     "None",
     "Drive",
     "Delay",
@@ -27,6 +31,8 @@ pub const NAMES: [&str; 8] = [
     "Reverb",
     "Compressor",
     "Crusher",
+    "Tape",
+    "Drum",
 ];
 
 /// Two for each track, and two for the master, which come last.
@@ -46,7 +52,10 @@ pub const LAST_NOTE: u8 = NOTES.len() as u8 - 1;
 const KEPT: f32 = 8192.0;
 
 pub const fn sounds(kind: u8) -> bool {
-    matches!(kind, DRIVE | DELAY | FILTER | CHORUS | COMPRESSOR | CRUSHER)
+    matches!(
+        kind,
+        DRIVE | DELAY | FILTER | CHORUS | COMPRESSOR | CRUSHER | TAPE | DRUM
+    )
 }
 
 /// One knob of an effect: its name, its highest value and where it starts.
@@ -123,6 +132,18 @@ pub fn knobs(kind: u8) -> [Knob; 4] {
             percent("Ratio", 30),
             percent("Release", 40),
             percent("Attack", 55),
+        ],
+        TAPE => [
+            percent("Drive", 40),
+            percent("Tone", 80),
+            percent("Wobble", 30),
+            mix,
+        ],
+        DRUM => [
+            percent("Punch", 50),
+            percent("Drive", 20),
+            percent("Sub", 30),
+            mix,
         ],
         CRUSHER => [
             percent("Bits", 60),
@@ -223,6 +244,8 @@ pub struct State {
     less: f32,
     /// The sampler types of the filter.
     sampler: SamplerFilter,
+    tape: Tape,
+    drum: Drum,
 }
 
 /// How long the chorus's delay is in the middle, and how far it sways at most.
@@ -241,6 +264,8 @@ impl State {
         held: [0.0; 2],
         less: 0.0,
         sampler: SamplerFilter::NONE,
+        tape: Tape::NONE,
+        drum: Drum::NONE,
     };
 
     /// A compressor that listens to `key`, how loud that is for each [`LOOK`] moments of
@@ -278,6 +303,14 @@ impl State {
             DRIVE => self.drive(settings, block),
             COMPRESSOR => self.compress(settings, block, None),
             CRUSHER => self.crush(settings, block),
+            DRUM => self.drum.run(settings, block),
+            TAPE => {
+                if let Some(line) = line.filter(|line| line.len() >= 2 * tape::LINE) {
+                    let [drive, tone, wobble, mix] = settings;
+                    self.tape
+                        .run([drive, wobble, mix], one_pole(tone), block, line);
+                }
+            }
             CHORUS => {
                 if let Some(line) = line.filter(|line| line.len() >= LINE_VALUES) {
                     self.chorus(settings, block, line);

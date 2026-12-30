@@ -80,6 +80,8 @@ def collected():
     works += [("The clipper of Airwindows ClipOnly3 (MIT)", clipper)]
     works += [("The EQ of Airwindows SmoothEQ3 (MIT)", notice("proto/src/eq.rs", "SOFTWARE."))]
     works += [("The filters of Airwindows ZLowpass2, ZHighpass2 and ZBandpass2 (MIT)", notice("proto/src/sampler_filter.rs", "SOFTWARE."))]
+    works += [("The tape of Airwindows TapeHack2 and Flutter2 (MIT)", notice("proto/src/tape.rs", "SOFTWARE."))]
+    works += [("The drum effect's Point and OrbitKick of Airwindows (MIT)", notice("proto/src/drum.rs", "SOFTWARE."))]
     works += [("The font Barlow Semi Condensed (OFL-1.1)", (image.ROOT / "proto/src/ui/fonts/OFL.txt").read_text())]
     works += [(f"{one['name']} {one['version']} ({one['license']})", library_text(one)) for one in libraries()]
     works += [(title, (KEPT / f"{file}.txt").read_text()) for file, title in RUST.items()]

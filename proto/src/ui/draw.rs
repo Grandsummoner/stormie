@@ -510,3 +510,12 @@ pub(super) fn draw_tile(canvas: &mut Canvas, rect: Rect, tile: &Tile) {
     let bed = Rect::new(rect.x + 12, rect.y + 130, rect.wide - 24, 7);
     draw_amount(canvas, bed, tile.amount, bar);
 }
+
+/// The face of an effect's name on its card. The biggest one has no capital T.
+pub(super) fn name_face(kind: u8) -> Face {
+    if kind == crate::effects::TAPE {
+        Face::B41
+    } else {
+        Face::B52
+    }
+}
