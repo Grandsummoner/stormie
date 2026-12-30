@@ -329,6 +329,7 @@ fn microsd_mode_saves_first_if_asked_to() {
     for _ in 0..2 {
         setup.press(PROJ); // the second time: its System tab
     }
+    setup.tap(Tap::Menu);
     setup.tap(Tap::Card);
     assert_eq!(setup.ui.take_request(), None, "asked first");
     setup.tap(Tap::SaveFirst);

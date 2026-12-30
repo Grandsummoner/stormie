@@ -394,8 +394,8 @@ with any gear.
 
 ## microSD mode
 
-The card as a USB drive on the computer (#103). A button, **microSD mode**, at the top right of
-Proj, System. Unsaved changes are asked about first, as when opening another project. Then the
+The card as a USB drive on the computer (#103). **microSD mode** in the ☰
+menu of Proj, System (a button on the page until #160). Unsaved changes are asked about first, as when opening another project. Then the
 groovebox closes and the screen says that the card is with the computer. The computer may read
 and write all of it, so eject it there before anything else: that also ends the mode. So does
 the Left button. The groovebox then opens again and reads the card anew, with the last project.

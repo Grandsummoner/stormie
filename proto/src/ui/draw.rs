@@ -165,7 +165,7 @@ impl Ui {
                 ("Resample", Tap::Resample),
             ],
             Page::Proj if self.view == View::Project && self.tab() == SYSTEM_TAB => {
-                &[("Pad settings", Tap::ShowPads)]
+                &[("Pad settings", Tap::ShowPads), ("microSD mode", Tap::Card)]
             }
             Page::Proj if self.view == View::Pads => &[("Reset all pads", Tap::ResetPads)],
             _ => &[],

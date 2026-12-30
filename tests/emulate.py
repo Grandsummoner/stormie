@@ -3636,7 +3636,9 @@ def test_card_mode():
 
         def enter():
             yield from wait(0.5)
-            yield from ask(b"tap 1180 33", b"# card mode\r\n")
+            yield from ask(b"tap 1252 460", b"# tap ok")  # the menu
+            yield from wait(0.3)
+            yield from ask(b"tap 1092 402", b"# card mode\r\n")
 
         yield from greet(b)
         b.sound = b.screen = True
