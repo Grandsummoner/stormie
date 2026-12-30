@@ -179,6 +179,8 @@ pub struct Session {
     gaps_before: u32,
     /// When the system monitor last got its numbers.
     measured_at: u32,
+    /// When the project was last looked at for changes.
+    checked_at: u32,
 }
 
 /// Whether the project differs from what is on the card: a sum over all of it, taken a
@@ -354,6 +356,7 @@ impl Session {
             settings_read: false,
             gaps_before,
             measured_at: 0,
+            checked_at: 0,
         })
     }
 
@@ -401,13 +404,17 @@ impl Session {
     /// Nothing new while the picture on the screen is `held`, as the next one is drawn over
     /// the one before it.
     pub fn draw(&mut self, now: u32, held: bool) {
-        // While a preset is on trial the project isn't what it is.
-        if self.trying.holds_a_track() {
-            (self.changes.at, self.changes.sum) = (0, 0);
-        } else {
-            self.changes.step();
+        // Once a millisecond is often enough to see what changed, however fast the main loop
+        // turns (#157). While a preset is on trial the project isn't what it is.
+        if now != self.checked_at {
+            self.checked_at = now;
+            if self.trying.holds_a_track() {
+                (self.changes.at, self.changes.sum) = (0, 0);
+            } else {
+                self.changes.step();
+            }
+            self.follow_history();
         }
-        self.follow_history();
         self.screens.frame(now);
         let mut name = Label::EMPTY;
         let _ = name.write_str(self.screens.project_name());
