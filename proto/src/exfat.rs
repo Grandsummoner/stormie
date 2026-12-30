@@ -5,7 +5,7 @@ use crate::card::{filesystem, first_partition, Block, Filesystem, BLOCK};
 use core::cell::Cell;
 
 mod write;
-pub use write::{DiskWrite, SAVE_NAME_MAX};
+pub use write::{write_one_by_one, DiskWrite, SAVE_NAME_MAX};
 
 pub type Error = &'static str;
 const DAMAGED: Error = "the card's filesystem looks damaged";

@@ -425,6 +425,7 @@ class SdCard:
         self.state, self.tries, self.commands, self.ends = "idle", 0, [], None
         self.pull_after = self.damage = self.differ = None
         self.writable, self.written, self.busy = False, [], 0
+        self.card_mode = False  # set by the test of microSD mode
         table, boot = bytearray(512), bytearray(512)
         table[446:462] = struct.pack("<BxxxBxxxII", 0, 7, 2048, 60000000)
         boot[3:11] = b"EXFAT   "
@@ -548,7 +549,8 @@ class SdCard:
         self.ends = (self.b.seconds + length * 8 / wires / self.speed(), 1 << 8)
 
     def start_many(self, block, value):
-        """Many blocks at once, block 0 too: only the computer's writes in microSD mode."""
+        """Many blocks at once: saving, and the computer's writes in microSD mode, which
+        alone may write block 0."""
         r, uc = self.b.regs, self.b.uc
         length, source = r[SDMMC1 + 0x28], r[SDMMC1 + 0x58]
         wires = 4 if r[SDMMC1 + 4] >> 14 & 3 == 1 else 1
@@ -559,8 +561,13 @@ class SdCard:
             or not value >> 6 & 1
         ):
             self.b.fail("write set up wrong")
-        if length % 512 or source % 4 or not 0x24000000 <= source < 0x2400F000:
+        internal = 0x24000000 <= source and source + length <= 0x2400F000
+        big = 0xC0000000 <= source and source + length <= 0xC8000000
+        allowed = internal or (big and not self.card_mode)
+        if not length or length % 512 or source % 4 or not allowed:
             self.b.fail(f"writes {length} bytes from {source:08x}")
+        if not self.card_mode and (block == 0 or length > 128 * 512):
+            self.b.fail(f"saves {length} bytes at block {block}")
         for n in range(length // 512):
             self.blocks[block + n] = bytes(uc.mem_read(source + n * 512, 512))
             self.written.append(block + n)
@@ -3621,6 +3628,7 @@ def test_card_mode():
             }
         )
         card.writable = True
+        card.card_mode = True
 
         def wait(seconds):
             end = b.seconds + seconds

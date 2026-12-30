@@ -928,3 +928,109 @@ fn files_of_a_long_folder_are_found_from_the_last_one_on() {
     assert_eq!(find(&mut disk, "no.wav"), Err(NOT_FOUND));
     assert_eq!(find(&mut disk, &names[100]), Ok(Some(1)));
 }
+
+/// A disk that writes a run in one go, and notes what it was asked for.
+struct Runs {
+    disk: Ram,
+    /// The first block and how many, of every write.
+    asked: Vec<(u32, usize)>,
+}
+
+impl Disk for Runs {
+    fn read(&mut self, block: u32) -> Result<&Block, Error> {
+        self.disk.read(block)
+    }
+}
+
+impl DiskWrite for Runs {
+    fn write(&mut self, block: u32, data: &Block) -> Result<(), Error> {
+        self.asked.push((block, 1));
+        self.disk.write(block, data)
+    }
+
+    fn write_many(&mut self, block: u32, data: &[u8]) -> Result<(), Error> {
+        assert!(!data.is_empty() && data.len().is_multiple_of(BLOCK));
+        self.asked.push((block, data.len() / BLOCK));
+        let at = block as usize * BLOCK;
+        self.disk.data[at..at + data.len()].copy_from_slice(data);
+        Ok(())
+    }
+}
+
+/// Every block asked for, in order.
+fn blocks_of(asked: &[(u32, usize)]) -> Vec<u32> {
+    asked
+        .iter()
+        .flat_map(|&(block, count)| (block..).take(count))
+        .collect()
+}
+
+/// A disk that notes the order of single writes.
+struct Singles(Runs);
+
+impl Disk for Singles {
+    fn read(&mut self, block: u32) -> Result<&Block, Error> {
+        self.0.read(block)
+    }
+}
+
+impl DiskWrite for Singles {
+    fn write(&mut self, block: u32, data: &Block) -> Result<(), Error> {
+        self.0.write(block, data)
+    }
+}
+
+#[test]
+fn writing_runs_makes_the_same_card_in_the_same_order() {
+    for cluster in ["512", "4K"] {
+        let mut start = card("runs", 16, cluster);
+        // Holes of one cluster and longer ones, so that a file goes around things.
+        for n in 0..12 {
+            let len = if n % 3 == 0 { 100 } else { 20_000 };
+            save(&mut start, "/Shokado", &format!("{n}"), &content(n, len)).unwrap();
+        }
+        for n in [0, 1, 3, 6, 7, 9] {
+            save(&mut start, "/Shokado", &format!("{n}"), &[]).unwrap();
+        }
+        let new = || Runs {
+            disk: start.clone(),
+            asked: Vec::new(),
+        };
+        let (mut runs, mut singles) = (new(), Singles(new()));
+        let volume = Volume::mount(&mut start.clone()).unwrap();
+        for (n, len) in [1, 511, 512, 513, 4096, 70_000, 0, 150_001]
+            .into_iter()
+            .enumerate()
+        {
+            let (name, data) = (format!("new {}", n % 3), content(n, len));
+            volume.save(&mut runs, "/Shokado", &name, &data).unwrap();
+            volume.save(&mut singles, "/Shokado", &name, &data).unwrap();
+            assert!(runs.disk.data == singles.0.disk.data, "{cluster}, {len}");
+            let path = format!("/Shokado/{name}");
+            assert_eq!(read_file(&mut runs.disk, &path), Some(data));
+            fsck(&runs.disk, "runs");
+        }
+        assert_eq!(blocks_of(&runs.asked), blocks_of(&singles.0.asked));
+        let longest = runs.asked.iter().map(|&(_, count)| count).max().unwrap();
+        assert!(longest > volume.blocks_per_cluster as usize, "{longest}");
+    }
+}
+
+#[test]
+fn a_run_stays_inside_the_filesystem() {
+    let mut disk = card("inside", 8, "4K");
+    let volume = Volume::mount(&mut disk).unwrap();
+    let two = [0; 2 * BLOCK];
+    for block in [volume.end - 1, volume.end, u32::MAX] {
+        assert!(volume.put_many(&mut disk, block, &two).is_err(), "{block}");
+    }
+    let later = Volume {
+        start: 8,
+        ..volume.clone()
+    };
+    assert!(later.put_many(&mut disk, 7, &two).is_err());
+    assert_eq!(disk.writes, 0);
+    assert!(write_one_by_one(&mut disk, 100, &two[..600]).is_err());
+    assert_eq!(disk.writes, 0);
+    volume.put_many(&mut disk, volume.end - 2, &two).unwrap();
+}
