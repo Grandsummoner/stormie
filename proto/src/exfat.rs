@@ -16,6 +16,11 @@ pub trait Disk {
     fn read(&mut self, block: u32) -> Result<&Block, Error>;
 }
 
+/// How far after the last file found the next one is looked for, before the search starts
+/// over. Far enough for files asked for in order, one left out now and then, and cheap for
+/// those that aren't: a preset needn't list its samples as the folder has them (#156).
+const LOOK_ON: usize = 2;
+
 #[derive(Debug, Clone)]
 pub struct Volume {
     /// These four count blocks from the start of the card.
@@ -319,12 +324,12 @@ impl Volume {
             };
             let on = self.last.get().filter(|(of, _)| file && *of == first);
             let mut hit = match on {
-                Some((_, place)) => self.search(disk, place, part)?,
+                Some((_, place)) => self.search(disk, place, part, LOOK_ON)?,
                 None => None,
             };
-            // Not after the last one: it is before it, or not there at all.
+            // Not right after the last one: then from the start, as without it.
             if hit.is_none() {
-                hit = self.search(disk, folder, part)?;
+                hit = self.search(disk, folder, part, usize::MAX)?;
             }
             let (entry, after) = hit.ok_or(NOT_FOUND)?;
             if file {
@@ -335,15 +340,20 @@ impl Volume {
         Ok(found)
     }
 
-    /// The entry called `name` from this place in a folder on, and the place after it.
+    /// The entry called `name` among the next `most` from this place in a folder on, and
+    /// the place after it.
     fn search(
         &self,
         disk: &mut impl Disk,
         mut folder: Folder,
         wanted: &str,
+        most: usize,
     ) -> Result<Option<(Entry, Folder)>, Error> {
         let mut name = Name::new();
-        while let Some(entry) = self.next(disk, &mut folder, &mut name)? {
+        for _ in 0..most {
+            let Some(entry) = self.next(disk, &mut folder, &mut name)? else {
+                break;
+            };
             if name.as_str().eq_ignore_ascii_case(wanted) {
                 return Ok(Some((entry, folder)));
             }

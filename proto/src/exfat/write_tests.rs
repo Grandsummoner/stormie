@@ -899,6 +899,28 @@ fn files_of_a_long_folder_are_found_from_the_last_one_on() {
     }
     let in_order = disk.1;
     assert!(in_order < 5 * names.len(), "{in_order} blocks read");
+    // One left out now and then costs next to nothing.
+    let mut disk = Counted(&card, 0, u32::MAX);
+    for name in names.iter().step_by(2) {
+        assert_eq!(find(&mut disk, name), Ok(Some(1)));
+    }
+    assert!(disk.1 < 5 * names.len(), "{} blocks read", disk.1);
+    // Backwards is no worse than without knowing where the last one was.
+    let mut plain = Counted(&card, 0, u32::MAX);
+    for name in names.iter().rev() {
+        let volume = Volume::mount(&mut card.clone()).unwrap();
+        volume.find(&mut plain, &format!("/Kits/{name}")).unwrap();
+    }
+    let mut disk = Counted(&card, 0, u32::MAX);
+    for name in names.iter().rev() {
+        assert_eq!(find(&mut disk, name), Ok(Some(1)));
+    }
+    assert!(
+        disk.1 < plain.1 * 6 / 5,
+        "{} blocks, {} before",
+        disk.1,
+        plain.1
+    );
     // Any other order, and what isn't there, is found or missed all the same.
     for name in names.iter().rev().step_by(7) {
         assert_eq!(find(&mut disk, name), Ok(Some(1)));
