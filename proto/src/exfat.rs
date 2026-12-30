@@ -71,6 +71,23 @@ pub fn find_run(runs: &[Run], mut at: u32) -> Option<Run> {
     None
 }
 
+/// A letter of a name as we show it: control characters would break our text lines.
+fn shown(unit: Result<char, core::char::DecodeUtf16Error>) -> char {
+    let letter = unit.unwrap_or('?');
+    if letter.is_control() {
+        '?'
+    } else {
+        letter
+    }
+}
+
+/// Whether a name of the card is `wanted`, where capitals don't count in plain letters.
+fn is_called(units: &[u16], wanted: &str) -> bool {
+    let name = char::decode_utf16(units.iter().copied()).map(shown);
+    let lower = |letter: char| letter.to_ascii_lowercase();
+    name.map(lower).eq(wanted.chars().map(lower))
+}
+
 /// What [`Volume::find`] says when a part of the path isn't there.
 pub const NOT_FOUND: &str = "there is no such file or folder";
 
@@ -97,9 +114,7 @@ impl Name {
     fn set(&mut self, units: &[u16]) {
         self.len = 0;
         for letter in char::decode_utf16(units.iter().copied()) {
-            // Control characters would break our text lines.
-            let letter = letter.unwrap_or('?');
-            let letter = if letter.is_control() { '?' } else { letter };
+            let letter = shown(letter);
             self.len += letter.encode_utf8(&mut self.bytes[self.len..]).len();
         }
     }
@@ -273,6 +288,21 @@ impl Volume {
         folder: &mut Folder,
         name: &mut Name,
     ) -> Result<Option<Entry>, Error> {
+        let mut units = [0; 255];
+        let Some((entry, length)) = self.entry(disk, folder, &mut units)? else {
+            return Ok(None);
+        };
+        name.set(&units[..length]);
+        Ok(Some(entry))
+    }
+
+    /// The next entry, its name as the card has it, and the name's length.
+    fn entry(
+        &self,
+        disk: &mut impl Disk,
+        folder: &mut Folder,
+        units: &mut [u16; 255],
+    ) -> Result<Option<(Entry, usize)>, Error> {
         loop {
             let Some(file) = self.record(disk, folder)? else {
                 return Ok(None);
@@ -288,7 +318,6 @@ impl Volume {
             if stream[0] != 0xC0 || length == 0 || usize::from(file[1]) <= parts {
                 return Err(DAMAGED);
             }
-            let mut units = [0; 255];
             for part in 0..parts {
                 let record = self.record(disk, folder)?.ok_or(DAMAGED)?;
                 if record[0] != 0xC1 {
@@ -299,14 +328,13 @@ impl Volume {
                     *unit = u16::from_le_bytes([record[2 + n * 2], record[3 + n * 2]]);
                 }
             }
-            name.set(&units[..length]);
-            let folder_bit = file[4] & 0x10 != 0;
-            return Ok(Some(Entry {
-                folder: folder_bit,
+            let entry = Entry {
+                folder: file[4] & 0x10 != 0,
                 size: le64(&stream, 24),
                 first: le32(&stream, 20),
                 contiguous: stream[1] & 2 != 0,
-            }));
+            };
+            return Ok(Some((entry, length)));
         }
     }
 
@@ -349,12 +377,13 @@ impl Volume {
         wanted: &str,
         most: usize,
     ) -> Result<Option<(Entry, Folder)>, Error> {
-        let mut name = Name::new();
+        // Compared as the card has it: a [`Name`] would take much more of the stack.
+        let mut units = [0; 255];
         for _ in 0..most {
-            let Some(entry) = self.next(disk, &mut folder, &mut name)? else {
+            let Some((entry, length)) = self.entry(disk, &mut folder, &mut units)? else {
                 break;
             };
-            if name.as_str().eq_ignore_ascii_case(wanted) {
+            if is_called(&units[..length], wanted) {
                 return Ok(Some((entry, folder)));
             }
         }

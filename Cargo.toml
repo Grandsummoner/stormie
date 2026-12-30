@@ -16,9 +16,10 @@ codegen-units = 1
 debug = 2
 overflow-checks = true
 
-# The sound is mixed in here, and has little time (issue #29).
+# The sound is mixed in here, and has little time (issue #29). 2 and not 3: on the bento 3 was no
+# quicker, and 22 KB bigger (2026-12-30).
 [profile.release.package.shokado-proto]
-opt-level = 3
+opt-level = 2
 
 # Breaking any of these is an error, see tools/check.sh.
 [workspace.lints.rust]
