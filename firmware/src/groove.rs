@@ -30,7 +30,7 @@ use shokado_proto::browse::{self, Browser, Shelf};
 use shokado_proto::charger::percent;
 use shokado_proto::controls::{Controls, Lights};
 use shokado_proto::engine::{Bank, Engine, SampleInfo, Source};
-use shokado_proto::exfat::{Name, Volume};
+use shokado_proto::exfat::{Entry, Folder, Name, Volume};
 use shokado_proto::history::History;
 use shokado_proto::instrument::{self, Hold};
 use shokado_proto::project::*;
@@ -1379,15 +1379,7 @@ impl Session {
         let mut folder = volume
             .folder_at(&mut disk, folder)?
             .ok_or("no project was saved yet")?;
-        let mut found = Name::new();
-        let entry = loop {
-            let entry = volume
-                .next(&mut disk, &mut folder, &mut found)?
-                .ok_or("there is no such project")?;
-            if !entry.folder && found.as_str().eq_ignore_ascii_case(name) {
-                break entry;
-            }
-        };
+        let entry = file_in(&volume, &mut disk, &mut folder, name)?;
         let text = files::read_file(time, &card, &volume, &entry)?;
         core::str::from_utf8(text).map_err(|_| "the project file looks damaged")
     }
@@ -1537,6 +1529,26 @@ fn project_names(time: &mut Millis) -> Result<(&'static [SamplePath], usize), &'
         }
     }
     Ok((found, count))
+}
+
+/// The file called `name` from this place in a folder on. Not inlined: the name it reads
+/// into would be on the stack while the folder is looked for, where the stack is short.
+#[inline(never)]
+fn file_in(
+    volume: &Volume,
+    disk: &mut CardDisk,
+    folder: &mut Folder,
+    name: &str,
+) -> Result<Entry, &'static str> {
+    let mut found = Name::new();
+    loop {
+        let entry = volume
+            .next(disk, folder, &mut found)?
+            .ok_or("there is no such project")?;
+        if !entry.folder && found.as_str().eq_ignore_ascii_case(name) {
+            return Ok(entry);
+        }
+    }
 }
 
 /// The WAV files of a folder, in order: the first of them, how many of those there are,
