@@ -174,6 +174,27 @@ impl Sound {
     }
 }
 
+/// The outputs, and the moments that the chip plays round and round.
+pub const CHANNELS: usize = OUTPUTS;
+pub const RING: usize = 2 * HALF;
+
+/// Where in the ring the chip is, if the sound runs.
+pub fn playing_at() -> Option<usize> {
+    let left = read(STREAM_COUNT).min(WORDS);
+    running().then(|| (WORDS - left) as usize / OUTPUTS % RING)
+}
+
+/// A moment of the ring, as the chip gets it. Read by the USB audio's interrupt while the
+/// main loop may be filling another part of the ring.
+pub fn moment(n: usize) -> Frame {
+    unsafe {
+        addr_of_mut!(BUFFER)
+            .cast::<Frame>()
+            .add(n % RING)
+            .read_volatile()
+    }
+}
+
 /// Put the chip to sleep and stop. It needs its clocks for that, so nothing happens if the
 /// sound isn't running. If the chip doesn't answer, it stays awake, which only costs power.
 pub fn stop(time: &mut Millis) {

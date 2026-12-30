@@ -25,6 +25,7 @@ use crate::sound::Sound;
 use crate::temperature;
 use crate::timing::{self, Part};
 use crate::touch::Touch;
+use crate::usb_audio;
 use crate::watchdog;
 use crate::{files, groove, load, screen, start, status, streams, Fingers, Output, Panel, Report};
 
@@ -1080,6 +1081,7 @@ impl App {
             timing::turn();
             let mut load = None;
             fast_stack::run(|| load = sound.update(|| groove.next()));
+            usb_audio::set_loudness(groove.loudness());
             if let Some(load) = load {
                 groove.keep_up(load);
             }

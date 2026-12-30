@@ -528,6 +528,10 @@ impl Session {
         frame
     }
 
+    pub fn loudness(&self) -> u32 {
+        self.engine.loudness()
+    }
+
     /// See [`Engine::keep_up`].
     pub fn keep_up(&mut self, load: u32) {
         self.engine.keep_up(load);

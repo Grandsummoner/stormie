@@ -345,6 +345,21 @@ to choose it, knobs 1 and 2 set the levels. ☰ has Reset all pads. Leaving the 
 changes in `/Shokado/system.json` on the card, which is read when the groovebox starts. Drawn
 in the canvas as `SystemMenu`, `Pads` and `PadsMenu`.
 
+## Sound to a computer
+
+Plugged into a computer, the bento is a USB sound card next to its serial port (#76). Claude's
+choices, to be changed where the user dislikes them:
+
+- Eight channels, as the jacks have them: 1 and 2 the headphones (the master mix), 3 and 4
+  Out 1, 5 and 6 Out 2, 7 and 8 Out 3. So a track sent to Out 2 or 3 is recorded by itself.
+  16 channels of tracks would be a later step.
+- Only from the bento to the computer. It doesn't play the computer's sound.
+- 48 kHz, 24 bit, on the bento's clock: the computer follows.
+- At full level, whatever the loudness of the headphones is. The volume knobs count, and the
+  click is in the channels it goes to.
+- Headphones and jacks go on playing. There is no setting: it is there when plugged in.
+- While the sound stops, such as during a save, the computer gets silence too.
+
 ## Pad lights
 
 "Pad lights" goes from 5 to 100 %. Below 25 % a lit pad used to go dark (#144), as the second

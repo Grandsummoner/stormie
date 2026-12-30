@@ -17,7 +17,7 @@ use core::arch::global_asm;
 use crate::clock::Millis;
 use crate::crash;
 use crate::mmio::{read, write};
-use crate::{memory_protection, screen, second_core, sound, usb, watchdog};
+use crate::{memory_protection, screen, second_core, sound, usb, usb_audio, watchdog};
 use shokado_proto::{check_image, crc32, Parts, IMAGE_START, LOAD_MAX};
 
 const COPY_ROUTINE: u32 = 0x2400_F000;
@@ -144,6 +144,7 @@ impl Load {
             ram: self.len,
             fast: 0,
         });
+        usb_audio::stop();
         usb::disconnect(time);
         sound::stop(time);
         second_core::rest(); // it runs code that is about to be replaced

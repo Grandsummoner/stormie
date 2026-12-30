@@ -14,7 +14,11 @@ global_asm!(
     .section .vectors, "a"
     .word __stack_top
     .word Reset
-    .rept 164           @ 14 system exceptions and 150 interrupts
+    .rept 68            @ 14 system exceptions and interrupts 0 to 53
+    .word fault
+    .endr
+    .word usb_audio_tick  @ interrupt 54, TIM6: our only one (usb_audio.rs)
+    .rept 95            @ interrupts 55 to 149
     .word fault
     .endr
 

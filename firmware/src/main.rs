@@ -39,6 +39,7 @@ mod temperature;
 mod timing;
 mod touch;
 mod usb;
+mod usb_audio;
 mod watchdog;
 
 use core::fmt::Write;
@@ -62,7 +63,7 @@ use touch::Touch;
 use usb_device::bus::UsbBusAllocator;
 use usb_device::device::UsbRev;
 use usb_device::prelude::*;
-use usbd_serial::{CdcAcmClass, USB_CLASS_CDC};
+use usbd_serial::CdcAcmClass;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const PACKET: usize = 512;
@@ -155,6 +156,7 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
     // There are no interrupts, and this is only called once, so it is the only reference.
     let bus = UsbBus::new(usb::Usb1, unsafe { &mut *addr_of_mut!(USB_MEMORY) });
     let mut serial = CdcAcmClass::new(&bus, PACKET as u16);
+    let mut audio = usb_audio::Audio::new(&bus);
     let mut device = usb_device(&bus);
 
     static mut OUTPUT: Output = Output::new(PACKET);
@@ -169,9 +171,10 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
     let mut was_open = false;
     let mut frames = usb::Frames::new(time.now());
 
+    usb_audio::start();
     loop {
         let now = time.now();
-        device.poll(&mut [&mut serial]);
+        device.poll(&mut [&mut serial, &mut audio]);
         let connected = device.state() == UsbDeviceState::Configured && frames.alive(now);
 
         let open = connected && serial.dtr();
@@ -201,7 +204,8 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
 fn usb_device(bus: &UsbBusAllocator<UsbBus<usb::Usb1>>) -> UsbDevice<'_, UsbBus<usb::Usb1>> {
     // 1209:0001 is the public ID for private tests.
     UsbDeviceBuilder::new(bus, UsbVidPid(0x1209, 0x0001))
-        .device_class(USB_CLASS_CDC)
+        // Two things at once: the serial port and the sound card.
+        .composite_with_iads()
         .usb_rev(UsbRev::Usb200)
         .strings(&[StringDescriptors::default()
             .manufacturer("Shokado")
@@ -926,6 +930,11 @@ fn info(output: &mut Output, report: &Report) {
     if let Some(degrees) = temperature::read_celsius() {
         let _ = write!(output, "# chip temperature {degrees} C\r\n");
     }
+    let (packets, lost) = usb_audio::counts();
+    let _ = write!(
+        output,
+        "# usb audio: {packets} packets, out of step {lost} times\r\n"
+    );
     let _ = match second_program(&controls::last().bytes) {
         Some(OUR_SECOND) => write!(output, "# the second chip runs ours\r\n"),
         Some(STOCK_SECOND) => write!(output, "# the second chip runs stock's\r\n"),

@@ -53,6 +53,7 @@ pub mod tables;
 pub mod temperature;
 pub mod transition;
 pub mod ui;
+pub mod usb_audio;
 pub mod wav;
 pub mod wavetable;
 pub mod when;
