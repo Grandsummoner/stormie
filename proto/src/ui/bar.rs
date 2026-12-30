@@ -74,6 +74,7 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
 }
 
 impl Ui {
+    #[inline(never)] // its own frame: drawing is deep in the stack
     pub(super) fn draw_bar(&mut self, canvas: &mut Canvas, studio: &Studio) {
         canvas.fill(Rect::new(0, BOTTOM, WIDTH as i32, 40), BAR_FILL);
         let tabs_at = if self.about_one_track(studio.project) {

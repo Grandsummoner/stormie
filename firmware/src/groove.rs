@@ -92,8 +92,6 @@ pub const POOL_LEN: usize = (TAKE - POOL) as usize / 2;
 
 /// How often the progress bar moves while a project opens.
 const PROGRESS_EVERY_MS: u32 = 200;
-/// Volumes are saved once they have been left alone for this long (#128).
-const VOLUMES_REST_MS: u32 = 3_000;
 /// A long folder is read in slices of about this long (#107).
 const FOLDER_SLICE_MS: u32 = 20;
 /// How often the system monitor's numbers are taken.
@@ -914,20 +912,14 @@ impl Session {
         Ok(())
     }
 
-    /// Whether turned volumes are to be saved now: saving stops the sound for a moment, so
-    /// only while nothing plays.
-    pub fn volumes_wait(&self) -> bool {
-        self.settings_read
-            && !self.engine.playing()
-            && self.engine.voices_on() == 0
-            && self.screens.volumes_wait(VOLUMES_REST_MS)
-    }
-
-    /// Save them, and also the other settings, which are in the same file.
+    /// Save turned volumes, with the other settings, which are in the same file. Only when the
+    /// groovebox is left: writing the card stops the sound and the screen for a moment (#162).
+    #[inline(never)]
     pub fn save_volumes(&mut self, time: &mut Millis, say: &mut impl Write) {
+        if !self.settings_read || !self.screens.volumes_wait(0) {
+            return;
+        }
         if let Err(why) = self.write_system(time, say) {
-            // Not again until a volume is turned.
-            self.screens.volumes_saved();
             let _ = write!(say, "# groove failed to save the volumes: {why}\r\n");
         }
     }

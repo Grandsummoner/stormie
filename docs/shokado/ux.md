@@ -500,9 +500,11 @@ master mix, on the headphones and Out 1. A track sent to Out 1, 2 or 3 leaves th
 mix and is alone on that jack: its inserts apply, the sends and the master's effects don't.
 The headphones hear everything. On the Tracks page, knob 1 turns everything down and knobs 2
 to 4 are Out 1 to 3 on top of that. All four are the bento's own, not the project's, and are kept
-in `system.json` (#128, built on 2026-12-29, not tried on the bento). Claude's choices: they are
-saved 3 s after the last turn, once nothing plays, as saving stops the sound for a moment, and
-also before turning off.
+in `system.json` (#128, built on 2026-12-29, not tried on the bento). Since 2026-12-30 (#162,
+the user) they are only saved when the groovebox is left: before turning off, before microSD
+mode and before a restart into the USB dev mode, as writing the card stops the sound and the
+screen for a moment. A crash or a flat battery loses the last change. Changing a setting under
+System saves them too.
 
 "Out 1" is there since 2026-12-29 (#118), not tried on the bento yet: for recording three
 tracks into a computer, one on each output. That the master mix leaves Out 1 as soon as any

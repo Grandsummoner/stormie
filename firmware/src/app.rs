@@ -816,16 +816,6 @@ impl App {
             sound.forget_counts();
             timing::forget();
             self.told_late = (0, now);
-        } else if self.listing.is_none() && groove.volumes_wait() {
-            sound.catch_up();
-            groove.pause_card(time);
-            groove.save_volumes(time, output);
-            groove.resume_card(time);
-            groove.resync();
-            sound.catch_up();
-            sound.forget_counts();
-            timing::forget();
-            self.told_late = (0, now);
         } else if self.listing.is_none() && groove.folder_waits() {
             // Silent, as for loading: see below.
             sound.catch_up();

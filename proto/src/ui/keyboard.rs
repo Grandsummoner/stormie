@@ -120,6 +120,7 @@ impl Ui {
     }
 
     /// The keyboard over everything, or the question about a name that is taken.
+    #[inline(never)] // its own frame: drawing is deep in the stack
     pub(super) fn draw_keyboard(&mut self, canvas: &mut Canvas) {
         if self.name_taken {
             let line = text(format_args!("{}", self.typed_name()));

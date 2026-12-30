@@ -172,6 +172,7 @@ impl Ui {
         }
     }
 
+    #[inline(never)] // its own frame: drawing is deep in the stack
     fn draw_menu(&mut self, canvas: &mut Canvas, studio: &Studio) {
         // Nothing behind the menu can be tapped, and a tap there closes it.
         self.area_count = 0;
@@ -195,6 +196,7 @@ impl Ui {
     }
 
     /// What all eight knobs do, over the top of the page while one is turned.
+    #[inline(never)] // its own frame: drawing is deep in the stack
     fn draw_drawer(&mut self, canvas: &mut Canvas, studio: &Studio) {
         let drawer = Rect::new(0, 0, WIDTH as i32, 80);
         canvas.fill(drawer, BACKGROUND);
@@ -224,6 +226,7 @@ impl Ui {
         }
     }
 
+    #[inline(never)] // its own frame: drawing is deep in the stack
     fn draw_overlays(&mut self, canvas: &mut Canvas, studio: &Studio) {
         if let Some(name) = self.recovery {
             let title = match name.as_str() {

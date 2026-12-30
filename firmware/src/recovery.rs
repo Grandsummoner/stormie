@@ -16,9 +16,7 @@ impl Session {
     ) -> Result<(), &'static str> {
         self.untry();
         // Volumes that were turned just before, or while it played.
-        if self.settings_read && self.screens.volumes_wait(0) {
-            self.save_volumes(time, say);
-        }
+        self.save_volumes(time, say);
         // All of it, from the start: the last full look may be from before the last change.
         (self.changes.at, self.changes.sum) = (0, 0);
         for _ in 0..LOOKS {

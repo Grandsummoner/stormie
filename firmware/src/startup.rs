@@ -136,6 +136,8 @@ impl Session {
     }
 
     /// After a project was opened or saved: it is the one to start with next time.
+    /// Not built into its callers, which are deep in the stack already.
+    #[inline(never)]
     pub(super) fn remember(&mut self, time: &mut Millis, say: &mut impl Write) {
         let mut name = Label::EMPTY;
         let _ = name.write_str(self.screens.project_name());

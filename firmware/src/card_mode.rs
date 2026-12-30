@@ -63,6 +63,9 @@ impl App {
     #[inline(never)]
     pub(super) fn enter_card_mode(&mut self, time: &mut Millis, output: &mut Output) {
         (self.listing, self.streams, self.playing) = (None, None, None);
+        if let Some(groove) = &mut self.groove {
+            groove.save_volumes(time, output);
+        }
         self.close_groove(time);
         self.stop_sound(time);
         crate::lights_off(&mut self.link, time);
