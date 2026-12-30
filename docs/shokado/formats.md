@@ -219,8 +219,8 @@ The preset browser on the bento (Inst, Presets) finds these files too.
 
 ## Stock's presets
 
-`tools/port_presets.py` turns stock's drum kits (`/Patches/OneShots`) and multisamples
-(`/Patches/SampInst`) into these. The new files go to `/Presets/Drum kits` and `/Presets/Multisamples`, named after
-stock's folders. The samples stay where they are, and the files name them by their full paths. What is lost or guessed is in
-`docs/bento/presets.md`. Stock's granular, wavetable, slicer and loop presets are not ported.
-The converted files are made from 1010music's, so they stay on the card and in `private/`.
+`tools/port_presets.py` turns all of stock's presets into these. The new files go to
+`/Presets/Drum kits`, `Multisamples`, `Granular`, `Wavetables`, `Slices` and `Loops`, named
+after stock's folders. Presets of one's own in `/UserPatches` go to `My drum kits` and so on. The samples stay where they are, and the files name
+them by their full paths. What is lost or guessed is in `docs/bento/presets.md`. The converted
+files are made from 1010music's, so they stay on the card and in `private/`.

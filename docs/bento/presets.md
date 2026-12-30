@@ -36,3 +36,9 @@ In `patch.xml` an instrument (`cell` of type `saminst`) is followed by the sampl
 - `samtrigtype` 3 (two electric pianos) is taken as gate.
 - Not carried over: the sequence, effect sends, the output, interpolation quality and LFOs
   (none of these presets uses one).
+- Granular: Shokado takes the first of the two or three grain oscillators. Position, size,
+  density, jitter and spread are taken over as percentages, without any modulation.
+- Wavetable: the two tables, where they start (`wavepos`, 0 to 255) and their levels. The
+  filters aren't carried over, as stock's envelopes move them. Nor is `pitch`.
+- Slicer: the slices as they are cut.
+- Loops: each pad stretches to the song's tempo. Its beats come from the tempo in its file name.
