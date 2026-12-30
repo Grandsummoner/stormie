@@ -126,9 +126,26 @@ impl Lfo {
                 let (from, to) = (random(seed, round), random(seed, round.wrapping_add(1)));
                 from + (to - from) * part * part * (3.0 - 2.0 * part)
             }
-            _ => libm::sinf(core::f32::consts::TAU * part),
+            _ => sine(part),
         }
     }
+}
+
+/// A sine of `rounds` whole turns, good to 3e-7 for 0 and up. `libm::sinf` works in 64 bit
+/// maths, which this chip does in software: it takes about ten times as long (#149).
+pub(crate) fn sine(rounds: f32) -> f32 {
+    let x = rounds - rounds as u32 as f32 - 0.5;
+    // The half turn mirrors into a quarter each way, where a short polynomial will do.
+    let x = if x > 0.25 {
+        0.5 - x
+    } else if x < -0.25 {
+        -0.5 - x
+    } else {
+        x
+    };
+    let square = x * x;
+    let inner = 81.602_1 + square * (-76.574_98 + square * 39.710_7);
+    -x * (core::f32::consts::TAU + square * (-41.341_68 + square * inner))
 }
 
 /// A number from -1 to 1 that is always the same for the same two.
@@ -234,6 +251,15 @@ mod tests {
         assert_eq!(at(4, 0), at(4, 47_999));
         assert!(at(4, 0) != at(4, 48_000));
         assert!((at(5, 47_999) - at(4, 48_000)).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_quick_sine_is_a_sine() {
+        for n in 0..20_000 {
+            let rounds = n as f32 / 10_000.0;
+            let want = (f64::from(rounds) * core::f64::consts::TAU).sin() as f32;
+            assert!((sine(rounds) - want).abs() < 1e-6, "{rounds}");
+        }
     }
 
     #[test]

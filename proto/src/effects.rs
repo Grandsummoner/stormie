@@ -2,6 +2,7 @@
 //! Filter, Drive and Delay sound. The others can be chosen and set, and do nothing yet.
 
 use crate::beeps::RATE;
+use crate::modulation::sine;
 use crate::project::{Insert, BEAT, TRACKS};
 use crate::sidechain::LOOK;
 
@@ -406,11 +407,7 @@ impl State {
         let sway = CHORUS_SWAY * part(depth);
         let open = one_pole(tone);
         let mix = part(mix);
-        let late = |phase: f32| {
-            [0.0, 0.25].map(|apart| {
-                CHORUS_MIDDLE + sway * libm::sinf(core::f32::consts::TAU * (phase + apart))
-            })
-        };
+        let late = |phase: f32| [0.0, 0.25].map(|apart| CHORUS_MIDDLE + sway * sine(phase + apart));
         let mut now = late(self.phase);
         self.phase = (self.phase + hz * block.len() as f32 / RATE as f32) % 1.0;
         let then = late(self.phase);

@@ -6,6 +6,7 @@
 
 use crate::beeps::RATE;
 use crate::effects::{one_pole, part};
+use crate::modulation::sine;
 
 const LINES: usize = 8;
 /// Steps of the reverb in a second: one for two moments of the sound.
@@ -66,7 +67,7 @@ impl State {
         // Seconds until a sound is 60 dB quieter.
         let seconds = 0.3 * libm::powf(400.0, part(size) * part(size));
         self.sway = (self.sway + 0.4 * block.len() as f32 / RATE as f32) % 1.0;
-        let swayed = libm::sinf(core::f32::consts::TAU * self.sway) * 3.0;
+        let swayed = sine(self.sway) * 3.0;
         let lengths: [f32; LINES] = core::array::from_fn(|line| {
             let way = if line % 2 == 0 { swayed } else { -swayed };
             LENGTHS[line] * scale + way
