@@ -18,6 +18,7 @@ mod midi;
 mod modulate;
 pub mod monitor;
 mod mpe;
+mod new;
 mod pages;
 mod played;
 mod presets;
@@ -573,6 +574,8 @@ pub enum Question {
     ScreenOff,
     /// What the lane of Seq changes.
     Target,
+    /// The kind of a new instrument, which takes the place of the track's.
+    NewKind,
 }
 
 pub struct Ui {

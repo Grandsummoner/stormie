@@ -2337,3 +2337,78 @@ fn a_clock_from_outside_starts_stops_and_sets_the_tempo() {
     send(&mut setup, Message::Stop, now);
     assert!(!setup.engine.playing());
 }
+
+#[test]
+fn a_new_instrument_is_empty_and_can_be_cancelled() {
+    let mut setup = Setup::new();
+    setup.press(INST);
+    let notes = setup.project.tracks[0].patterns[0].count;
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Question(Question::NewKind));
+    setup.draw();
+    setup.tap(Tap::Dismiss);
+    assert_eq!(setup.project.tracks[0].slots[0].sample, 1, "kept");
+    setup.tap(Tap::Menu);
+    setup.tap(Tap::Question(Question::NewKind));
+    // Sampler.
+    setup.tap(Tap::Choose(2));
+    let track = &setup.project.tracks[0];
+    assert_eq!(track.kind, SAMPLER);
+    assert!(track.slots.iter().all(|slot| *slot == Slot::EMPTY));
+    assert_eq!(track.patterns[0].count, notes, "the notes stay");
+    setup.draw();
+    for (choice, kind) in [DRUMS, KEYS, SAMPLER, GRANULAR, WAVETABLE]
+        .into_iter()
+        .enumerate()
+    {
+        setup.tap(Tap::Menu);
+        setup.tap(Tap::Question(Question::NewKind));
+        setup.tap(Tap::Choose(choice as u8));
+        assert_eq!(setup.project.tracks[0].kind, kind);
+        setup.draw();
+        for knob in 0..8 {
+            setup.with(|ui, studio| ui.knob(knob, 1, studio));
+        }
+        setup.draw();
+    }
+}
+
+#[test]
+fn an_empty_instrument_is_kept_in_the_project_file() {
+    let mut project = boxed();
+    for (track, kind) in [KEYS, SAMPLER, GRANULAR, WAVETABLE].into_iter().enumerate() {
+        project.tracks[track].kind = kind;
+        project.tracks[track].own = crate::instrument::usual(kind);
+    }
+    let mut written = String::new();
+    crate::project_file::write(&project, &mut written).unwrap();
+    let mut back = boxed();
+    crate::project_file::read(&mut back, &written).unwrap();
+    for (before, after) in project.tracks.iter().zip(&back.tracks) {
+        assert_eq!((before.kind, before.own), (after.kind, after.own));
+    }
+}
+
+#[test]
+fn a_zones_root_and_keys_are_set_by_knobs() {
+    let mut setup = Setup::new();
+    let track = &mut setup.project.tracks[0];
+    track.kind = KEYS;
+    track.slots.fill(Slot::EMPTY);
+    for slot in &mut track.slots[..2] {
+        (slot.sample, slot.root, slot.low, slot.high) = (1, 60, 40, 80);
+    }
+    setup.press(INST);
+    setup.draw();
+    // The first turn only shows what the knobs do.
+    setup.with(|ui, studio| ui.knob(4, 1, studio));
+    for (knob, steps) in [(4, 2), (5, 3), (6, -5)] {
+        setup.with(|ui, studio| ui.knob(knob, steps, studio));
+    }
+    let slots = &setup.project.tracks[0].slots;
+    assert_eq!((slots[0].root, slots[0].low, slots[0].high), (62, 43, 75));
+    assert_eq!((slots[1].root, slots[1].low, slots[1].high), (60, 40, 80));
+    // The lowest note stops at the highest.
+    setup.with(|ui, studio| ui.knob(5, 100, studio));
+    assert_eq!(setup.project.tracks[0].slots[0].low, 75);
+}

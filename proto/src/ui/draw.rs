@@ -173,6 +173,7 @@ impl Ui {
                 ("Delete", Tap::Later),
             ],
             Page::Inst => &[
+                ("New instrument", Tap::Question(Question::NewKind)),
                 ("Cut into slices", Tap::Make(SAMPLER)),
                 ("Play as grains", Tap::Make(GRANULAR)),
                 ("Random wavetable", Tap::Make(WAVETABLE)),
@@ -355,6 +356,10 @@ impl Ui {
             }
             Question::Saver | Question::ScreenOff => {
                 self.draw_saver_question(canvas, question);
+                return;
+            }
+            Question::NewKind => {
+                self.draw_new_question(canvas, project);
                 return;
             }
         };

@@ -109,9 +109,10 @@ impl Look {
     }
 }
 
-/// Nothing is loaded on this track. It counts as a drum kit, but nobody chose one.
+/// Nothing is loaded on this track. It counts as a drum kit, but nobody chose one. An empty
+/// instrument of another kind was chosen (#175).
 pub(super) fn is_empty(track: &Track) -> bool {
-    track.slots.iter().all(|slot| slot.sample == 0)
+    track.kind == DRUMS && track.slots.iter().all(|slot| slot.sample == 0)
 }
 
 impl Ui {

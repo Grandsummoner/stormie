@@ -120,6 +120,9 @@ the track. CHORD and ARP say that its pads play chords or an arpeggio. The meter
 <h2>Inst: the sound of a track</h2>
 <p>The first tab depends on what the track is. The others are Envelope, Filter, Play (not for drum kits and the sampler),
 Presets, Mod and LFO.</p>
+<p>To start from nothing: ☰, <strong>New instrument</strong>, and choose drum kit, multisample, sampler, granular or
+wavetable. The track's old sounds go (Undo brings them back), its patterns stay. Fill it with <strong>Load
+sample</strong>, or a wavetable with <strong>Random</strong>.</p>
 <h3 id="kit">Drum kit</h3>
 <p>16 sounds, one per pad, laid out like the pads. Hit a pad or tap a name to choose a sound. <strong>One shot</strong> plays it to the end;
 tap to change that to while held, or looped while held. <strong>Stretch</strong> and <strong>Repitch</strong> are
@@ -132,11 +135,12 @@ loops that follow the tempo: Stretch keeps the pitch, Repitch changes it like a 
 <p><strong>Loop fade</strong> blends the end of a loop into its start, so that it doesn't click. A loop that
 follows the tempo has <strong>Length</strong> there: how many beats or bars it lasts.</p>
 <h3 id="multisample">Multisample</h3>
-<p>Many samples of one instrument, each for a few notes. The screen shows 16 zones at a time and the notes on the pads. Play a note to choose the zone it uses.</p>
+<p>Many samples of one instrument, each for a few notes. The screen shows 16 zones at a time and the notes on the pads. Play a note to choose the zone it uses. <strong>Root</strong> is the note the zone's
+sample was made at, and <strong>Lowest</strong> and <strong>Highest note</strong> say which notes it plays.</p>
 <figure>
   <img loading="lazy" src="screens/multisample.png" width="1280" height="480" alt="The Sample tab of a multisample: 16 of its 85 zones and the notes on the pads">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Pitch</li><li>Fine</li><li>Gain</li><li>Pan</li><li>Attack</li><li>Release</li><li>Cutoff</li><li>Resonance or Loop fade</li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Pitch</li><li>Fine</li><li>Gain</li><li>Pan</li><li>Root</li><li>Lowest note</li><li>Highest note</li><li>Loop fade</li></ol>
 <h3 id="sampler">Sampler</h3>
 <p>One sample cut into up to 64 slices, played from the pads. <strong>Cut at hits</strong> looks for the
 drum hits, <strong>Cut evenly</strong> makes slices of the same length. The slices cut each other off. They play at

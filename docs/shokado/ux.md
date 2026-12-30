@@ -200,12 +200,35 @@ sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried
   Humanize a little, some or a lot. On the bento since 2026-12-28. That they are in the menu,
   and these three steps, were Claude's choice.
 
+## New instrument
+
+#175, built on 2026-12-30, not tried on a bento. "New instrument" in Inst's menu asks for the
+kind (drum kit, multisample, sampler, granular or wavetable) and puts an empty one on the chosen
+track. Claude's choices:
+
+- The question itself says if the track has sounds that would go. They go only when a kind is
+  tapped, and undo brings them back. Cancel changes nothing.
+- The track's patterns, levels, sends, effects, modulation and chord and arpeggiator settings
+  stay.
+- An empty drum kit is what an untouched track is, so Tracks calls it "Empty". The other kinds
+  show their name there.
+- Filling it: a kit, a multisample, a sampler and a granular track have "Load sample". A
+  wavetable has "Random". Choosing its two tables by hand isn't built.
+- A sample goes into a multisample at the note that its file or name says, or C3. A sample at
+  the root of a zone takes that zone's place, so for files that name no note, turn the root of
+  the first before loading the next.
+
 ## Multisample zones
 
 A multisample has a zone for each sample: the notes it plays and, with layers, how hard the
 hits are. The screen shows 16 of them at a time, those around the chosen one, and its title
 says which one that is of how many. Playing a note, or touching it under the zones, chooses
 the zone that plays it, so that is also how to get to the other 16s.
+
+Knobs 5 to 7 set the chosen zone's root (the note its sample was made at) and the lowest and
+highest note it plays (#175). The zones next to it stay as they are: where two cover a note,
+the first one in the list plays. These knobs were Attack, Release and Cutoff, which have tabs of
+their own. Claude's choice.
 
 Loop crossfade (#67, decided by the user on 2026-12-27, built on 2026-12-29, not tried on the
 bento). Every loop is blended over at least 2 ms, which takes a click away without doing

@@ -544,6 +544,10 @@ impl Ui {
             self.keep_played(bars, studio);
             return;
         }
+        if question == Question::NewKind {
+            self.new_instrument(choice, studio);
+            return;
+        }
         if question == Question::Target {
             self.set_target(choice.into(), studio.project);
             return;
@@ -582,7 +586,8 @@ impl Ui {
             | Question::ReplacePattern
             | Question::Saver
             | Question::ScreenOff
-            | Question::Target => {}
+            | Question::Target
+            | Question::NewKind => {}
         }
         // The selected notes may have moved.
         self.note = None;

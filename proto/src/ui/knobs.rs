@@ -45,6 +45,10 @@ pub(super) enum Setting {
     Choke,
     /// How much of a loop is blended into what leads up to it.
     LoopFade,
+    /// The note a zone's sample was made at, and the lowest and highest it plays.
+    ZoneRoot,
+    ZoneLow,
+    ZoneHigh,
     Attack,
     Decay,
     Sustain,
@@ -307,10 +311,11 @@ impl Ui {
                 Fine,
                 Gain,
                 SoundPan,
-                Attack,
-                Release,
-                Cutoff,
-                self.if_it_loops(project, LoopFade, Resonance),
+                ZoneRoot,
+                ZoneLow,
+                ZoneHigh,
+                // Envelope and filter have tabs of their own.
+                self.if_it_loops(project, LoopFade, Nothing),
             ],
             Look::Sampler => [
                 Start,
@@ -459,9 +464,8 @@ impl Ui {
             Own(n) => self.turn_own(n, steps, studio),
             Detune | Octave => self.turn_tuning(setting, steps, project),
             Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Beats | Attack | Decay
-            | Sustain | Release | FilterKind | Cutoff | Resonance => {
-                self.turn_sound(setting, steps, project)
-            }
+            | Sustain | Release | FilterKind | Cutoff | Resonance | ZoneRoot | ZoneLow
+            | ZoneHigh => self.turn_sound(setting, steps, project),
             Amount(_) | LfoShape(_) | LfoRate(_) | LfoRestart(_) | ModAttack | ModDecay => {
                 self.turn_matrix(setting, steps, project);
             }
@@ -760,6 +764,8 @@ impl Ui {
         let track = &mut project.tracks[self.track];
         let one =
             matches!(setting, Pitch | Fine | Gain | SoundPan | LoopFade) && track.kind == SAMPLER;
+        // A zone's notes are its own.
+        let one = one || matches!(setting, ZoneRoot | ZoneLow | ZoneHigh);
         let keys = track.kind != DRUMS && !one;
         // The sounds of a kit's pad that take turns are set together (#67).
         let pad = track.kind == DRUMS;
@@ -774,6 +780,9 @@ impl Ui {
                 Fine => slot.tune = add(slot.tune.into(), 1, -4800, 4800) as i16,
                 Gain => slot.volume = add(slot.volume.into(), 2, 0, 200) as u8,
                 SoundPan => slot.pan = add(slot.pan.into(), 4, -100, 100) as i8,
+                ZoneRoot => slot.root = add(slot.root.into(), 1, 0, 127) as u8,
+                ZoneLow => slot.low = add(slot.low.into(), 1, 0, slot.high.into()) as u8,
+                ZoneHigh => slot.high = add(slot.high.into(), 1, slot.low.into(), 127) as u8,
                 Choke => slot.choke = add(slot.choke.into(), 1, 0, CHOKE_GROUPS) as u8,
                 LoopFade => slot.loop_fade = add(slot.loop_fade.into(), 2, 0, 100) as u8,
                 Attack => slot.attack = longer(slot.attack, steps),
@@ -801,9 +810,8 @@ impl Ui {
             }
             Start | End | LoopStart | LoopEnd => self.show_place(setting, studio),
             Pitch | Fine | Gain | SoundPan | Choke | LoopFade | Beats | Attack | Decay
-            | Sustain | Release | FilterKind | Cutoff | Resonance => {
-                self.show_sound(setting, project)
-            }
+            | Sustain | Release | FilterKind | Cutoff | Resonance | ZoneRoot | ZoneLow
+            | ZoneHigh => self.show_sound(setting, project),
             Strikes | Spacing | Fade | Into | Backwards | Drop => self.show_glitch(setting, studio),
             Amount(_) | LfoShape(_) | LfoRate(_) | LfoRestart(_) | ModAttack | ModDecay => {
                 self.show_matrix(setting, project)
@@ -1211,6 +1219,14 @@ impl Ui {
             Gain => ("Gain", decibels(slot.volume), slot.volume / 2),
             SoundPan => ("Pan", pan(slot.pan), (i16::from(slot.pan) / 2 + 50) as u8),
             LoopFade => percent("Loop fade", slot.loop_fade),
+            ZoneRoot | ZoneLow | ZoneHigh => {
+                let (name, key) = match setting {
+                    ZoneRoot => ("Root", slot.root),
+                    ZoneLow => ("Lowest note", slot.low),
+                    _ => ("Highest note", slot.high),
+                };
+                (name, note_name(key), key)
+            }
             Beats => {
                 let at = usize::from(slot.beats).min(stretch::BEATS.len() - 1);
                 let words = text(format_args!("{}", stretch::BEAT_NAMES[at]));
