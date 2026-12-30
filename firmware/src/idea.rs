@@ -42,6 +42,8 @@ impl Session {
         self.opened("");
         // It is in no file, so it counts as unsaved work.
         (self.changes.idea, self.changes.changed) = (true, true);
+        // Said now: the first full look at the project takes a while.
+        self.changes.untouched = true;
         self.screens.say("A new idea: press Play");
         let _ = write!(say, "# groove ok: an idea\r\n");
         Ok(())
