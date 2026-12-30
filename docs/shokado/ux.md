@@ -451,9 +451,13 @@ it is set there was Claude's choice.
 screen, with the name above it: digits, `-`, `_`, the letters, space, Shift, Delete, Clear,
 Cancel and Save. A word starts with a capital, and Shift turns the next letter around. It
 asks at a project's first save, at "Save as a copy" and at "Save here" of a preset, with a
-name filled in. A name that another project has asks "Replace" or "Other name". Not built:
-renaming a project or preset that is there (the card writer can't rename or delete), and
-names of tracks and scenes (the project file doesn't keep them).
+name filled in. A name that another project has asks "Replace" or "Other name".
+
+Since 2026-12-30, not tried on a bento: "Rename" on Proj, "Rename track" on Tracks and "Rename
+scene" on Scene. Claude's choices: renaming a project saves it under the new name, unsaved
+changes included, and deletes the old file; a name that another project has is refused. A
+track or scene name is kept in the project, and an empty one gives the made up name back. Not
+built: renaming a preset, which would mean deleting outside `/Projects`, and new folders.
 
 ## Root and scale
 

@@ -274,6 +274,8 @@ pub enum Request {
     SaveAs,
     /// Under that name, over the project that has it.
     SaveOver,
+    /// Save under [`Ui::typed_name`] and delete the project's old file.
+    Rename,
     /// Bring back the unsaved work that was kept when the bento turned off.
     Recover,
     /// Don't, and forget it.
@@ -389,6 +391,7 @@ enum Tap {
     SaveScene,
     OverwriteScene,
     RenameScene,
+    RenameTrack,
     Part(u8),
     AddPart,
     DuplicatePart,
@@ -1085,9 +1088,19 @@ impl Ui {
 
     /// What a track is called on the screens: the preset on it, or else its own name.
     fn track_name(&self, project: &Project, number: usize) -> Text {
-        match preset_name(project.tracks[number].preset.as_str()) {
-            "" => self.extras.track_names[number],
-            preset => text(format_args!("{preset}")),
+        let typed = project.track_names[number].as_str();
+        let preset = preset_name(project.tracks[number].preset.as_str());
+        match (typed, preset) {
+            ("", "") => self.extras.track_names[number],
+            ("", name) | (name, _) => text(format_args!("{name}")),
+        }
+    }
+
+    /// What a scene is called: its typed name, or else its own.
+    fn scene_name(&self, project: &Project, number: usize) -> Text {
+        match project.scene_names[number].as_str() {
+            "" => self.extras.scene_names[number],
+            typed => text(format_args!("{typed}")),
         }
     }
 

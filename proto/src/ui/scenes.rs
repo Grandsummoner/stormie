@@ -136,7 +136,7 @@ impl Ui {
             let rect = Rect::new(4 + column * 160, 4 + row * 134, 152, 130);
             self.draw_scene(canvas, studio, scene, rect);
         }
-        let name = self.extras.scene_names[self.scene];
+        let name = self.scene_name(studio.project, self.scene);
         let mix = studio.project.mixes[self.scene];
         let with = with_name(&mix);
         let long = transition::LENGTHS.len();
@@ -201,7 +201,7 @@ impl Ui {
             canvas.outline(rect, 8, WHITE, 4);
         }
         let line = |y, high| Rect::new(rect.x + 4, rect.y + y, rect.wide - 8, high);
-        let name = self.extras.scene_names[scene];
+        let name = self.scene_name(studio.project, scene);
         canvas.text(line(8, 30), name.as_str(), Face::B26, TEXT, Align::Center);
         // The pattern each track plays in it, in the track's colour.
         for (track, pattern) in patterns.iter().enumerate() {

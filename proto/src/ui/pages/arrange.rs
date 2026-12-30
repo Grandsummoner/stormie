@@ -4,6 +4,7 @@
 use super::tracks::{small_notes, Mini};
 use crate::ui::canvas::*;
 use crate::ui::draw::{Style, COLUMN};
+use crate::ui::keyboard::For;
 use crate::ui::*;
 
 /// A pattern's row on Launch.
@@ -100,7 +101,10 @@ pub(in crate::ui) fn tap(ui: &mut Ui, tap: Tap, studio: &mut Studio) {
         Tap::Scene(scene) => ui.launch_scene(usize::from(scene), studio),
         Tap::SaveScene => save_scene(ui, studio),
         Tap::OverwriteScene => overwrite_scene(ui, studio),
-        Tap::RenameScene => ui.say("Typing names isn't designed yet"),
+        Tap::RenameScene => {
+            let name = ui.scene_name(studio.project, ui.scene);
+            ui.name_for(For::Scene(ui.scene as u8), name.as_str());
+        }
         Tap::Part(part) => ui.part = usize::from(part),
         Tap::AddPart => add_part(ui, studio.project, ui.scene),
         _ => change_song(ui, studio.project, tap),
@@ -218,7 +222,7 @@ impl Ui {
             } else if number == self.part {
                 canvas.outline(card, 8, WHITE, 4);
             }
-            let name = self.extras.scene_names[usize::from(part.scene) % SCENES];
+            let name = self.scene_name(studio.project, usize::from(part.scene) % SCENES);
             let line = |y, high| Rect::new(x + 12, y, wide - 24, high);
             canvas.text(line(52, 40), name.as_str(), Face::B31, TEXT, Align::Left);
             let repeats = text(format_args!("x{}", part.repeats));

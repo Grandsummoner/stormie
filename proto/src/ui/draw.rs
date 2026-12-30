@@ -111,6 +111,7 @@ impl Ui {
             ],
             Page::Tracks => &[
                 ("Split pads", Tap::Split),
+                ("Rename track", Tap::RenameTrack),
                 ("Voice priority", Tap::Question(Question::Priority)),
                 ("Output", Tap::Question(Question::Output)),
             ],

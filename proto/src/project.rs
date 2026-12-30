@@ -655,6 +655,9 @@ pub struct Project {
     /// Two for each track, and two for the master.
     pub inserts: [[Insert; 2]; TRACKS + 1],
     pub sends: Sends,
+    /// Names that were typed (#54), empty for the ones that are made up.
+    pub track_names: [SamplePath; TRACKS],
+    pub scene_names: [SamplePath; SCENES],
 }
 
 impl Project {
@@ -673,6 +676,8 @@ impl Project {
         self.mixes = [SceneMix::EMPTY; SCENES];
         self.inserts = [[Insert::EMPTY; 2]; TRACKS + 1];
         self.sends = Sends::EMPTY;
+        self.track_names = [SamplePath::EMPTY; TRACKS];
+        self.scene_names = [SamplePath::EMPTY; SCENES];
     }
 
     /// The parts that the song repeats: the first, and the one after the last.

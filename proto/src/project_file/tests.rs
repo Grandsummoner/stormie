@@ -67,6 +67,10 @@ fn full_slot() -> Slot {
 fn same_song(back: &Project, project: &Project) {
     assert_eq!(back.tracks[7].play, project.tracks[7].play);
     assert_eq!(back.mixes, project.mixes);
+    let typed = back.track_names.iter().map(SamplePath::as_str);
+    assert!(typed.eq(project.track_names.iter().map(SamplePath::as_str)));
+    let typed = back.scene_names.iter().map(SamplePath::as_str);
+    assert!(typed.eq(project.scene_names.iter().map(SamplePath::as_str)));
     assert_eq!(back.scenes, project.scenes);
     assert_eq!(back.song[..2], project.song[..2]);
     let preset = back.tracks[7].preset;
@@ -99,6 +103,8 @@ fn there_and_back() {
         octaves: 1,
         gate: 100,
     };
+    project.track_names[7] = SamplePath::new("Low end").unwrap();
+    project.scene_names[1] = SamplePath::new("Chorus_2").unwrap();
     let mix = &mut project.mixes[15];
     mix.sound.kept = 1;
     mix.sound.reverb[1] = 40;

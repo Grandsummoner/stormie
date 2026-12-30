@@ -89,6 +89,8 @@ pub fn write_kept(project: &Project, name: Option<&str>, to: &mut impl Write) ->
         write_track(project, number, track, to)?;
     }
     to.write_str("\n],\n")?;
+    write_names("track_names", &project.track_names, to)?;
+    write_names("scene_names", &project.scene_names, to)?;
     write_scenes(project, to)?;
     write_song(project, to)?;
     write_effects(project, to)?;
@@ -407,6 +409,22 @@ fn write_insert(slot: usize, insert: &Insert, to: &mut impl Write) -> fmt::Resul
         ", \"ping_pong\": {ping_pong}, \"sidechain\": {}}}",
         insert.key
     )
+}
+
+/// The typed names, if there are any.
+fn write_names(key: &str, names: &[SamplePath], to: &mut impl Write) -> fmt::Result {
+    if names.iter().all(|name| name.as_str().is_empty()) {
+        return Ok(());
+    }
+    write!(to, "\"{key}\": [")?;
+    let mut between = Commas::default();
+    for name in names {
+        between.next(to)?;
+        to.write_char('"')?;
+        escaped(name.as_str(), to)?;
+        to.write_char('"')?;
+    }
+    to.write_str("],\n")
 }
 
 /// The effects that a scene brings back.

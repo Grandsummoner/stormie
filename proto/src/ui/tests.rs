@@ -407,6 +407,22 @@ fn missing_samples_are_named() {
 }
 
 #[test]
+fn a_track_takes_a_typed_name_and_an_empty_one_gives_it_back() {
+    let mut setup = Setup::new();
+    for (typed, kept) in [(Some(b'A'), "A"), (None, "")] {
+        setup.press(buttons::TRACKS);
+        setup.tap(Tap::Menu);
+        setup.tap(Tap::RenameTrack);
+        setup.tap(Tap::KeyClear);
+        if let Some(letter) = typed {
+            setup.tap(Tap::Key(letter));
+        }
+        setup.tap(Tap::KeyDone);
+        assert_eq!(setup.project.track_names[0].as_str(), kept);
+    }
+}
+
+#[test]
 fn a_scenes_mix_is_the_projects() {
     let mut setup = Setup::new();
     setup.project.tracks[2].volume = 40;

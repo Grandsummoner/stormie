@@ -191,6 +191,9 @@ velocity, chance]`, start and length in ticks, 96 to a quarter note. Two more ma
 it plays (0 is by its chance), and the number of its glitch. A note's `key` is 36 for pad 1 up
 to 51 for pad 16, and on up to 99 for a sampler's slice 64.
 
+**Names.** `track_names` and `scene_names` are the typed ones, empty where there is none. They
+are left out when there are none at all.
+
 **Scenes and song.** `mixes` has the mix that a scene remembers: `scene`, `saved`, `muted` (a
 bit for each track), `keeps`, `when`, `with`, `over`, `fill`, and `volume` and `pan` for the 8
 tracks. A scene that kept the effects has `reverb`, `delay`, `eq` and `inserts` too. `loop` is the first and the last part that the song repeats, a last of 0 being the

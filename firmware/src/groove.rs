@@ -681,6 +681,7 @@ impl Session {
                 }
                 self.save_showing(time, name.as_str(), say)
             }
+            Request::Rename => self.rename_project(time, say),
             Request::Idea => self.random_idea(time, say),
             Request::New => {
                 self.forget_sounds();

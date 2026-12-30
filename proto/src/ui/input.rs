@@ -9,6 +9,7 @@ use crate::project::Sends;
 use crate::resample;
 use crate::sidechain;
 use crate::system::PadLevels;
+use crate::ui::keyboard::For;
 use crate::{effects, instrument, slices};
 
 impl Ui {
@@ -466,11 +467,8 @@ impl Ui {
                     .engine
                     .queue(usize::from(track), usize::from(pattern));
             }
-            Tap::SendPingPong | Tap::Loud => switch(&mut studio.project.sends, tap),
-            Tap::SendUnit => {
-                let tempo = studio.project.tempo;
-                let time = &mut studio.project.sends.returns[4];
-                *time = effects::other_unit(*time, tempo);
+            Tap::SendPingPong | Tap::Loud | Tap::SendUnit => {
+                switch(&mut studio.project.sends, tap, studio.project.tempo);
             }
             Tap::Insert(_)
             | Tap::ChangeEffect(_)
@@ -510,7 +508,8 @@ impl Ui {
             | Tap::KeyCancel
             | Tap::KeyDone
             | Tap::ReplaceProject
-            | Tap::OtherName => self.tap_keyboard(tap),
+            | Tap::OtherName
+            | Tap::RenameTrack => self.tap_keyboard(tap, studio.project),
             Tap::Choose(strength) => self.answer(strength, studio),
             _ => self.tap_project(tap),
         }
@@ -677,7 +676,14 @@ impl Ui {
             Tap::Idea => self.leave_for(Request::Idea),
             Tap::Save => self.request = Some(Request::Save),
             Tap::SaveCopy => self.request = Some(Request::SaveCopy),
-            Tap::Rename => self.say("Typing names isn't designed yet"),
+            // A project that was never saved is named by saving it.
+            Tap::Rename if self.project_name.as_str().is_empty() => {
+                self.request = Some(Request::Save);
+            }
+            Tap::Rename => {
+                let name = self.project_name;
+                self.name_for(For::Rename, name.as_str());
+            }
             Tap::Done => self.view = View::Project,
             Tap::Resample | Tap::ResampleFrom | Tap::ResampleLength => self.choose_take(tap),
             Tap::ResetMonitor => self.extras.monitor.reset(),
@@ -757,11 +763,15 @@ fn next_key_sound(project: &Project, key: u8) -> u8 {
     sidechain::code(track, next)
 }
 
-/// The two switches of the Mixer's Master tab.
-fn switch(sends: &mut Sends, tap: Tap) {
+/// The two switches of the Mixer's Master tab, and the send delay's unit.
+fn switch(sends: &mut Sends, tap: Tap, tempo: u16) {
     let switch = match tap {
         Tap::Loud => &mut sends.loud,
-        _ => &mut sends.ping_pong,
+        Tap::SendPingPong => &mut sends.ping_pong,
+        _ => {
+            sends.returns[4] = effects::other_unit(sends.returns[4], tempo);
+            return;
+        }
     };
     *switch ^= true;
 }

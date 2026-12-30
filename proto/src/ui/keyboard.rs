@@ -1,5 +1,5 @@
 //! The keyboard on the touch screen (#54): a name for a project or a preset that is saved
-//! for the first time, or for a copy.
+//! for the first time, or for a copy, and new names for projects, tracks and scenes.
 
 use super::canvas::*;
 use super::draw::Style;
@@ -14,9 +14,14 @@ const FIRST_ROW: i32 = 76;
 
 /// What the name is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum For {
+pub(in crate::ui) enum For {
     Project,
     Preset,
+    /// The project that is open, whose file then takes the new name.
+    Rename,
+    /// An empty name gives the made up one back.
+    Track(u8),
+    Scene(u8),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -81,7 +86,7 @@ impl Ui {
         (self.naming, self.name_taken, self.waiting) = (None, false, None);
     }
 
-    pub(super) fn tap_keyboard(&mut self, tap: Tap) {
+    pub(super) fn tap_keyboard(&mut self, tap: Tap, project: &mut Project) {
         if tap == Tap::ReplaceProject {
             self.name_taken = false;
             (self.request, self.then) = (Some(Request::SaveOver), self.waiting.take());
@@ -91,6 +96,11 @@ impl Ui {
             self.name_taken = false;
             let typed = self.typed;
             self.name_for(For::Project, typed.as_str());
+            return;
+        }
+        if tap == Tap::RenameTrack {
+            let name = self.track_name(project, self.track);
+            self.name_for(For::Track(self.track as u8), name.as_str());
             return;
         }
         let Some(naming) = &mut self.naming else {
@@ -104,11 +114,24 @@ impl Ui {
             Tap::KeyBack => naming.back(),
             Tap::KeyClear => (naming.name, naming.shift) = (Text::EMPTY, false),
             Tap::KeyCancel => self.stop_naming(),
-            Tap::KeyDone if !naming.name.as_str().trim().is_empty() => {
+            Tap::KeyDone => {
                 let what = naming.what;
+                let empty = naming.name.as_str().trim().is_empty();
+                if empty && !matches!(what, For::Track(_) | For::Scene(_)) {
+                    return;
+                }
                 self.typed = naming.name;
                 self.naming = None;
                 match what {
+                    For::Rename => self.request = Some(Request::Rename),
+                    For::Track(number) => {
+                        let name = SamplePath::new(self.typed_name()).unwrap_or(SamplePath::EMPTY);
+                        project.track_names[usize::from(number) % TRACKS] = name;
+                    }
+                    For::Scene(number) => {
+                        let name = SamplePath::new(self.typed_name()).unwrap_or(SamplePath::EMPTY);
+                        project.scene_names[usize::from(number) % SCENES] = name;
+                    }
                     For::Project => {
                         (self.request, self.then) = (Some(Request::SaveAs), self.waiting.take());
                     }
@@ -144,7 +167,9 @@ impl Ui {
         let bed = Rect::new(4, 4, WIDTH as i32 - 8, 64);
         canvas.round(bed, 8, PANEL);
         let what = match naming.what {
-            For::Project => "Project name",
+            For::Project | For::Rename => "Project name",
+            For::Track(_) => "Track name",
+            For::Scene(_) => "Scene name",
             For::Preset => "Preset name",
         };
         let at = Rect::new(20, 4, 220, 64);

@@ -69,6 +69,8 @@ pub fn read(project: &mut Project, text: &str) -> Result<(), Error> {
                 Ok(())
             })?,
             "tracks" => json.array(|json| track(project, json))?,
+            "track_names" => names(&mut project.track_names, json)?,
+            "scene_names" => names(&mut project.scene_names, json)?,
             "scenes" => json.array(|json| scene(project, json))?,
             "mixes" => json.array(|json| mix(project, json))?,
             "song" => json.array(|json| part(project, json))?,
@@ -381,6 +383,17 @@ fn scene(project: &mut Project, json: &mut Json) -> Result<(), Error> {
             }
             _ => json.skip()?,
         }
+        Ok(())
+    })
+}
+
+fn names(to: &mut [SamplePath], json: &mut Json) -> Result<(), Error> {
+    let mut number = 0;
+    json.array(|json| {
+        let mut bytes = [0; SAMPLE_PATH];
+        let name = json.string(&mut bytes)?;
+        *to.get_mut(number).ok_or(DAMAGED)? = SamplePath::new(name).ok_or(DAMAGED)?;
+        number += 1;
         Ok(())
     })
 }

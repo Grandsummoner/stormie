@@ -100,6 +100,32 @@ impl Session {
     /// Delete a project of the list (#110). The open one stays, as one that was never
     /// saved, and one that was to open at the next start is not looked for then.
     #[inline(never)]
+    /// Save under the typed name, then delete the file of the old one (#54). A name that
+    /// another project has is refused.
+    pub(super) fn rename_project(
+        &mut self,
+        time: &mut Millis,
+        say: &mut impl Write,
+    ) -> Result<(), &'static str> {
+        let (mut old, mut new) = (Label::EMPTY, Label::EMPTY);
+        let _ = old.write_str(self.screens.project_name());
+        let _ = new.write_str(self.screens.typed_name());
+        if old.as_str().eq_ignore_ascii_case(new.as_str()) {
+            return self.save_showing(time, old.as_str(), say);
+        }
+        if project_exists(time, new.as_str())? {
+            self.screens.say("A project of that name is there");
+            return Ok(());
+        }
+        self.save_showing(time, new.as_str(), say)?;
+        let mut file = [0; 64];
+        let file = file_name(&mut file, old.as_str())?;
+        watchdog::feed();
+        let (card, volume) = files::open_card(time)?;
+        let mut disk = CardDisk::new(&card, time);
+        volume.delete_project(&mut disk, file)
+    }
+
     pub(super) fn delete_project(
         &mut self,
         time: &mut Millis,

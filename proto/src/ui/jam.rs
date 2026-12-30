@@ -177,6 +177,7 @@ fn scene_of(project: &mut Project, patterns: Patterns) -> Option<usize> {
     project.scenes[free] = patterns;
     // It only picks patterns: it brings no mix or effects with it.
     project.mixes[free] = SceneMix::EMPTY;
+    project.scene_names[free] = SamplePath::EMPTY;
     project.scene_count += 1;
     Some(free)
 }
