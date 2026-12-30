@@ -16,6 +16,7 @@
   tools/shokado.py press <button>  push a button of the groovebox: inst, seq, play, ...
   tools/shokado.py tap <x> <y>     tap its screen, 1280 wide and 480 high
   tools/shokado.py turn <knob> <steps>
+  tools/shokado.py midi <byte in hex> ...
                                    turn knob 1 to 8, below 0 is to the left
   tools/shokado.py card            look at the SD card and test reading it.
                                    Never writes to it
@@ -517,6 +518,7 @@ def main():
         or (args[0] == "get" and len(args) == 3)
         or (args[0] == "picture" and len(args) <= 2)
         or (args[0] == "press" and len(args) == 2)
+        or (args[0] == "midi" and 2 <= len(args) <= 9)
         or (args[0] in ("tap", "turn") and len(args) == 3)
         or (args[0] == "put" and (len(args) == 3 or len(args) == 4 and args[3] == "--replace"))
         or (args[0] == "play" and 2 <= len(args) <= 4 and (len(args) == 2 or args[2].isdigit() and 1 <= int(args[2]) <= 20))
@@ -558,7 +560,7 @@ def main():
         ask(port, "hello")
         picture(port, to)
         print(f"saved to {to}")
-    elif args[0] in ("press", "tap", "turn"):
+    elif args[0] in ("press", "tap", "turn", "midi"):
         ask(port, "hello")
         port.send(" ".join(args))
         answer = port.wait_for(f"# {args[0]} ", "# off", "# commands").removeprefix("# ")

@@ -22,6 +22,7 @@ mod handover;
 mod i2c;
 mod load;
 mod memory_protection;
+mod midi;
 mod mmio;
 mod power;
 mod put;
@@ -36,6 +37,7 @@ mod status;
 mod stream;
 mod streams;
 mod temperature;
+mod tick;
 mod timing;
 mod touch;
 mod usb;
@@ -171,7 +173,8 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
     let mut was_open = false;
     let mut frames = usb::Frames::new(time.now());
 
-    usb_audio::start();
+    midi::start();
+    tick::start();
     loop {
         let now = time.now();
         device.poll(&mut [&mut serial, &mut audio]);

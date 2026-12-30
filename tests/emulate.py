@@ -92,6 +92,10 @@ TIM6 = 0x40001000
 # Our only interrupt, TIM6's (allowed on 2026-12-30): the timer's registers that
 # start it, and in the processor the interrupt controller's words that turn all others off
 # and this one on, and the one that drops a waiting PendSV or SysTick.
+# The MIDI inputs (midi.rs, the user's OK of 2026-12-30): four serial ports that only
+# listen, their four pins and clocks.
+MIDI_PORTS = (0x40004400, 0x40007800, 0x40011000, 0x40011400)
+MIDI_PINS = {"A": [10], "B": [3], "C": [7], "D": [6]}
 TICK_TIMER = {TIM6, TIM6 + 0x0C, TIM6 + 0x10, TIM6 + 0x2C}
 TICK_INTERRUPT = (
     {0xE000E104, 0xE000ED04}
@@ -1494,6 +1498,8 @@ def check_writes(b, off=False):
     pins["I"] = pins.get("I", []) + [8]  # the power button, as an input
     rcc |= {0xE8}  # the charger's wires
     pins["B"] = pins.get("B", []) + [6, 7]
+    for port, more in MIDI_PINS.items():
+        pins[port] = pins.get(port, []) + more
     unexpected = set()
     for a, v, old in peripherals[6:]:
         if USB <= a < USB + 0x40000 or IWDG <= a <= IWDG + 8 or SPI1 <= a < SPI1 + 0x54:
@@ -1541,6 +1547,8 @@ def check_writes(b, off=False):
         if a in TEMPERATURE:
             continue  # the converter that reads the chip's temperature, allowed on 2026-12-27
         if a in TICK_TIMER or a in TICK_INTERRUPT:
+            continue
+        if any(port <= a < port + 0x2C for port in MIDI_PORTS):
             continue
         unexpected.add(f"{a:08x}")
     assert not unexpected, (

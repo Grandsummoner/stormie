@@ -14,6 +14,7 @@ mod keyboard;
 mod knobs;
 mod lights;
 mod looks;
+mod midi;
 mod modulate;
 pub mod monitor;
 mod pages;
@@ -475,7 +476,7 @@ enum Tap {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Pad {
+pub(super) struct Pad {
     down: bool,
     /// The track and key it is sounding.
     sounding: Option<(u8, u8)>,
@@ -591,6 +592,8 @@ pub struct Ui {
     muted: u8,
     soloed: u8,
     pads: [Pad; 16],
+    /// The keys of a MIDI keyboard.
+    keys: midi::Keys,
     selection: select::Selection,
     buttons_down: u16,
     /// Rec is held, and whether Left or Right was pressed meanwhile: if not, letting go of
@@ -711,6 +714,7 @@ unsafe fn write_own(at: *mut Ui) {
         muted: 0,
         soloed: 0,
         pads: [Pad::UP; 16],
+        keys: midi::Keys::NONE,
         buttons_down: 0,
         rec_held: None,
         hands: history::Hands::NONE,

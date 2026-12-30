@@ -7,6 +7,7 @@ use shokado_proto::beeps::{self, Beeps, OUTPUTS};
 use shokado_proto::controls::{Controls, PowerButton, WayOut};
 use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
+use shokado_proto::midi::Parser;
 use shokado_proto::ui::{draw_splash, Request, Studio, Ui};
 use shokado_proto::Command;
 use shokado_proto::{crc32, put_target};
@@ -18,6 +19,7 @@ use crate::crash;
 use crate::display::Display;
 use crate::fast_stack;
 use crate::files::CardDisk;
+use crate::midi;
 use crate::mmio::*;
 use crate::power::{self, Left};
 use crate::put::Put;
@@ -76,6 +78,8 @@ pub struct App {
     /// When the chip's temperature was last told.
     told_heat: u32,
     beeps: Beeps,
+    /// One for each MIDI input, and one for the bytes that the PC sends.
+    midi: [Parser; midi::PORTS + 1],
     listing: Option<files::Listing>,
     streams: Option<streams::Test>,
     playing: Option<files::Playing>,
@@ -154,6 +158,7 @@ impl App {
             told_load: 0,
             told_heat: 0,
             beeps: Beeps::new(0),
+            midi: [Parser::NEW; midi::PORTS + 1],
             listing: None,
             streams: None,
             playing: None,
@@ -396,7 +401,7 @@ impl App {
                 output.text("# ok\r\n");
             }
             Command::Picture => output.start_picture(screen::picture(), now),
-            Command::Press(_) | Command::Tap(..) | Command::Turn(..) => {
+            Command::Press(_) | Command::Tap(..) | Command::Turn(..) | Command::Midi(..) => {
                 self.by_hand(&command, output);
             }
             Command::Card(megabytes) => {
@@ -426,7 +431,7 @@ impl App {
             Command::Peek(address) => crate::peek(output, &mut self.link, time, address),
             Command::Reboot | Command::Load { .. } | Command::Put { .. } => {}
             Command::Unknown => output.text(
-                "# commands: hello, info, dump, load, charger, m4, screen, touch, controls, sound, card, files, streams, get, put, replace, play, groove, kit, keys, sampler, granular, save, open, color, light, picture, press, tap, turn, memory, peek, reboot\r\n",
+                "# commands: hello, info, dump, load, charger, m4, screen, touch, controls, sound, card, files, streams, get, put, replace, play, groove, kit, keys, sampler, granular, save, open, color, light, picture, press, tap, turn, midi, memory, peek, reboot\r\n",
             ),
         }
     }
@@ -463,8 +468,11 @@ impl App {
         }
     }
 
-    /// Push a button, tap the screen or turn a knob for the PC.
+    /// Push a button, tap the screen, turn a knob or play over MIDI for the PC.
     fn by_hand(&mut self, command: &Command, output: &mut Output) {
+        if let Command::Midi(bytes, count) = command {
+            return self.midi_by_hand(&bytes[..*count], output);
+        }
         let what = match command {
             Command::Press(_) => "press",
             Command::Tap(..) => "tap",
@@ -491,6 +499,32 @@ impl App {
                 None => "failed: start the groovebox first, with: groove",
             };
             let _ = write!(output, "# {what} {how}\r\n");
+        }
+    }
+
+    /// What the MIDI inputs heard since the last time.
+    fn run_midi(&mut self) {
+        while let Some((port, byte)) = midi::take() {
+            self.midi_byte(port, byte);
+        }
+    }
+
+    /// Bytes from the PC, as if they came in over MIDI.
+    fn midi_by_hand(&mut self, bytes: &[u8], output: &mut Output) {
+        for &byte in bytes {
+            self.midi_byte(midi::PORTS, byte);
+        }
+        output.text(if self.groove.is_some() {
+            "# midi ok\r\n"
+        } else {
+            "# midi failed: start the groovebox first, with: groove\r\n"
+        });
+    }
+
+    fn midi_byte(&mut self, port: usize, byte: u8) {
+        let message = self.midi[port].push(byte);
+        if let (Some(message), Some(groove)) = (message, self.groove.as_mut()) {
+            groove.work(|screens, studio| screens.midi(message, studio));
         }
     }
 
@@ -664,6 +698,7 @@ impl App {
         self.run_battery(time, now);
         self.run_touch(time, output, now);
         self.run_controls(time, output, now);
+        self.run_midi();
         self.run_sound(output, now);
         self.run_stream(time, output, now);
         self.run_screens(time, output, now);

@@ -2,8 +2,8 @@
 //! Class 2, only from the bento to the computer. `proto/src/usb_audio.rs` has the sums.
 //!
 //! A packet is due every half millisecond, and the main loop can be away for longer than
-//! that. So a timer's interrupt, our only one, hands them over. It touches nothing but the
-//! timer, the registers and buffer of its own endpoint, and reads the sound's ring.
+//! that. So the timer's interrupt (tick.rs) hands them over. It touches nothing but the
+//! registers and buffer of its own endpoint, and reads the sound's ring.
 
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
@@ -31,16 +31,6 @@ const FREQUENCY: u8 = 1;
 const CLOCK_VALID: u8 = 2;
 const RATE: u32 = shokado_proto::beeps::RATE;
 
-const TIM6: u32 = 0x4000_1000;
-const TIMER_CLOCK: u32 = 1 << 4;
-/// Its interrupt, number 54.
-const NVIC_ENABLE_1: u32 = 0xE000_E104;
-const INTERRUPT: u32 = 1 << (54 - 32);
-const NVIC_DISABLE: u32 = 0xE000_E180;
-const NVIC_FORGET: u32 = 0xE000_E280;
-const ICSR: u32 = 0xE000_ED04;
-/// 125 us at the timer's 240 MHz.
-const TICK: u32 = 30_000;
 /// A packet not taken after this many ticks, 1 ms, was armed for the wrong half frame.
 const PATIENCE: u32 = 8;
 
@@ -204,6 +194,11 @@ impl<B: UsbBus> UsbClass<B> for Audio<'_, B> {
     }
 }
 
+/// Stop sending, before another build takes over.
+pub fn stop() {
+    LISTENING.store(false, Ordering::Relaxed);
+}
+
 /// How loud the audio chip's samples are, so the computer gets them at full level.
 pub fn set_loudness(percent: u32) {
     GAIN.store(sums::gain(percent), Ordering::Relaxed);
@@ -217,34 +212,8 @@ pub fn counts() -> (u32, u32) {
     )
 }
 
-/// Start the timer and let its interrupt in. Once, at full speed, before serving USB.
-pub fn start() {
-    modify(RCC_APB1LENR, 0, TIMER_CLOCK);
-    read(RCC_APB1LENR);
-    write(TIM6 + 0x2C, TICK - 1); // ARR
-    write(TIM6 + 0x0C, 1); // interrupt when it wraps
-    write(TIM6, 1);
-    // Whoever ran before us may have left some on, and theirs would end up in `fault`.
-    for word in 0..8 {
-        write(NVIC_DISABLE + word * 4, u32::MAX);
-        write(NVIC_FORGET + word * 4, u32::MAX);
-    }
-    write(ICSR, 1 << 27 | 1 << 25); // no PendSV or SysTick waiting
-    write(NVIC_ENABLE_1, INTERRUPT);
-    // Safe: the only interrupt that can arrive now is the one above.
-    unsafe { cortex_m::interrupt::enable() };
-}
-
-/// No more interrupts, before another build takes over.
-pub fn stop() {
-    cortex_m::interrupt::disable();
-    LISTENING.store(false, Ordering::Relaxed);
-}
-
 /// Every 125 us: see that a packet is waiting for the computer.
-#[no_mangle]
-extern "C" fn usb_audio_tick() {
-    write(TIM6 + 0x10, 0); // seen
+pub fn tick() {
     let number = ENDPOINT.load(Ordering::Relaxed);
     let control = USB1_OTG_HS + 0x900 + number * 0x20;
     let state = read(control);

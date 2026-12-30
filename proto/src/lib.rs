@@ -33,6 +33,7 @@ pub mod instrument;
 pub mod json;
 pub mod kit;
 pub mod limiter;
+pub mod midi;
 pub mod modulation;
 pub mod note_timing;
 pub mod preset;
@@ -162,8 +163,13 @@ pub enum Command {
     Tap(i32, i32),
     /// Turn a knob of the groovebox, counted from 0, by so many steps to the right.
     Turn(usize, i32),
+    /// Bytes as if they came in over MIDI, and how many.
+    Midi([u8; MIDI_BYTES], usize),
     Unknown,
 }
+
+/// The most that one `midi` command takes.
+pub const MIDI_BYTES: usize = 8;
 
 const LINE_MAX: usize = PATH_MAX + 32;
 
@@ -322,7 +328,7 @@ fn with_values(line: &[u8]) -> Option<Command> {
                 .ok()
                 .filter(|percent| *percent <= 100)?,
         ),
-        "press" | "tap" | "turn" => return by_hand(line),
+        "press" | "tap" | "turn" | "midi" => return by_hand(line),
         _ => return None,
     };
     words.next().is_none().then_some(command)
@@ -355,6 +361,9 @@ fn instrument(line: &str) -> Option<Option<Command>> {
 fn by_hand(line: &str) -> Option<Command> {
     let (what, rest) = line.split_once(' ')?;
     let rest = rest.trim_ascii();
+    if what == "midi" {
+        return midi_bytes(rest);
+    }
     if what == "press" {
         let named = |known: &&str| known.eq_ignore_ascii_case(rest);
         return Some(Command::Press(ui::buttons::NAMES.iter().position(named)?));
@@ -372,6 +381,16 @@ fn by_hand(line: &str) -> Option<Command> {
             good.then(|| Command::Turn(first as usize - 1, second))
         }
     }
+}
+
+/// `midi 90 3c 64`: bytes as if they came in over MIDI.
+fn midi_bytes(words: &str) -> Option<Command> {
+    let (mut bytes, mut count) = ([0; MIDI_BYTES], 0);
+    for word in words.split_ascii_whitespace() {
+        *bytes.get_mut(count)? = hex(word, 2)? as u8;
+        count += 1;
+    }
+    (count > 0).then_some(Command::Midi(bytes, count))
 }
 
 fn hex(word: &str, digits: usize) -> Option<u32> {

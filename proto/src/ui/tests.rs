@@ -2116,3 +2116,44 @@ fn a_loop_can_follow_the_tempo_and_has_its_length_on_a_knob() {
     setup.with(|ui, studio| ui.knob(7, 3, studio));
     assert_eq!(setup.project.tracks[0].slots[0].beats, 3);
 }
+
+#[test]
+fn a_midi_keyboard_plays_the_chosen_track_and_records() {
+    use crate::midi::Message;
+    let mut setup = Setup::new();
+    let message = |setup: &mut Setup, message| setup.with(|ui, studio| ui.midi(message, studio));
+    let on = Message::NoteOn {
+        key: 38,
+        velocity: 90,
+    };
+    let off = Message::NoteOff { key: 38 };
+    setup.press(buttons::REC);
+    setup.press(PLAY);
+    message(&mut setup, on);
+    setup.hear(20_000);
+    message(&mut setup, off);
+    let pattern = &setup.project.tracks[0].patterns[0];
+    assert_eq!(pattern.count, 1);
+    assert_eq!((pattern.notes[0].key, pattern.notes[0].velocity), (38, 90));
+    assert!(u32::from(pattern.notes[0].length) >= 2 * STEP);
+
+    // Under the sustain pedal a note goes on until the pedal is let go.
+    setup.project.tracks[0].patterns[0].count = 0;
+    message(&mut setup, Message::Sustain(true));
+    message(&mut setup, on);
+    setup.hear(6_000);
+    message(&mut setup, off);
+    setup.hear(30_000);
+    message(&mut setup, Message::Sustain(false));
+    let note = setup.project.tracks[0].patterns[0].notes[0];
+    assert!(u32::from(note.length) >= 4 * STEP, "{}", note.length);
+
+    // More keys than are kept, then all let go: nothing stays held.
+    for key in 0..40 {
+        message(&mut setup, Message::NoteOn { key, velocity: 1 });
+    }
+    for key in 0..40 {
+        message(&mut setup, Message::NoteOff { key });
+    }
+    assert!(setup.ui.keys_down() == 0);
+}

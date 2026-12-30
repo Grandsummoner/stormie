@@ -17,7 +17,7 @@ global_asm!(
     .rept 68            @ 14 system exceptions and interrupts 0 to 53
     .word fault
     .endr
-    .word usb_audio_tick  @ interrupt 54, TIM6: our only one (usb_audio.rs)
+    .word timer_tick      @ interrupt 54, TIM6: our only one (tick.rs)
     .rept 95            @ interrupts 55 to 149
     .word fault
     .endr

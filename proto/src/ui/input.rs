@@ -246,9 +246,21 @@ impl Ui {
     fn play_pad(&mut self, pad: usize, velocity: u8, studio: &mut Studio) {
         let (track, key) = self.voice(studio.project, pad);
         self.played_half(pad);
+        self.pads[pad] = self.sound(track, key, velocity, studio);
+    }
+
+    /// Start a note of a track, and record it if that is on. What holds it is kept until
+    /// [`Ui::silence`].
+    pub(super) fn sound(
+        &mut self,
+        track: usize,
+        key: u8,
+        velocity: u8,
+        studio: &mut Studio,
+    ) -> Pad {
         self.row_key[track] = key;
         if studio.project.tracks[track].kind == DRUMS {
-            self.chosen[track] = key.saturating_sub(FIRST_PAD);
+            self.chosen[track] = key.saturating_sub(FIRST_PAD).min(PADS as u8 - 1);
         } else if let Some(slot) = studio.project.tracks[track].slot_for(key, velocity) {
             self.chosen[track] = slot as u8;
         }
@@ -263,22 +275,34 @@ impl Ui {
             key,
             velocity,
         );
-        self.pads[pad].sounding = Some((track as u8, key));
-        self.pads[pad].noted = studio.engine.playing().then(|| {
+        let noted = studio.engine.playing().then(|| {
             let now = played::now(studio.engine);
             self.played.down(now, track, key, velocity)
         });
+        let mut recorded = None;
         if self.recording {
             let went_down = studio.engine.ticks();
-            self.pads[pad].recorded = studio
+            recorded = studio
                 .engine
                 .record(studio.project, track, (key, velocity), self.extras.timing())
                 .map(|(pattern, start)| (pattern, start, went_down));
         }
+        Pad {
+            down: true,
+            sounding: Some((track as u8, key)),
+            recorded,
+            noted,
+        }
     }
 
     fn release(&mut self, pad: usize, studio: &mut Studio) {
-        let Some((track, key)) = self.pads[pad].sounding.take() else {
+        let held = core::mem::replace(&mut self.pads[pad], Pad::UP);
+        self.silence(held, studio);
+    }
+
+    /// Let go of a note, and give a recorded one its length.
+    pub(super) fn silence(&mut self, held: Pad, studio: &mut Studio) {
+        let Some((track, key)) = held.sounding else {
             return;
         };
         studio.engine.note_off(
@@ -291,12 +315,11 @@ impl Ui {
             usize::from(track),
             key,
         );
-        let noted = self.pads[pad].noted.take();
-        if let Some(place) = noted.filter(|_| studio.engine.playing()) {
+        if let Some(place) = held.noted.filter(|_| studio.engine.playing()) {
             self.played.up(place, played::now(studio.engine), key);
         }
-        let recorded = self.pads[pad].recorded.take();
-        if let Some((pattern, start, since)) = recorded.filter(|_| studio.engine.playing()) {
+        let recorded = held.recorded.filter(|_| studio.engine.playing());
+        if let Some((pattern, start, since)) = recorded {
             let held = studio.engine.ticks().saturating_sub(since);
             // On the grid, in whole steps.
             let held = match self.extras.timing() {

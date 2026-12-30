@@ -172,3 +172,23 @@ Stock appears on a PC as 368e:000e "bento".
 ## The second chip
 
 SPI1: PG11 clock, PD7 out, PG9 in, PA4 select, all AF5. See [second-chip.md](second-chip.md).
+
+## MIDI
+
+All **Read**, none tried. Stock does MIDI on the M4.
+
+- Four serial ports at 31250 baud, each with a pin in and a pin out:
+
+  | Serial port | Out | In |
+  |---|---|---|
+  | USART6 | PG14 (AF7) | PC7 (AF7) |
+  | USART2 | PD5 (AF7) | PD6 (AF7) |
+  | UART7 | PA15 (AF11) | PB3 (AF11) |
+  | USART1 | PB14 (AF4) | PA10 (AF7) |
+
+- Stock's "MIDI type" setting (A or B) switches the outputs in pairs: either PG14 and PA15
+  drive and PD5 and PB14 are let go, or the other way round. Which pair is which type, and
+  which port is which jack, isn't known.
+- A USB controller goes to the chip's second USB controller (USB2, on PA11 and PA12), as a
+  host. PB15 seems to switch the 5 V that powers it.
+

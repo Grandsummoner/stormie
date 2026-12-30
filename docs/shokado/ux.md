@@ -360,6 +360,19 @@ choices, to be changed where the user dislikes them:
 - Headphones and jacks go on playing. There is no setting: it is there when plugged in.
 - While the sound stops, such as during a save, the computer gets silence too.
 
+## MIDI in
+
+A keyboard or pad controller on the bento's MIDI in plays it (#58). Claude's choices, to be
+changed where the user dislikes them:
+
+- All channels play the chosen track, with velocity, and record like the pads do.
+- A kit's sounds are keys 36 and up (36 is the first), as most controllers' pads send them.
+- The sustain pedal works. Pitch bend, the mod wheel and other controllers do nothing yet.
+- Nothing to set up, and nothing new on the screens.
+
+Not built: a channel for each track, controller knobs, and USB controllers, which need the
+bento to power them. Tried only with bytes sent from a computer, not yet on the jack.
+
 ## Pad lights
 
 "Pad lights" goes from 5 to 100 %. Below 25 % a lit pad used to go dark (#144), as the second
