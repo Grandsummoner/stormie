@@ -55,6 +55,7 @@ pub mod temperature;
 pub mod transition;
 pub mod ui;
 pub mod usb_audio;
+pub mod usb_host;
 pub mod wav;
 pub mod wavetable;
 pub mod when;

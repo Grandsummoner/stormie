@@ -362,16 +362,18 @@ choices, to be changed where the user dislikes them:
 
 ## MIDI in
 
-A keyboard or pad controller on the bento's MIDI in plays it (#58). Claude's choices, to be
-changed where the user dislikes them:
+A keyboard or pad controller plays the bento (#58): a USB one plugged into the bento, or one on
+the MIDI in. Claude's choices, to be changed where the user dislikes them:
 
 - All channels play the chosen track, with velocity, and record like the pads do.
 - A kit's sounds are keys 36 and up (36 is the first), as most controllers' pads send them.
 - The sustain pedal works. Pitch bend, the mod wheel and other controllers do nothing yet.
 - Nothing to set up, and nothing new on the screens.
+- A USB controller is powered while the groovebox is open. One at a time, plugged in
+  directly: hubs don't work, nor controllers that need their own driver.
 
-Not built: a channel for each track, controller knobs, and USB controllers, which need the
-bento to power them. Tried only with bytes sent from a computer, not yet on the jack.
+Not built: a channel for each track, controller knobs. Tried only with bytes sent from a
+computer: not yet with a USB controller or on the jack.
 
 ## Pad lights
 

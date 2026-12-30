@@ -17,7 +17,9 @@ use core::arch::global_asm;
 use crate::clock::Millis;
 use crate::crash;
 use crate::mmio::{read, write};
-use crate::{memory_protection, screen, second_core, sound, tick, usb, usb_audio, watchdog};
+use crate::{
+    memory_protection, screen, second_core, sound, tick, usb, usb_audio, usb_host, watchdog,
+};
 use shokado_proto::{check_image, crc32, Parts, IMAGE_START, LOAD_MAX};
 
 const COPY_ROUTINE: u32 = 0x2400_F000;
@@ -145,6 +147,7 @@ impl Load {
             fast: 0,
         });
         tick::stop();
+        usb_host::power_off();
         usb_audio::stop();
         usb::disconnect(time);
         sound::stop(time);

@@ -516,16 +516,18 @@ fn prepare_backlight() {
     modify(GPIOJ, 0b11 << 12, 0b10 << 12);
 }
 
-/// PLL3: crystal / 2 * 79 / 6.
+/// PLL3: crystal / 2 * 250 = 768 MHz. A 19th of that is the pixel clock, 0.07% slower than
+/// stock's, and a 16th exactly the 48 MHz that the controller's USB port needs (#58), which
+/// stock's settings can't give.
 fn pixel_clock(time: &mut Millis) -> Result<(), &'static str> {
     const ERROR: &str = "the pixel clock doesn't start";
     modify(RCC_CR, PLL3_ON, 0);
     wait(time, RCC_CR, PLL3_READY, 0, ERROR)?;
     modify(RCC_PLLCKSELR, 0x3F << 20, 2 << 20);
-    write(RCC_PLL3DIVR, 0x0501_064E);
+    write(RCC_PLL3DIVR, 0x120F_06F9);
     modify(RCC_PLLCFGR, 0xF00, 0x400);
     write(RCC_PLL3FRACR, 0);
-    modify(RCC_PLLCFGR, 0, 0x100 | 1 << 24);
+    modify(RCC_PLLCFGR, 0, 0x100 | 1 << 23 | 1 << 24);
     modify(RCC_CR, 0, PLL3_ON);
     wait(time, RCC_CR, PLL3_READY, PLL3_READY, ERROR)
 }

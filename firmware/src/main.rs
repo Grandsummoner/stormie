@@ -42,6 +42,7 @@ mod timing;
 mod touch;
 mod usb;
 mod usb_audio;
+mod usb_host;
 mod watchdog;
 
 use core::fmt::Write;
@@ -904,6 +905,20 @@ fn hello(output: &mut Output) {
     }
 }
 
+/// What is plugged into the controller's port.
+fn tell_controller(output: &mut Output, state: usb_host::State) {
+    use usb_host::State;
+    let _ = match state {
+        State::Nothing => output.write_str("# usb midi: nothing plugged in\r\n"),
+        State::Starting => output.write_str("# usb midi: something is there\r\n"),
+        State::Listening(vendor, product) => write!(
+            output,
+            "# usb midi: listening to {vendor:04x}:{product:04x}\r\n"
+        ),
+        State::Unusable(why) => write!(output, "# usb midi: not used, {why}\r\n"),
+    };
+}
+
 /// Facts we can only get from the real device. This only reads.
 fn info(output: &mut Output, report: &Report) {
     if output.dumping() {
@@ -938,6 +953,7 @@ fn info(output: &mut Output, report: &Report) {
         output,
         "# usb audio: {packets} packets, out of step {lost} times\r\n"
     );
+    tell_controller(output, usb_host::state());
     let _ = match second_program(&controls::last().bytes) {
         Some(OUR_SECOND) => write!(output, "# the second chip runs ours\r\n"),
         Some(STOCK_SECOND) => write!(output, "# the second chip runs stock's\r\n"),

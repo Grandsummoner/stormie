@@ -15,7 +15,7 @@ half and a quarter of that. PLL1's Q output is 192 MHz, for the memory and the S
 | PJ4, PG3, PJ8 | high: power for parts of the board. Stock switches them on in this order, 20 ms apart, and off in its sleep mode |
 | PD4 | low: the second chip runs. High: it is held in reset |
 | PI8 | the power button |
-| PB15 | seems to switch the 5 V for USB gear. **Guess** |
+| PB15 | high switches on the 5 V for USB gear, as stock's code uses it. **Read** |
 
 **Read**, except that PJ4, PG3 and PJ8 high with PD4 low works: **Seen**.
 

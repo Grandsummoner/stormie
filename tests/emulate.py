@@ -96,6 +96,11 @@ TIM6 = 0x40001000
 # listen, their four pins and clocks.
 MIDI_PORTS = (0x40004400, 0x40007800, 0x40011000, 0x40011400)
 MIDI_PINS = {"A": [10], "B": [3], "C": [7], "D": [6]}
+# The controller's USB port (usb_host.rs, #58, the user's OK of 2026-12-30): the chip's
+# second USB controller, its clock in AHB1ENR, PA11 and PA12, and PB15, which switches the
+# 5 V for what is plugged in. PB15 may only be high while that controller has its clock.
+USB2, USB2_ON = 0x40080000, 1 << 27
+USB2_PINS = {"A": [11, 12], "B": [15]}
 TICK_TIMER = {TIM6, TIM6 + 0x0C, TIM6 + 0x10, TIM6 + 0x2C}
 TICK_INTERRUPT = (
     {0xE000E104, 0xE000ED04}
@@ -1015,6 +1020,8 @@ class Bento:
         base = addr & ~3
         if USB <= base < USB + 0x40000:
             value = self.usb_read(base - USB)
+        elif base == USB2 + 0x10:
+            value = 1 << 31  # idle, and resets and flushes are over at once
         elif base == SYST_CVR:
             # The same time per read at any speed, so tick is in 64 MHz cycles.
             self.cycles += self.tick * 479_232 // 64_000 if self.fast else self.tick
@@ -1206,6 +1213,9 @@ class Bento:
             if port == GPIOD and (value >> 4 | value >> 20) & 1:
                 self.second_chip.hold(bool(value >> 4 & 1))
                 high &= ~(1 << 4)
+            if port == GPIOB and high == 1 << 15:
+                if self.regs.get(RCC + 0xD8, 0) & USB2_ON:
+                    high = 0
             pins = [p for p in POWER_PINS if p[0] == port and high >> p[1] & 1]
             if self.screen and port == GPIOJ and high == 1 << 5:
                 high = 0  # the panel's reset
@@ -1498,7 +1508,7 @@ def check_writes(b, off=False):
     pins["I"] = pins.get("I", []) + [8]  # the power button, as an input
     rcc |= {0xE8}  # the charger's wires
     pins["B"] = pins.get("B", []) + [6, 7]
-    for port, more in MIDI_PINS.items():
+    for port, more in [*MIDI_PINS.items(), *USB2_PINS.items()]:
         pins[port] = pins.get(port, []) + more
     unexpected = set()
     for a, v, old in peripherals[6:]:
@@ -1549,6 +1559,8 @@ def check_writes(b, off=False):
         if a in TICK_TIMER or a in TICK_INTERRUPT:
             continue
         if any(port <= a < port + 0x2C for port in MIDI_PORTS):
+            continue
+        if USB2 <= a < USB2 + 0x40000 and b.regs.get(RCC + 0xD8, 0) != 0:
             continue
         unexpected.add(f"{a:08x}")
     assert not unexpected, (
@@ -3506,6 +3518,43 @@ def test_engines():
     assert b.restarted and b.worst_feed < 1
 
 
+def test_controller_port():
+    """The second USB port and its 5 V are on while the groovebox is open, and only then."""
+    seen = []
+
+    def session(b):
+        yield from greet(b)
+
+        def ask(line, until):
+            yield from send(b, line + b"\n")
+            return (yield from receive_text(b, until))
+
+        def port():
+            clock = bool(b.regs.get(RCC + 0xD8, 0) & USB2_ON)
+            return clock, bool(b.regs.get(GPIOB + 0x14, 0) >> 15 & 1)
+
+        seen.append(port())
+        b.sound = b.screen = True
+        yield from ask(b"groove", b"# sound started")
+        for _ in range(2000):
+            b.take_in(b.ep_in)
+            yield
+        seen.append(port())
+        yield from ask(b"screen", b"# screen ")
+        for _ in range(2000):
+            b.take_in(b.ep_in)
+            yield
+        seen.append(port())
+        yield from send(b, b"reboot\n")
+        for _ in range(100000):
+            b.take_in(b.ep_in)
+            yield
+
+    b = Bento(session, tick=32_000).run()
+    check_writes(b)
+    assert seen == [(False, False), (True, True), (False, False)], seen
+
+
 def test_picture():
     """The PC pushes buttons and gets what is on the screen, whole, while it plays."""
 
@@ -4083,12 +4132,21 @@ def test_screen_like_stock():
     for reg, mask in [
         (0x28, 0x03F00000),
         (0x2C, 0x01000F00),
-        (0x40, 0xFFFFFFFF),
         (0x44, 0xFFFFFFFF),
     ]:
         assert (b.after.get(RCC + reg, 0) ^ regs.get(RCC + reg, 0)) & mask == 0, (
             f"pixel clock {reg:x}"
         )
+    # Not stock's divider since #58 (the user's OK of 2026-12-30): 3.072 MHz times 250, a
+    # 19th of it for the screen and a 16th, 48 MHz, for the controller's USB port.
+    divider = b.after[RCC + 0x40]
+    times, pixel, usb2 = [
+        (divider >> at & most) + 1 for at, most in ((0, 511), (24, 127), (16, 127))
+    ]
+    vco = 6_144_000 / 2 * times
+    assert vco / usb2 == 48_000_000, vco / usb2
+    assert abs(vco / pixel / 40_448_000 - 1) < 0.001, vco / pixel
+    assert b.after[RCC + 0x2C] >> 23 & 1, "the 48 MHz output is off"
     for reg in (0x2C, 0x28, 0x30):
         assert b.after.get(TIM8 + reg, 0) == regs.get(TIM8 + reg, 0), (
             f"backlight timer {reg:x}"

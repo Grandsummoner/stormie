@@ -28,6 +28,7 @@ use crate::temperature;
 use crate::timing::{self, Part};
 use crate::touch::Touch;
 use crate::usb_audio;
+use crate::usb_host;
 use crate::watchdog;
 use crate::{files, groove, load, screen, start, status, streams, Fingers, Output, Panel, Report};
 
@@ -78,8 +79,9 @@ pub struct App {
     /// When the chip's temperature was last told.
     told_heat: u32,
     beeps: Beeps,
-    /// One for each MIDI input, and one for the bytes that the PC sends.
-    midi: [Parser; midi::PORTS + 1],
+    /// One for each MIDI input, one for the bytes that the PC sends, and the last one for
+    /// the controller's USB port.
+    midi: [Parser; midi::PORTS + 2],
     listing: Option<files::Listing>,
     streams: Option<streams::Test>,
     playing: Option<files::Playing>,
@@ -158,7 +160,7 @@ impl App {
             told_load: 0,
             told_heat: 0,
             beeps: Beeps::new(0),
-            midi: [Parser::NEW; midi::PORTS + 1],
+            midi: [Parser::NEW; midi::PORTS + 2],
             listing: None,
             streams: None,
             playing: None,
@@ -509,6 +511,25 @@ impl App {
         }
     }
 
+    /// The controller on the second USB port, powered while the groovebox is open.
+    fn run_controller(&mut self, time: &mut Millis, output: &mut Output, now: u32) {
+        // A packet of USB MIDI has no more bytes of MIDI than this.
+        let mut bytes = [0; usb_host::PACKET / 4 * 3];
+        let mut count = 0;
+        let changed = usb_host::run(self.groove.is_some(), time, now, &mut |byte| {
+            if let Some(place) = bytes.get_mut(count) {
+                *place = byte;
+                count += 1;
+            }
+        });
+        for &byte in &bytes[..count] {
+            self.midi_byte(midi::PORTS + 1, byte);
+        }
+        if let Some(state) = changed.filter(|_| !output.dumping()) {
+            crate::tell_controller(output, state);
+        }
+    }
+
     /// Bytes from the PC, as if they came in over MIDI.
     fn midi_by_hand(&mut self, bytes: &[u8], output: &mut Output) {
         for &byte in bytes {
@@ -699,6 +720,7 @@ impl App {
         self.run_touch(time, output, now);
         self.run_controls(time, output, now);
         self.run_midi();
+        self.run_controller(time, output, now);
         self.run_sound(output, now);
         self.run_stream(time, output, now);
         self.run_screens(time, output, now);

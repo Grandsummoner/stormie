@@ -60,6 +60,9 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
   Since 2026-12-28 (#37) it may also be asked for while off with USB power, where it takes
   effect when that goes. It must then be taken back (the same register, low four bits `0000`)
   before anything turns the bento on, and at every start.
+- USB MIDI controller (allowed on 2026-12-30): PB15 high powers what is plugged into the
+  second USB port, only while the groovebox is open. `firmware/src/usb_host.rs`. No other
+  write to power or charging hardware goes with it.
 - The audio chip shares its two wires (I2C1) with the charger. The user allowed on
   2026-12-22 to send the audio chip its six settings over them, and on 2026-12-28 to change the
   last one from stock's (0x52 = 70, its unused inputs asleep), and to put its outputs to sleep
@@ -220,6 +223,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Built on 2026-12-29 with the user away, for #142, #143, #128, #107, #127, #33, #70, #97 and #88: previews heard despite solo, no stutter when moving on from one, volumes saved, long folders read in parts, waveform zoom, projects as JSON, stem export, the Fault knob and the random idea | **Not tried on a bento**, only in the tests and the emulator. Projects saved before no longer open |
 | USB sound to the computer, eight channels (#76), build of `usb-audio` loaded over USB | **Works** on a Linux PC, 2026-12-29: recorded with `arecord`, a loop came out the same to the sample every round, and matched its exported stems at full level. The serial port went on working, 8 opens and a killed recorder did no harm. The interrupt takes 3.5% of the processor while recording, 0.1% otherwise. Nobody listened. Not tried: Windows, macOS, iPad, another cable or port, from the flashed build. `tests/emulate.py` accepts the timer and the interrupt controller since 2026-12-30, as the user allowed |
 | MIDI in (#58), build of `midi` loaded over USB | **Works from the computer only**, 2026-12-29: bytes sent with `tools/shokado.py midi` played and recorded notes, velocity, sustain pedal and running status right. Nothing stray on the four inputs with nothing plugged in. **The MIDI jack itself hasn't been tried**: which pins it is on is only read from stock |
+| USB MIDI controller plugged into the bento (#58), build of `midi` loaded over USB | **Not tried with a controller**, 2026-12-30. With nothing plugged in the port reports that, and the screen looks normal with the changed pixel clock (reported by the user). Logic tested on the PC against a made-up keyboard, the register code not at all |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -339,6 +343,9 @@ Once per clone: `git config core.hooksPath tools/githooks`,
 - `firmware/`: runs on the bento. `start.rs` has the first instructions.
 - `firmware/src/app.rs`: what the program does between USB messages: screen, touch, sound,
   controls and the groovebox. `main.rs` handles USB and the PC's commands.
+- `firmware/src/usb_host.rs`: the second USB port, for a controller. What is said to it is in
+  `proto/src/usb_host.rs`. Its 48 MHz come from the screen's PLL, so the pixel clock is
+  0.07% below stock's (the user's OK, 2026-12-30).
 - `firmware/src/screen.rs`: the screen. `tests/stock_screen.py` records what stock's own
   code does, and `emulate.py` compares ours with it write by write.
 - `firmware/src/sdram.rs`: the 128 MB memory at C0000000, with its test. Set up like stock,
