@@ -2,6 +2,7 @@
 //! only for [`Volume::save`].
 
 use crate::card::{filesystem, first_partition, Block, Filesystem, BLOCK};
+use core::cell::Cell;
 
 mod write;
 pub use write::{DiskWrite, SAVE_NAME_MAX};
@@ -15,7 +16,7 @@ pub trait Disk {
     fn read(&mut self, block: u32) -> Result<&Block, Error>;
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct Volume {
     /// These four count blocks from the start of the card.
     start: u32,
@@ -26,6 +27,10 @@ pub struct Volume {
     clusters: u32,
     blocks_per_cluster: u32,
     root: u32,
+    /// Where the last file was found: its folder's first cluster, and the place after it.
+    /// Samples are mostly asked for in the order they are in, so the search goes on from
+    /// there instead of going through a long folder again for each (#156).
+    last: Cell<Option<(u32, Folder)>>,
 }
 
 /// A file or a folder.
@@ -170,6 +175,7 @@ impl Volume {
             clusters,
             blocks_per_cluster,
             root: le32(boot, 96),
+            last: Cell::new(None),
         };
         // The table needs 4 bytes for each cluster.
         if u64::from(fat_len) * (BLOCK as u64 / 4) < u64::from(clusters) + 2 {
@@ -303,22 +309,46 @@ impl Volume {
     /// Capitals only don't matter for A to Z.
     pub fn find(&self, disk: &mut impl Disk, path: &str) -> Result<Option<Entry>, Error> {
         let mut found: Option<Entry> = None;
-        let mut name = Name::new();
-        for part in path.split('/').filter(|part| !part.is_empty()) {
-            let mut folder = match &found {
-                None => self.root(),
-                Some(entry) => self.open(entry)?,
+        let mut parts = path.split('/').filter(|part| !part.is_empty()).peekable();
+        while let Some(part) = parts.next() {
+            // The folders on the way are short lists, and keep nothing.
+            let file = parts.peek().is_none();
+            let (first, folder) = match &found {
+                None => (self.root, self.root()),
+                Some(entry) => (entry.first, self.open(entry)?),
             };
-            loop {
-                let entry = self.next(disk, &mut folder, &mut name)?;
-                let entry = entry.ok_or(NOT_FOUND)?;
-                if name.as_str().eq_ignore_ascii_case(part) {
-                    found = Some(entry);
-                    break;
-                }
+            let on = self.last.get().filter(|(of, _)| file && *of == first);
+            let mut hit = match on {
+                Some((_, place)) => self.search(disk, place, part)?,
+                None => None,
+            };
+            // Not after the last one: it is before it, or not there at all.
+            if hit.is_none() {
+                hit = self.search(disk, folder, part)?;
             }
+            let (entry, after) = hit.ok_or(NOT_FOUND)?;
+            if file {
+                self.last.set(Some((first, after)));
+            }
+            found = Some(entry);
         }
         Ok(found)
+    }
+
+    /// The entry called `name` from this place in a folder on, and the place after it.
+    fn search(
+        &self,
+        disk: &mut impl Disk,
+        mut folder: Folder,
+        wanted: &str,
+    ) -> Result<Option<(Entry, Folder)>, Error> {
+        let mut name = Name::new();
+        while let Some(entry) = self.next(disk, &mut folder, &mut name)? {
+            if name.as_str().eq_ignore_ascii_case(wanted) {
+                return Ok(Some((entry, folder)));
+            }
+        }
+        Ok(None)
     }
 
     /// The folder at `path`, opened. None if there is no such folder.

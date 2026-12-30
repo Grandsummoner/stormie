@@ -283,8 +283,11 @@ pub fn load_head(
     };
     let bytes = wav.data + moments as usize * wav.sample.bytes() * usize::from(wav.channels);
     let blocks = (bytes.div_ceil(BLOCK) as u32).min(total);
-    // Safe: as above.
-    unsafe { files::read_blocks(card, time, runs, 0, blocks, FILE)? };
+    if blocks > START_BLOCKS {
+        let to = FILE + START_BLOCKS * BLOCK as u32;
+        // Safe: as above. The blocks before these are there already.
+        unsafe { files::read_blocks(card, time, runs, START_BLOCKS, blocks - START_BLOCKS, to)? };
+    }
     let file = memory(FILE, bytes.min(size));
     // A sampler's markers are usually behind the samples.
     let mut markers = sample::find_markers(file, 12);

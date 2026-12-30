@@ -866,3 +866,43 @@ fn power_going_while_deleting_keeps_the_others() {
         }
     }
 }
+
+/// A card that counts what is read from it.
+struct Counted<'a>(&'a Ram, usize, u32);
+
+impl Disk for Counted<'_> {
+    fn read(&mut self, block: u32) -> Result<&Block, Error> {
+        // As the card's reader does, which keeps the last block.
+        self.1 += usize::from(block != self.2);
+        self.2 = block;
+        let at = block as usize * BLOCK;
+        let data = self.0.data.get(at..at + BLOCK).ok_or("no such block")?;
+        Ok(data.try_into().unwrap())
+    }
+}
+
+#[test]
+fn files_of_a_long_folder_are_found_from_the_last_one_on() {
+    let mut card = card("long", 16, "4K");
+    let names: Vec<String> = (0..200).map(|n| format!("Sample {n:03}.wav")).collect();
+    for name in &names {
+        save(&mut card, "/Kits", name, b"x").unwrap();
+    }
+    let volume = Volume::mount(&mut card).unwrap();
+    let find = |disk: &mut Counted, name: &str| {
+        let found = volume.find(disk, &format!("/Kits/{name}"));
+        found.map(|entry| entry.map(|entry| entry.size))
+    };
+    let mut disk = Counted(&card, 0, u32::MAX);
+    for name in &names {
+        assert_eq!(find(&mut disk, name), Ok(Some(1)));
+    }
+    let in_order = disk.1;
+    assert!(in_order < 5 * names.len(), "{in_order} blocks read");
+    // Any other order, and what isn't there, is found or missed all the same.
+    for name in names.iter().rev().step_by(7) {
+        assert_eq!(find(&mut disk, name), Ok(Some(1)));
+    }
+    assert_eq!(find(&mut disk, "no.wav"), Err(NOT_FOUND));
+    assert_eq!(find(&mut disk, &names[100]), Ok(Some(1)));
+}

@@ -39,7 +39,7 @@ struct Own {
 }
 
 /// How far loading what is wanted has come.
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone)]
 enum Step {
     /// Not begun: the highlight may still move on.
     #[default]
@@ -50,7 +50,7 @@ enum Step {
     Over,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Sounds {
     volume: Volume,
     /// How long the preset's text is, at [`TEXT`].
@@ -232,7 +232,7 @@ impl Session {
             Ok(card) => card,
             Err(why) => return self.preview_failed(why, say),
         };
-        let done = match self.trying.step {
+        let done = match self.trying.step.clone() {
             Step::Rest if self.browser.samples() => self.try_sample(time, &card, say),
             Step::Rest => self.begin_preview(time, &card),
             Step::Sounds(sounds) => self.load_sounds(time, &card, sounds, say),
