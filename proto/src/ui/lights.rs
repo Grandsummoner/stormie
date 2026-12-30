@@ -61,6 +61,7 @@ impl Ui {
             on(exists, if pad == self.scene { WHITE } else { DIM_PAD })
         };
         match self.page {
+            Page::Fx if self.effect_slot() == TRACKS => 0,
             Page::Mixer if top => on(self.muted >> column & 1 == 0, TRACK_COLORS[column]),
             Page::Mixer => on(self.soloed >> column & 1 != 0, AMBER),
             Page::Tracks | Page::Inst | Page::Seq | Page::Fx => {

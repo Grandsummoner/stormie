@@ -2521,7 +2521,10 @@ impl Engine {
                 None => state.run(insert, project.tempo, block, line),
             }
         }
-        self.eqs[place].run(project.sends.eq[place], block);
+        // The master has none for now (#176).
+        if place < TRACKS {
+            self.eqs[place].run(project.sends.eq[place], block);
+        }
     }
 
     /// Each moment counts tempo times ticks per beat, and a minute of moments is one tick.

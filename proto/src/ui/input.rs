@@ -246,6 +246,7 @@ impl Ui {
             Page::Launch if pad < PATTERNS => studio.engine.queue(self.track, pad),
             Page::Scene => self.launch_scene(pad, studio),
             Page::Song => arrange::add_part(self, studio.project, pad),
+            Page::Fx if self.effect_slot() == TRACKS => {}
             Page::Tracks | Page::Inst | Page::Seq | Page::Fx => {
                 self.play_pad(pad, velocity, studio)
             }
@@ -389,6 +390,7 @@ impl Ui {
     pub fn touch_move(&mut self, x: i32, y: i32, studio: &mut Studio) {
         self.used();
         self.drag_roll((x, y), studio);
+        self.drag_fader(y, studio.project);
         self.draw_on_lane((x, y), studio);
     }
 
@@ -398,6 +400,7 @@ impl Ui {
         self.release_roll(studio);
         self.drop_stray_moves(studio);
         self.pencil = None;
+        self.fader = None;
     }
 
     /// One shot, gate, loop and round again, for the chosen sound.
@@ -428,7 +431,7 @@ impl Ui {
             Tap::Split => self.toggle_split(),
             Tap::Mute(track) => self.toggle_mute(usize::from(track), studio.project),
             Tap::Solo(track) => self.toggle_solo(usize::from(track), studio.project),
-            Tap::MixRow(row) => self.mix_row = row,
+            Tap::MixRow(row) => self.take_fader(row, at, studio.project),
             Tap::Slot(slot) => self.chosen[self.track] = slot,
             Tap::Voicing(voicing) => studio.project.tracks[self.track].voicing = voicing,
             Tap::Filter(kind) => self.choose_filter(kind, studio.project),
@@ -747,6 +750,55 @@ impl Ui {
             TRACKS
         } else {
             self.track
+        }
+    }
+}
+
+/// What a finger holds on the Mixer: a track's volume, or one of the bands of its EQ.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Fader {
+    track: usize,
+    band: Option<usize>,
+    /// Where the finger went down, and what the setting was then.
+    from: (i32, i32),
+}
+
+impl Ui {
+    /// Choose what the knobs turn, and take hold of the one under the finger (#176).
+    fn take_fader(&mut self, row: u8, (x, y): (i32, i32), project: &Project) {
+        self.mix_row = row;
+        let track = (x / crate::ui::draw::COLUMN).clamp(0, TRACKS as i32 - 1) as usize;
+        let band = match (self.shown_tab(project), row) {
+            (0, 0) => None,
+            (EQ_TAB, 5..=7) => Some(usize::from(row - 5)),
+            _ => return,
+        };
+        let value = band.map_or_else(
+            || i32::from(project.tracks[track].volume),
+            |band| i32::from(project.sends.eq[track][band]),
+        );
+        self.fader = Some(Fader {
+            track,
+            band,
+            from: (y, value),
+        });
+    }
+
+    /// Up is more. It moves from where it was, so a touch alone changes nothing.
+    fn drag_fader(&mut self, y: i32, project: &mut Project) {
+        let Some(Fader {
+            track,
+            band,
+            from: (from_y, value),
+        }) = self.fader
+        else {
+            return;
+        };
+        let up = from_y - y;
+        match band {
+            // The fader is 250 pixels long.
+            None => project.tracks[track].volume = (value + up * 200 / 250).clamp(0, 200) as u8,
+            Some(band) => project.sends.eq[track][band] = (value + up).clamp(-100, 100) as i8,
         }
     }
 }

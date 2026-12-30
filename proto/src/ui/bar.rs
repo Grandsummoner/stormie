@@ -84,7 +84,7 @@ impl Ui {
     #[inline(never)] // its own frame: drawing is deep in the stack
     pub(super) fn draw_bar(&mut self, canvas: &mut Canvas, studio: &Studio) {
         canvas.fill(Rect::new(0, BOTTOM, WIDTH as i32, 40), BAR_FILL);
-        let tabs_at = if self.about_one_track(studio.project) {
+        let tabs_at = if self.about_one_track() {
             self.draw_track(canvas, studio);
             AFTER_TRACK
         } else {
@@ -102,10 +102,10 @@ impl Ui {
         }
     }
 
-    fn about_one_track(&self, project: &Project) -> bool {
+    fn about_one_track(&self) -> bool {
         match self.page {
             Page::Tracks | Page::Inst | Page::Seq | Page::Launch => true,
-            Page::Fx => self.shown_tab(project) == 0,
+            // The FX page has the tracks as big buttons, or is about the master.
             _ => false,
         }
     }

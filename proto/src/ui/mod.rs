@@ -203,10 +203,12 @@ const MOD_TAB: usize = 5;
 const LFO_TAB: usize = 6;
 /// The tab of Proj with the bento's settings.
 const SYSTEM_TAB: usize = 1;
-/// The Mixer's tab for the reverb, the delay and the master.
-const MASTER_TAB: usize = 2;
 /// The Mixer's tab for low, mid and high (#169).
-const EQ_TAB: usize = 3;
+const EQ_TAB: usize = 1;
+/// The Mixer's tab for what the tracks send.
+const SENDS_TAB: usize = 2;
+/// The Mixer's tab for the reverb, the delay and the master.
+const MASTER_TAB: usize = 3;
 /// The tab of Proj that shows how busy the bento is.
 const MONITOR_TAB: usize = 2;
 
@@ -623,6 +625,8 @@ pub struct Ui {
     moving: Option<modulate::Moving>,
     /// The lane a finger is drawing on, and the point it was at last.
     pencil: Option<(usize, Option<u16>)>,
+    /// The fader or knob of the Mixer that a finger is on.
+    fader: Option<input::Fader>,
     /// What Seq shows: 0 the notes, then a lane or the velocities (#145).
     lane_row: u8,
     /// The last tap on a note: when, and which.
@@ -753,6 +757,7 @@ unsafe fn write_own(at: *mut Ui) {
         mod_row: 0,
         moving: None,
         pencil: None,
+        fader: None,
         lane_row: 0,
         last_tap: None,
         muted: 0,

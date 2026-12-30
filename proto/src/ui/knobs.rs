@@ -220,17 +220,17 @@ impl Ui {
                 SceneKeeps(1),
                 SceneKeeps(2),
             ]),
-            (Page::Mixer, tab @ (0 | 1)) => tracks(match self.shown_row(tab) {
+            (Page::Mixer, tab @ (0 | SENDS_TAB)) => tracks(match self.shown_row(tab) {
                 0 => TrackVolume,
                 1 => TrackPan,
                 2 => TrackSend,
                 3 => TrackDelay,
                 _ => TrackFault,
             }),
-            (Page::Mixer, EQ_TAB) => match self.shown_row(EQ_TAB) {
-                8 => row(&[Band(8, 0), Band(8, 1), Band(8, 2)]),
-                band => core::array::from_fn(|n| Band(n as u8, band - 5)),
-            },
+            (Page::Mixer, EQ_TAB) => {
+                let band = self.shown_row(EQ_TAB) - 5;
+                core::array::from_fn(|n| Band(n as u8, band))
+            }
             (Page::Mixer, _) => row(&[
                 Return(0),
                 Return(1),

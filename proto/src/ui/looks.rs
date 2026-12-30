@@ -135,9 +135,9 @@ impl Ui {
             Page::Inst => self.look(project, self.track).tabs(),
             Page::Mixer => &[
                 ("Tracks", 0),
-                ("Sends", 1),
-                ("Master", MASTER_TAB),
                 ("EQ", EQ_TAB),
+                ("Sends", SENDS_TAB),
+                ("Master", MASTER_TAB),
             ],
             Page::Proj => &[
                 ("Project", 0),
