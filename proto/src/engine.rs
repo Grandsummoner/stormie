@@ -825,8 +825,6 @@ impl Voice {
             let (places, most): (&[usize], f32) = match track.kind {
                 WAVETABLE => (&[FIRST_WAVE, SECOND_WAVE], 1000.0),
                 RINGS => (&[POSITION_OF_STRIKE], 100.0),
-                // Its timbre is moved where it is made.
-                PLAITS => (&[], 0.0),
                 _ => (&[POSITION], 1000.0),
             };
             for &place in places {
@@ -834,9 +832,7 @@ impl Voice {
                 own[place] = at.clamp(0.0, most) as u16;
             }
         }
-        if track.kind == PLAITS {
-            made.plaits[number].render(&own, (step, moved.shape), raw);
-        } else if track.kind == WAVETABLE {
+        if track.kind == WAVETABLE {
             let second = &track.slots[1];
             let tables = [slot, second].map(|slot| waves_of(source, slot));
             let apart = libm::exp2f(f32::from(second.tune - slot.tune) / 1200.0);
@@ -993,7 +989,6 @@ struct Made {
     clouds: Clouds<VOICES>,
     oscillators: [Oscillators; VOICES],
     rings: Rings,
-    plaits: [plaits::Notes; VOICES],
 }
 
 impl Made {
@@ -1001,7 +996,6 @@ impl Made {
         clouds: Clouds::NEW,
         oscillators: [Oscillators::NEW; VOICES],
         rings: Rings::NEW,
-        plaits: [plaits::Notes::NEW; VOICES],
     };
 }
 
@@ -1010,13 +1004,12 @@ impl Made {
     fn begin(&mut self, number: usize) {
         self.clouds.begin(number);
         self.oscillators[number] = Oscillators::NEW;
-        self.plaits[number].begin();
     }
 }
 
 /// Whether the engine makes the sound of this kind of track itself, not only plays samples.
 fn is_made(kind: u8) -> bool {
-    matches!(kind, GRANULAR | WAVETABLE | RINGS | PLAITS)
+    matches!(kind, GRANULAR | WAVETABLE | RINGS)
 }
 
 fn sample_of(source: &Source, slot: &Slot) -> Option<SampleInfo> {
@@ -1108,7 +1101,7 @@ struct Struck {
 /// unless that would click.
 fn attack_of(slot: &Slot, kind: u8, starts_inside: bool) -> f32 {
     // Starting in the middle of a sample would click, and so would a wave.
-    let would_click = starts_inside || kind == WAVETABLE || kind == PLAITS;
+    let would_click = starts_inside || kind == WAVETABLE;
     match slot.attack {
         0 if would_click => 1.0 / 48.0,
         0 => 1.0,
@@ -1176,7 +1169,7 @@ fn speed(source: &Source, kind: u8, slot: &Slot, key: u8) -> u64 {
     if kind == RINGS {
         return rings::speed(key, slot.tune);
     }
-    if kind == WAVETABLE || is_synth(kind) {
+    if kind == WAVETABLE {
         return wavetable::speed(f32::from(key) + f32::from(slot.tune) / 100.0);
     }
     // Pads play their sample as it is, whatever their note.
@@ -1218,7 +1211,6 @@ impl Lane {
 }
 
 mod modulate;
-mod plaits;
 mod play;
 mod repeats;
 mod stretched;

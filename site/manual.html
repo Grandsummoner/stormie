@@ -26,7 +26,7 @@
 <li><a href="#idea">How a song is built</a></li>
 <li><a href="#start">Your first pattern</a></li>
 <li><a href="#tracks">Tracks</a></li>
-<li><a href="#inst">Inst</a><ul><li><a href="#kit">Drum kit</a></li><li><a href="#multisample">Multisample</a></li><li><a href="#sampler">Sampler</a></li><li><a href="#granular">Granular</a></li><li><a href="#wavetable">Wavetable</a></li><li><a href="#resonator">Resonator</a></li><li><a href="#plaits">Plaits</a></li><li><a href="#shape">Envelope and Filter</a></li><li><a href="#mod">Modulation</a></li><li><a href="#samples">Your own samples</a></li><li><a href="#play">Play</a></li><li><a href="#presets">Presets</a></li></ul></li>
+<li><a href="#inst">Inst</a><ul><li><a href="#kit">Drum kit</a></li><li><a href="#multisample">Multisample</a></li><li><a href="#sampler">Sampler</a></li><li><a href="#granular">Granular</a></li><li><a href="#wavetable">Wavetable</a></li><li><a href="#resonator">Resonator</a></li><li><a href="#shape">Envelope and Filter</a></li><li><a href="#mod">Modulation</a></li><li><a href="#samples">Your own samples</a></li><li><a href="#play">Play</a></li><li><a href="#presets">Presets</a></li></ul></li>
 <li><a href="#notes">Seq</a><ul><li><a href="#variation">Variation</a></li><li><a href="#glitch">Glitch</a></li></ul></li>
 <li><a href="#launch">Launch</a></li>
 <li><a href="#scene">Scene</a></li>
@@ -75,7 +75,7 @@ and mutes. When a step changes what a knob of the open page sets, the knob row o
 <section id="idea">
 <h2>How a song is built</h2>
 <ul>
-  <li>A <strong>project</strong> has 8 tracks. Each is a drum kit, multisample, sampler, granular, wavetable, resonator or Plaits synth.</li>
+  <li>A <strong>project</strong> has 8 tracks. Each is a drum kit, multisample, sampler, granular, wavetable or resonator.</li>
   <li>Each track has 8 <strong>patterns</strong>, A to H, of up to 32 bars.</li>
   <li>A <strong>scene</strong> picks one pattern for each track and remembers the mix. There are 16.</li>
   <li>A <strong>song</strong> is a list of up to 32 scenes in order, each with a number of repeats.</li>
@@ -176,20 +176,6 @@ Brightness, Ring (how long it sounds) and Position (where it is struck), then pi
 how far apart a plate's tones are, the second string's interval, or how stiff the string is.</p>
 <p>Four notes ring at once, over all resonator tracks. It isn't tried on a bento yet.</p>
 
-<h3 id="plaits">Plaits</h3>
-<p>A synth that needs no samples, with models from Mutable Instruments Plaits. To make one on any track: ☰,
-<strong>Plaits synth</strong>. Tap a model, or turn knob 1. It has not been tried on a bento yet.</p>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Model</li><li>Harmonics</li><li>Timbre</li><li>Morph</li><li>Second out</li><li>Attack</li><li>Release</li><li>Cutoff</li></ol>
-<table>
-<tr><th>Model</th><th>Harmonics</th><th>Timbre</th><th>Morph</th><th>Second out</th></tr>
-<tr><td>Analog</td><td>how far apart the two oscillators are</td><td>shape of the first</td><td>shape of the second</td><td>the first with a synced one</td></tr>
-<tr><td>Shaper</td><td>waveshaper</td><td>wavefolder</td><td>slant of the wave</td><td>a sine that gains overtones with timbre</td></tr>
-<tr><td>FM</td><td>ratio of the two</td><td>how much modulation</td><td>feedback, none in the middle</td><td>a sine an octave down</td></tr>
-<tr><td>Formant</td><td>distance of the second formant</td><td>pitch of the formants</td><td>shape of each burst</td><td>one formant alone</td></tr>
-<tr><td>Additive</td><td>bumps in the spectrum</td><td>which harmonics</td><td>how many</td><td>organ harmonics</td></tr>
-<tr><td>Noise</td><td>low pass to high pass</td><td>how fast the noise changes</td><td>resonance</td><td>band pass</td></tr>
-</table>
-<p>A Plaits sound can't be saved as a preset yet. It is saved with the project.</p>
 <h3 id="shape">Envelope and Filter</h3>
 <p>For a drum kit these belong to the chosen sound, for any other track to all of it. The filter is off, low pass,
 high pass or band pass.</p>
@@ -496,7 +482,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
 </div>
 
 <footer>
-  <p>Shokado is free software under the GPL, version 3 or later. It has parts of Mutable Instruments Clouds, Rings and Plaits
+  <p>Shokado is free software under the GPL, version 3 or later. It has parts of Mutable Instruments Clouds and Rings
   (MIT) and of Chris Johnson's Airwindows
   (MIT). The font is Barlow Semi Condensed (<a href="fonts/OFL.txt">OFL</a>).
   <a href="https://github.com/blablack/shokado-firmware/blob/main/THIRD-PARTY-LICENSES.txt">All licences</a>.</p>

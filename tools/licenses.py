@@ -78,7 +78,6 @@ def collected():
     clipper = notice("proto/src/clipper.rs", "SOFTWARE.")
     works = [("The grains of Mutable Instruments Clouds (MIT)", clouds)]
     works += [("The resonator of Mutable Instruments Rings (MIT)", notice("proto/src/rings.rs", "THE SOFTWARE."))]
-    works += [("The models of Mutable Instruments Plaits (MIT)", notice("proto/src/engine/plaits.rs", "THE SOFTWARE."))]
     works += [("The clipper of Airwindows ClipOnly3 (MIT)", clipper)]
     works += [("The EQ of Airwindows SmoothEQ3 (MIT)", notice("proto/src/eq.rs", "SOFTWARE."))]
     works += [("The filters of Airwindows ZLowpass2, ZHighpass2 and ZBandpass2 (MIT)", notice("proto/src/sampler_filter.rs", "SOFTWARE."))]

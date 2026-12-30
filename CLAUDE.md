@@ -9,8 +9,7 @@ stability, performance and features.
 
 GPL-3.0-or-later, chosen by the user on 2026-12-23. Code from other GPL-3 compatible projects,
 such as the Deluge firmware, may be used: keep their copyright notices and say where it came
-from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), models of
-Mutable Instruments Plaits (MIT, `proto/src/engine/plaits.rs`), and from
+from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), and from
 Chris Johnson's Airwindows (MIT) the clipper of ClipOnly3 (`proto/src/clipper.rs`) and the EQ of
 SmoothEQ3 (`proto/src/eq.rs`), and the filters of ZLowpass2, ZHighpass2 and ZBandpass2
 (`proto/src/sampler_filter.rs`), TapeHack2 and Flutter2 (`proto/src/tape.rs`), and Point and
@@ -250,7 +249,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Delete on the Load screen (#110), build of `midi` loaded over USB | **Works**, 2026-12-30, driven from the PC: two test projects deleted, one of them the open one. It became "New project", `system.json` forgot it, `fsck.exfat` found nothing new and the other files were as before. Not tried by hand. The list shows the first 16 projects only |
 | Speed changes of 2026-12-30 (#148 to #157, without #146 and #147), in the tests only | **Not tried on a bento.** Emulator run of #148 and before with #147 in: 47 passed, 7 failed; not rerun complete since #147 was taken out. The emulator's 4 KB of spare stack is already missed by `test_recovery` without these changes |
 | The Resonator track (#173), build of `all-issues` (54ca64d) loaded over USB | **Works**, reported 2026-12-30: "Resonator is nice". Which models were played isn't known, and its time isn't measured |
-| The Plaits track (#174), same build | Sounds, but **"very atonal"**, reported 2026-12-30. A new track had Analog's second oscillator 11.46 semitones below the first. Changed in b89e589 to start at unison, not listened to yet |
+| The Plaits track (#174), same build | Sounds, but **"very atonal"**, reported 2026-12-30. A new track had Analog's second oscillator 11.46 semitones below the first. Changed in b89e589 to start at unison. Taken out again the same day: the user chose to drop Plaits, as its raw models need a lot of effects to be something |
 | Saving many blocks at once (#146), build of `all-issues` (12f739a) loaded over USB, driven from the PC | **Works**, 2026-12-30: files of 4 and 3 MB written (the second replacing the first) and read back the same. A project saved, saved over, and reopened with none missing (238 samples). `fsck.exfat -n` on a PC afterwards: clean, reported the same day. Not tried: saving while something plays, resampling and stem export |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called

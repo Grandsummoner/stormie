@@ -1451,24 +1451,6 @@ fn a_wavetable_track_plays_in_tune_and_glides() {
     assert_eq!(loudest(&setup.hear(500)[100..]), 0.0);
 }
 
-#[test]
-fn a_plaits_track_plays_without_a_sample() {
-    let mut setup = Setup::keys(POLY, 0);
-    let track = &mut setup.project.tracks[0];
-    (track.kind, track.own) = (PLAITS, instrument::usual(PLAITS));
-    track.slots.fill(Slot::EMPTY);
-    track.slots[0] = Slot::SYNTH;
-    setup.on(57);
-    setup.on(69);
-    let heard = setup.hear(24_000);
-    assert_eq!(setup.sounding(), 2);
-    assert!(loudest(&heard) > 0.1 && loudest(&heard) <= 1.0);
-    setup.off(57);
-    setup.off(69);
-    setup.hear(48_000);
-    assert_eq!(setup.sounding(), 0);
-}
-
 /// A track of keys, played in these ways.
 fn played(change: impl FnOnce(&mut Play)) -> Setup {
     let mut setup = Setup::keys(POLY, 0);

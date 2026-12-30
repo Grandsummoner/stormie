@@ -347,16 +347,6 @@ impl Ui {
                 Gain,
                 SoundPan,
             ],
-            Look::Plaits => [
-                Own(MODEL as u8),
-                Own(HARMONICS as u8),
-                Own(TIMBRE as u8),
-                Own(MORPH as u8),
-                Own(AUX as u8),
-                Attack,
-                Release,
-                Cutoff,
-            ],
             Look::Wavetable => [
                 Own(FIRST_WAVE as u8),
                 Own(SECOND_WAVE as u8),
@@ -1059,11 +1049,6 @@ impl Ui {
             (RINGS, BRIGHTNESS) => "Brightness",
             (RINGS, DAMPING) => "Ring",
             (RINGS, POSITION_OF_STRIKE) => "Position",
-            (PLAITS, MODEL) => "Model",
-            (PLAITS, HARMONICS) => "Harmonics",
-            (PLAITS, TIMBRE) => "Timbre",
-            (PLAITS, MORPH) => "Morph",
-            (PLAITS, _) => "Second out",
             _ => "Spread",
         };
         let shown = match (track.kind, at) {
@@ -1072,10 +1057,6 @@ impl Ui {
                 let model = usize::from(value.min(rings::STRING));
                 text(format_args!("{}", rings::MODELS[model]))
             }
-            (PLAITS, MODEL) => text(format_args!(
-                "{}",
-                MODELS[usize::from(value) % MODELS.len()]
-            )),
             (GRANULAR, POSITION) | (WAVETABLE, FIRST_WAVE | SECOND_WAVE) => {
                 text(format_args!("{}.{} %", value / 10, value % 10))
             }

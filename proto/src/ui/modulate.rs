@@ -58,8 +58,7 @@ impl Ui {
                     && (n == instrument::FIRST_WAVE || n == instrument::SECOND_WAVE);
                 let grains = kind == GRANULAR && n == instrument::POSITION;
                 let struck = kind == RINGS && n == instrument::POSITION_OF_STRIKE;
-                let timbre = kind == PLAITS && n == instrument::TIMBRE;
-                (wave || grains || struck || timbre).then_some((self.track, SHAPE))
+                (wave || grains || struck).then_some((self.track, SHAPE))
             }
             _ => None,
         }

@@ -58,13 +58,12 @@ pub const GRANULAR: u8 = 3;
 pub const WAVETABLE: u8 = 4;
 /// A string, plate or tube that each note strikes, [`crate::rings`].
 pub const RINGS: u8 = 5;
-/// Makes its sound without samples, with one of Plaits' models.
-pub const PLAITS: u8 = 6;
 
 /// Whether a track of this kind sounds without any sample. Its settings are its first sound's.
 pub const fn is_synth(kind: u8) -> bool {
-    matches!(kind, RINGS | PLAITS)
+    matches!(kind, RINGS)
 }
+
 /// The most slices a sample is cut into.
 pub const SLICES: usize = 64;
 /// How many settings a track has for its kind of instrument.
@@ -73,7 +72,7 @@ pub const OWN: usize = 12;
 /// The most sounds a track of this kind takes.
 pub const fn most_sounds(kind: u8) -> usize {
     match kind {
-        GRANULAR | PLAITS => 1,
+        GRANULAR => 1,
         WAVETABLE => 2,
         RINGS => 1,
         SAMPLER => SLICES,
@@ -232,13 +231,6 @@ impl Slot {
         filter: NO_FILTER,
         cutoff: 100,
         resonance: 0,
-    };
-
-    /// The one sound of a track that needs no sample: held as long as its note.
-    pub const SYNTH: Self = Self {
-        mode: GATE,
-        release: 300,
-        ..Self::EMPTY
     };
 }
 

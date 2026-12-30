@@ -458,32 +458,6 @@
       "x": 4080,
       "y": 5760
     },
-    "Plaits.dc.html": {
-      "h": 800,
-      "is_interactive": true,
-      "title": "Plaits",
-      "w": 1280,
-      "x": 12240,
-      "y": 4000
-    }
-  },
-  "createdOnFiles": {
-    "at": "2026-12-24T09:42:24Z",
-    "v": 1
-  },
-  "designSystems": [],
-  "launch": {
-    "view": "canvas"
-  },
-  "notes": {
-    "row0": {
-      "kind": "title1",
-      "maxW": 2000,
-      "text": "Start and play",
-      "w": 240,
-      "x": 0,
-      "y": -240
-    },
     "row1": {
       "kind": "title1",
       "maxW": 2000,
@@ -606,8 +580,7 @@
     "NewInstrument.dc.html",
     "SystemAsk.dc.html",
     "Ready.dc.html",
-    "Lfo.dc.html",
-    "Plaits.dc.html"
+    "Lfo.dc.html"
   ],
   "pages": [],
   "title": "Shokado design A"

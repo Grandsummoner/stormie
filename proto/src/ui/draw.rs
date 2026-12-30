@@ -178,7 +178,6 @@ impl Ui {
                 ("Play as grains", Tap::Make(GRANULAR)),
                 ("Random wavetable", Tap::Make(WAVETABLE)),
                 ("New resonator", Tap::Make(RINGS)),
-                ("Plaits synth", Tap::Make(PLAITS)),
             ],
             Page::Proj if self.view == View::Project && self.tab() == 0 => &[
                 ("New project", Tap::New),

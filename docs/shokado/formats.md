@@ -93,7 +93,6 @@ A setting that is left out has its usual value.
 | `sampler` | `slices` | up to 64, in the pads' order. The same `sample` in each, with its `start` and `end` |
 | `granular` | `sounds` | one |
 | `wavetable` | `oscillators` | two, A and B. The `sample` is a table of waves of 2048 frames each, or as long as its `clm ` chunk says |
-| `plaits` | `sounds` | one, without a `sample`: its envelope and filter. Only in project files, not yet as a preset |
 
 | Type | `settings` | What it is | Usual |
 |---|---|---|---|
@@ -107,9 +106,6 @@ A setting that is left out has its usual value.
 | | `once` | 1: they move once and stay, 0: back and forth | 0 |
 | | `mix` | 0 is only A, 100 only B | 50 |
 | | `spread` | how far apart A and B are, 0 to 100 | 40 |
-| plaits | `model` | 0 Analog, 1 Shaper, 2 FM, 3 Formant, 4 Additive, 5 Noise | 0 |
-| | `harmonics`, `timbre`, `morph` | 0 to 100 | 50, 50, 50 |
-| | `aux` | how much of the second output is heard in place of the first, 0 to 100 | 0 |
 
 ```json
 {

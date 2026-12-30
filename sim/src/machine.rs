@@ -423,18 +423,6 @@ impl Machine {
             ui.new_sounds(track);
             return "Done".to_string();
         }
-        if kind == PLAITS {
-            self.engine.cut();
-            let to = &mut self.project.tracks[track];
-            to.slots = [Slot::EMPTY; SOUNDS];
-            to.slots[0] = Slot::SYNTH;
-            (to.kind, to.own) = (kind, instrument::usual(kind));
-            to.preset = SamplePath::EMPTY;
-            self.untidy = true;
-            self.tidy();
-            ui.new_sounds(track);
-            return "Done".to_string();
-        }
         let slot = self.project.tracks[track].slots[ui.chosen_sound()];
         let Some(number) = usize::from(slot.sample).checked_sub(1) else {
             return "There is no sample here".to_string();
