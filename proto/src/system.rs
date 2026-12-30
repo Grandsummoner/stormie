@@ -1,12 +1,13 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
 //! `{"pads": [[down, let go], ...], "click": [level, count-in bars, output], "key": n,
 //! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n, "mpe": n,
-//! "last": "name"}`, one
+//! "battery": [capacity, drawn, mV], "last": "name"}`, one
 //! pair of pads for each of the 16 pads.
 
 use core::fmt::{self, Write as _};
 
 use crate::click;
+use crate::gauge;
 use crate::ui::saver;
 use crate::ui::scale::KEYS_RANDOM;
 use crate::ui::Text;
@@ -29,6 +30,8 @@ pub struct Settings {
     /// MPE is on (#159).
     pub mpe: bool,
     pub off_after: u8,
+    /// What is known of the battery (#39).
+    pub battery: gauge::Saved,
     /// The name of the project that was last opened or saved, which may be none.
     pub last: Text,
 }
@@ -85,6 +88,12 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
     writeln!(to, "  \"saver\": {},", settings.saver_after)?;
     writeln!(to, "  \"mpe\": {},", u8::from(settings.mpe))?;
     writeln!(to, "  \"screen_off\": {},", settings.off_after)?;
+    let gauge::Saved {
+        capacity,
+        drawn,
+        millivolts,
+    } = settings.battery;
+    writeln!(to, "  \"battery\": [{capacity}, {drawn}, {millivolts}],")?;
     // A project's name can't have a quote or a backslash, which are no file name's.
     let (start, last) = (settings.start, settings.last.as_str());
     writeln!(to, "  \"start\": {start},\n  \"last\": \"{last}\"\n}}")
@@ -149,6 +158,16 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
     let saver_after = minutes("\"saver\"", saver::SAVER_AFTER)?;
     let off_after = minutes("\"screen_off\"", saver::OFF_AFTER)?;
     let mpe = minutes("\"mpe\"", 0)? != 0;
+    let mut battery = gauge::Saved::NONE;
+    if let Some((_, list)) = text.split_once("\"battery\"") {
+        let mut of_battery = numbers(list);
+        let mut next = || of_battery.next().ok_or(BAD)?;
+        battery = gauge::Saved {
+            capacity: next()?,
+            drawn: next()?,
+            millivolts: next()?,
+        };
+    }
     let mut last = Text::EMPTY;
     let value = text.split_once("\"last\"").map(|(_, value)| value);
     if let Some(name) = value.and_then(|value| value.split('"').nth(1)) {
@@ -164,6 +183,7 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         saver_after,
         off_after,
         mpe,
+        battery,
         last,
     })
 }
@@ -192,6 +212,11 @@ mod tests {
             saver_after: 10,
             mpe: true,
             off_after: 0,
+            battery: gauge::Saved {
+                capacity: 4_000,
+                drawn: gauge::NO_COUNT,
+                millivolts: 3_900,
+            },
             last: name("My click pads start 2"),
         };
         let mut text = String::new();
@@ -209,6 +234,7 @@ mod tests {
         assert_eq!(old.volumes, [100; 4]);
         assert_eq!((old.start, old.last), (START_LAST, Text::EMPTY));
         assert!(!old.as_played);
+        assert_eq!(old.battery, gauge::Saved::NONE);
     }
 
     #[test]

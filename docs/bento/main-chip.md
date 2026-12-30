@@ -35,6 +35,12 @@ the bento on again. **Seen** Stock takes USB power as there when the charger's U
 (0x2C) reads above 4000, about 4 V. **Read** By the chip's datasheet, USB power or its QON pin end ship mode, and reset
 its registers. The power button is probably on that pin. **Guess**
 
+The charger's meter also gives the battery's current (0x2A): positive into the battery,
+negative out of it, in steps of 4 mA from bit 2 up, two's complement. It needs nothing more
+than the meter being on (0x26). It reads zero while charging is switched off, and while USB
+power can't carry the load alone. **Read** (the datasheet) Charging current has been read on the
+bento, current going out not yet.
+
 ## Charging
 
 What stock sends the charger at every start: **Read**

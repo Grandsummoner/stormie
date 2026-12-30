@@ -295,12 +295,21 @@ impl Ui {
             Some(percent) => text(format_args!("{percent} %")),
             None => unknown,
         };
+        // The current and what was learned, small, above the percentage.
+        let mut name = Text::EMPTY;
+        let _ = name.write_str("Battery");
+        if let Some(current) = self.extras.milliamps {
+            let _ = write!(name, ", {current} mA");
+        }
+        if self.extras.gauge.capacity > 0 {
+            let _ = write!(name, ", holds {} mAh", self.extras.gauge.capacity);
+        }
         let card = self
             .extras
             .card_free
             .map_or(unknown, |free| text(format_args!("{free} GB free")));
         for (column, (name, value)) in [
-            ("Battery", battery.as_str()),
+            (name.as_str(), battery.as_str()),
             ("SD card", card.as_str()),
             ("Version", env!("CARGO_PKG_VERSION")),
             ("Turns off", "10 min, no USB"),

@@ -129,6 +129,18 @@ asks for ship mode, which the charger carries out when USB power goes. So an alm
 battery can't leave it on in the dark. Turning it on takes the request back, and so does every
 start.
 
+## The battery
+
+#39, built on 2026-12-30, not tried on a bento. The percentage comes from the voltage until the
+bento has learned what its battery holds. It learns that from a run from full down to nearly
+empty (3.5 V while running, taken as 10 % left), by counting the current that goes out and in.
+From then on the percentage is counted from the last time it was full: when the charger is
+done, or at a start on battery with 4.04 V or more. The count and what was learned are kept in
+`system.json`, saved with the volumes, and at once when something is learned. A start with a
+voltage that doesn't fit what was saved (charged or used without us) goes back to the voltage
+until it is full again. Proj, System shows the current and what was learned next to "Battery".
+The levels for full and empty, and the rules above, were Claude's choice.
+
 ## Screensaver and screen off
 
 #158, built on 2026-12-30, not tried on a bento.

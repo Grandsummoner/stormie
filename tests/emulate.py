@@ -641,6 +641,7 @@ class AudioChip:
             0x1E: bytes([self.status]),
             0x30: struct.pack("<H", self.meter),
         }
+        registers[0x2A] = bytes(2)  # the battery's current: none
         registers[0x2C] = struct.pack("<H", self.usb_meter)
         registers[0x06] = self.usb_limit
         # Everything but 0x20 to 0x22, which reading clears.
