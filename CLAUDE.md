@@ -251,6 +251,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Speed changes of 2026-12-30 (#148 to #157, without #146 and #147), in the tests only | **Not tried on a bento.** Emulator run of #148 and before with #147 in: 47 passed, 7 failed; not rerun complete since #147 was taken out. The emulator's 4 KB of spare stack is already missed by `test_recovery` without these changes |
 | The Resonator track (#173), build of `all-issues` (54ca64d) loaded over USB | **Works**, reported 2026-12-30: "Resonator is nice". Which models were played isn't known, and its time isn't measured |
 | The Plaits track (#174), same build | Sounds, but **"very atonal"**, reported 2026-12-30. A new track had Analog's second oscillator 11.46 semitones below the first. Changed in b89e589 to start at unison, not listened to yet |
+| Saving many blocks at once (#146), build of `all-issues` (12f739a) loaded over USB, driven from the PC | **Works**, 2026-12-30: files of 4 and 3 MB written (the second replacing the first) and read back the same. A project saved, saved over, and reopened with none missing (238 samples). The card isn't checked on a PC yet |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
