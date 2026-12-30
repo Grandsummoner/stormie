@@ -52,8 +52,8 @@ def out_dir():
     return ROOT / "private/builds" / f"shokado-{version()}"
 
 
-# A build loaded over USB must fit in 448 KB. Less inlining than the usual 225 makes room, and
-# costs the sound some of its time: with 12 voices, 43% as usual, 45% at 100 and 47% at 75,
+# A build loaded over USB must fit in 448 KB, the flashed one has 768 KB. Less inlining than
+# the usual 225 makes room in the first, and costs the sound some of its time: with 12 voices, 43% as usual, 45% at 100 and 47% at 75,
 # measured on 2026-12-30.
 SMALLER = "-C llvm-args=--inline-threshold=75"
 
@@ -80,8 +80,8 @@ def cargo(*command, **more):
     subprocess.run(["cargo", *command], cwd=ROOT, env=env, check=True)
 
 
-def compile_to(raw, target_dir, *options):
-    cargo("fw", "--locked", "--target-dir", target_dir, *options, RUSTFLAGS=SMALLER)
+def compile_to(raw, target_dir, *options, **env):
+    cargo("fw", "--locked", "--target-dir", target_dir, *options, **env)
     elf = target_dir / TARGET / "release/shokado"
     return section(elf, raw, "--remove-section=.itcm", "--remove-section=.sleeper"), elf
 
@@ -96,7 +96,9 @@ def controller():
 
 def build_memory():
     target = ROOT / "target"
-    code, elf = compile_to(target / "shokado-memory.bin", target / "ram", "--features", "ram")
+    code, elf = compile_to(
+        target / "shokado-memory.bin", target / "ram", "--features", "ram", RUSTFLAGS=SMALLER
+    )
     fast = section(elf, target / "shokado-fast.bin", "--only-section=.itcm")
     check_second_core(elf)
     out_dir().mkdir(parents=True, exist_ok=True)
