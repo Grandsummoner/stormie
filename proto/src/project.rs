@@ -276,6 +276,7 @@ impl Pattern {
     }
 
     /// The glitch of one of its notes.
+    #[inline]
     pub fn glitch(&self, note: &Note) -> Glitch {
         match usize::from(note.glitch_number()).checked_sub(1) {
             Some(n) => self.glitches[n].fitted(),
@@ -474,6 +475,7 @@ impl Track {
     }
 
     /// How many sounds take turns where this one is. 0 if there is none.
+    #[inline]
     pub fn turns(&self, slot: usize) -> usize {
         (0..SOUNDS)
             .filter(|other| self.take_turns(slot, *other))

@@ -52,6 +52,11 @@ def out_dir():
     return ROOT / "private/builds" / f"shokado-{version()}"
 
 
+# A build loaded over USB must fit in 448 KB. Less inlining than the usual 225 frees 20 KB
+# and costs the sound 2 points of its time, measured with 12 voices on 2026-12-30.
+SMALLER = "-C llvm-args=--inline-threshold=100"
+
+
 def stock(name):
     data = (STOCK / name).read_bytes()
     if hashlib.sha256(data).hexdigest() != STOCK_SHA256[name]:
@@ -68,13 +73,14 @@ def section(elf, raw, *options):
     return raw.read_bytes()
 
 
-def cargo(*command):
+def cargo(*command, **more):
     path = f"{Path.home() / '.cargo/bin'}:{os.environ['PATH']}"
-    subprocess.run(["cargo", *command], cwd=ROOT, env=dict(os.environ, PATH=path), check=True)
+    env = dict(os.environ, PATH=path, **more)
+    subprocess.run(["cargo", *command], cwd=ROOT, env=env, check=True)
 
 
 def compile_to(raw, target_dir, *options):
-    cargo("fw", "--locked", "--target-dir", target_dir, *options)
+    cargo("fw", "--locked", "--target-dir", target_dir, *options, RUSTFLAGS=SMALLER)
     elf = target_dir / TARGET / "release/shokado"
     return section(elf, raw, "--remove-section=.itcm", "--remove-section=.sleeper"), elf
 

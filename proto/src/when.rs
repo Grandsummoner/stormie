@@ -78,6 +78,7 @@ pub fn backwards(direction: u8, round: u32) -> bool {
 
 /// Where a tick of a pattern `length` long is when it goes backwards: the steps come in the
 /// other order, each as far into its step as before, or before it. Twice is where it was.
+#[inline]
 pub fn mirrored(tick: u32, length: u32) -> u32 {
     (2 * length - STEP - tick % length) % length
 }

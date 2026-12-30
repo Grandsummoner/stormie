@@ -603,6 +603,7 @@ impl Voice {
     }
 
     /// Left and right loudness, as the mixer has them now.
+    #[inline]
     fn gain(&self, track: &Track, slot: &Slot, moved: &Moved) -> [f32; 2] {
         let level = if track.mute != 0 {
             0.0
@@ -616,6 +617,7 @@ impl Voice {
     }
 
     /// Go to this speed, over this time.
+    #[inline]
     fn glide_to(&mut self, target: u64, ms: u16) {
         self.target = target;
         if ms == 0 || self.step == 0 || target == 0 {
@@ -843,6 +845,7 @@ impl Voice {
     }
 
     /// Filter, envelope and loudness on sound that was already made.
+    #[inline]
     fn shape(&mut self, raw: &[[f32; 2]], gain: [f32; 2], out: &mut [[f32; 2]]) {
         let (mut stage, mut level) = (self.stage, self.level);
         let filter = self.filter;
@@ -2525,6 +2528,7 @@ impl Engine {
     }
 
     /// A moment of a mix for one pair of outputs, with the click if it goes there.
+    #[inline]
     fn out_moment(&self, mix: [f32; 2], volume: f32, place: u8, at: usize) -> [i32; 2] {
         let click = if self.click.output == place {
             self.clicks[at]

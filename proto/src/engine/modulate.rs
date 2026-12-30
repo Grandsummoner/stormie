@@ -45,6 +45,7 @@ impl Moved {
     }
 
     /// The filter of a sound, moved.
+    #[inline]
     pub fn filter(&self, slot: &Slot) -> (u8, u8, u8) {
         let moved = |setting: u8, by: f32| (f32::from(setting) + by).clamp(0.0, 100.0) as u8;
         (

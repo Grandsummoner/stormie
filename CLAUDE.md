@@ -606,7 +606,7 @@ Once per clone: `git config core.hooksPath tools/githooks`,
   The emulator tests fail if less than 4 KB stays untouched. Saving a project goes deepest,
   about 10 KB.
 - The flash slot holds 128 KB, and the build is 118 KB since the sound engine (60 KB before
-  it). It only matters for flashing. Builds loaded over USB can be 448 KB (`memory-ram.x`), and on
+  it). It only matters for flashing. Builds loaded over USB can be 448 KB (`memory-ram.x`; since 2026-12-30 `tools/image.py` inlines less, which freed 20 KB), and on
   2026-12-29 this one had only 9 KB to spare. Step 5 replaces
   all of stock and has far more room.
 - Speed of the engine, counted in the emulator on 2026-12-23: about 640,000 instructions per

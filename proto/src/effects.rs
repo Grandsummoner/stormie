@@ -537,6 +537,7 @@ pub(crate) fn part(percent: u8) -> f32 {
 }
 
 /// How much of the way to the input a simple low pass goes each moment, for a tone knob.
+#[inline]
 pub(crate) fn one_pole(tone: u8) -> f32 {
     let hz = 500.0 * libm::powf(36.0, part(tone));
     1.0 - libm::expf(-core::f32::consts::TAU * hz / RATE as f32)

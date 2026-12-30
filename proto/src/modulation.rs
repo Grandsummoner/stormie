@@ -133,6 +133,7 @@ impl Lfo {
 
 /// A sine of `rounds` whole turns, good to 3e-7 for 0 and up. `libm::sinf` works in 64 bit
 /// maths, which this chip does in software: it takes about ten times as long (#149).
+#[inline]
 pub(crate) fn sine(rounds: f32) -> f32 {
     let x = rounds - rounds as u32 as f32 - 0.5;
     // The half turn mirrors into a quarter each way, where a short polynomial will do.

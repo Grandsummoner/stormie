@@ -62,6 +62,7 @@ impl Keys {
         }
     }
 
+    #[inline]
     fn is(key: u8, track: usize, pad: usize) -> bool {
         heard(key).is_some_and(|(of, part)| of == track && part.is_none_or(|part| part == pad))
     }
