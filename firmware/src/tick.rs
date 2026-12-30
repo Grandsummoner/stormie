@@ -1,8 +1,9 @@
 //! Our only interrupt, a timer's, every 125 us: for what can't wait until the main loop
-//! comes round. It hands the USB audio its packets and empties the MIDI inputs.
+//! comes round. It hands the USB audio its packets, empties the MIDI inputs and moves the bytes
+//! to and from the second chip.
 
 use crate::mmio::*;
-use crate::{midi, usb_audio};
+use crate::{controls, midi, usb_audio};
 
 const TIM6: u32 = 0x4000_1000;
 const TIMER_CLOCK: u32 = 1 << 4;
@@ -42,5 +43,6 @@ pub fn stop() {
 extern "C" fn timer_tick() {
     write(TIM6 + 0x10, 0); // seen
     midi::tick();
+    controls::tick();
     usb_audio::tick();
 }

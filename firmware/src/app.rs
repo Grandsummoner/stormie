@@ -1072,7 +1072,8 @@ impl App {
         }
     }
 
-    /// Talk to the second chip: the lights go there, and the controls come back.
+    /// Talk to the second chip: the lights go there, and the controls come back. For the
+    /// groovebox a message is started here and picked up in a later turn.
     fn run_controls(&mut self, time: &mut Millis, output: &mut Output, now: u32) {
         let every = if self.panel.is_some() {
             CONTROLS_EVERY_MS
@@ -1081,32 +1082,39 @@ impl App {
         } else {
             CONTROLS_IDLE_MS
         };
-        if now.wrapping_sub(self.last_link) < every {
-            return;
-        }
         let Some(link) = &mut self.link else {
             return;
         };
-        self.last_link = now;
-        let before = timing::now();
-        let lights = match &self.groove {
-            Some(groove) => groove.lights(),
-            None => self
-                .panel
-                .as_ref()
-                .map(|panel| panel.lights)
-                .unwrap_or_default(),
-        };
-        let answer = link.exchange(time, &lights);
-        timing::took(Part::Controls, before);
+        // Only the groovebox has no time to wait. The test screen and the ready screen have
+        // each message answered at once, as the computer expects of them.
+        let waits = self.groove.is_none();
+        let mut answer = if waits { None } else { link.answer(time) };
+        if now.wrapping_sub(self.last_link) >= every {
+            self.last_link = now;
+            let before = timing::now();
+            let lights = match &self.groove {
+                Some(groove) => groove.lights(),
+                None => self
+                    .panel
+                    .as_ref()
+                    .map(|panel| panel.lights)
+                    .unwrap_or_default(),
+            };
+            if waits {
+                answer = Some(link.exchange(time, &lights));
+            } else {
+                link.send(time, &lights);
+            }
+            timing::took(Part::Controls, before);
+        }
         match answer {
-            Ok(Some(new)) => self.new_controls(new, time, output, now),
-            Ok(None) => {}
-            Err(why) => {
+            Some(Ok(Some(new))) => self.new_controls(new, time, output, now),
+            Some(Err(why)) => {
                 if self.panel.take().is_some() && !output.dumping() {
                     let _ = write!(output, "# controls error: {why}\r\n");
                 }
             }
+            Some(Ok(None)) | None => {}
         }
     }
 

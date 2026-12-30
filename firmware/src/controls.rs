@@ -2,8 +2,12 @@
 //! stock's, at nearly its speed: 0.75 MHz, stock has 0.77. At 12 MHz the bits blur. We send
 //! the message for the lights, and on the PC's request the question that only a patched
 //! second chip answers. See proto/src/controls.rs.
+//!
+//! A message takes 0.8 ms, which nothing waits for (#147): [`Link::send`] starts it, the timer's
+//! interrupt moves its bytes, and [`Link::answer`] picks up what came back.
 
 use core::ptr::{addr_of, addr_of_mut};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 use shokado_proto::controls::{
     parse_controls, peek_answer, peek_question, Controls, Lights, Message, MESSAGE_LEN, PEEK_LEN,
@@ -34,7 +38,7 @@ const LOST_DATA: u32 = 1 << 6;
 const ALL_FLAGS: u32 = 0xFF8;
 /// The port can hold this many bytes.
 const QUEUE: usize = 16;
-/// Without a byte.
+/// For a whole message.
 const TIMEOUT_MS: u32 = 5;
 
 /// The second chip starts over when it hears nothing for 100 ms. That gets both of us
@@ -56,6 +60,8 @@ pub struct Link {
     last_try: u32,
     last_good: u32,
     bad: u32,
+    /// Since when a message of [`Link::send`] is on its way.
+    pending: Option<u32>,
 }
 
 /// What the last transfer got, good or not, to find out what is wrong.
@@ -73,8 +79,35 @@ static mut LAST: Last = Last {
 };
 
 pub fn last() -> Last {
-    // No interrupts and one thread, so nothing else touches it.
-    unsafe { addr_of!(LAST).read() }
+    // The interrupt writes it too, so it is held off meanwhile.
+    cortex_m::interrupt::free(|_| unsafe { addr_of!(LAST).read() })
+}
+
+/// The message that is on its way.
+struct Flight {
+    out: Message,
+    answer: Message,
+    sent: usize,
+    received: usize,
+    /// All of it came, without trouble.
+    complete: bool,
+}
+
+/// Only touched with the interrupt held off, or by the interrupt.
+static mut FLIGHT: Flight = Flight {
+    out: [0; MESSAGE_LEN],
+    answer: [0; MESSAGE_LEN],
+    sent: 0,
+    received: 0,
+    complete: false,
+};
+static MOVING: AtomicBool = AtomicBool::new(false);
+
+/// Called by the timer's interrupt, every 125 us.
+pub fn tick() {
+    if MOVING.load(Ordering::Relaxed) {
+        advance();
+    }
 }
 
 impl Link {
@@ -98,6 +131,7 @@ impl Link {
             last_try: time.now(),
             last_good: time.now(),
             bad: 0,
+            pending: None,
         }
     }
 
@@ -140,12 +174,40 @@ impl Link {
     }
 
     /// Send the lights and get the controls, as they were one message ago. None if that
-    /// message was empty or damaged, or while both sides start over. Takes 0.8 ms.
+    /// message was empty or damaged, or while both sides start over. Waits for it, 0.8 ms.
     pub fn exchange(
         &mut self,
         time: &mut Millis,
         lights: &Lights,
     ) -> Result<Option<Controls>, &'static str> {
+        self.pending = None;
+        if !self.may_send(time) {
+            return Ok(None);
+        }
+        let message = transfer(time, &lights.message());
+        self.judge(time, message)
+    }
+
+    /// The same without waiting: [`Link::answer`] has what comes back. Does nothing while a
+    /// message is on its way.
+    pub fn send(&mut self, time: &mut Millis, lights: &Lights) {
+        if self.pending.is_none() && self.may_send(time) {
+            start(&lights.message());
+            self.pending = Some(self.last_try);
+        }
+    }
+
+    /// What [`Link::exchange`] would have said, once the message of [`Link::send`] is over.
+    /// None until then, and if nothing was sent.
+    pub fn answer(&mut self, time: &mut Millis) -> Option<Result<Option<Controls>, &'static str>> {
+        let mut since = Some(self.pending?);
+        let message = arrived(time, &mut since)?;
+        self.pending = None;
+        Some(self.judge(time, message))
+    }
+
+    /// Not while the second chip is left to start over.
+    fn may_send(&mut self, time: &mut Millis) -> bool {
         // We were busy with something else, so the second chip has started over.
         let now = time.now();
         if now.wrapping_sub(self.last_try) > START_OVER_MS / 2 && self.quiet_since.is_none() {
@@ -153,13 +215,20 @@ impl Link {
         }
         self.last_try = now;
         if let Some(since) = self.quiet_since {
-            if time.now().wrapping_sub(since) < START_OVER_MS {
-                return Ok(None);
+            if now.wrapping_sub(since) < START_OVER_MS {
+                return false;
             }
             self.quiet_since = None;
         }
-        let answer = match transfer(time, &lights.message()).map(|message| parse_controls(&message))
-        {
+        true
+    }
+
+    fn judge(
+        &mut self,
+        time: &mut Millis,
+        message: Option<Message>,
+    ) -> Result<Option<Controls>, &'static str> {
+        let answer = match message.map(|message| parse_controls(&message)) {
             Some(Ok(answer)) => {
                 self.bad = 0;
                 answer
@@ -186,6 +255,12 @@ impl Link {
 /// Hold the second chip in reset, so that its lights go dark. The wires stay low meanwhile:
 /// all of them high when it starts would keep it in its own bootloader.
 pub fn hold_second_chip() {
+    // A message on its way is of no more use.
+    cortex_m::interrupt::free(|_| {
+        if MOVING.load(Ordering::Relaxed) {
+            end(false);
+        }
+    });
     power::pd4_high();
     for (port, pin) in PINS {
         write(port + 0x18, 1 << (pin + 16));
@@ -209,54 +284,100 @@ fn link_pin(port: u32, pin: u32) {
     modify(port, 0b11 << two, 0b10 << two);
 }
 
+/// Send a message and wait for what comes back. One that is on its way ends first.
 fn transfer(time: &mut Millis, out: &Message) -> Option<Message> {
+    let mut since = None;
+    while MOVING.load(Ordering::Relaxed) {
+        if arrived(time, &mut since).is_some() {
+            break;
+        }
+    }
+    start(out);
+    since = None;
+    loop {
+        if let Some(message) = arrived(time, &mut since) {
+            return message;
+        }
+    }
+}
+
+fn start(out: &Message) {
     write(CR2, MESSAGE_LEN as u32);
     write(CLEAR, ALL_FLAGS);
     modify(CR1, 0, ON);
     modify(CR1, 0, GO);
-    let mut answer = [0; MESSAGE_LEN];
-    let (received, complete) = move_bytes(time, out, &mut answer);
+    cortex_m::interrupt::free(|_| {
+        // Safe: the interrupt is held off.
+        let flight = unsafe { &mut *addr_of_mut!(FLIGHT) };
+        (flight.out, flight.answer) = (*out, [0; MESSAGE_LEN]);
+        (flight.sent, flight.received, flight.complete) = (0, 0, false);
+        MOVING.store(true, Ordering::Relaxed);
+    });
+}
+
+/// None while the message is on its way, then what came back, if that was all without
+/// trouble. Moves bytes itself too. `since` is when it began, or None until it was first
+/// seen to be on its way: the clock is only read for a message that isn't over.
+fn arrived(time: &mut Millis, since: &mut Option<u32>) -> Option<Option<Message>> {
+    cortex_m::interrupt::free(|_| {
+        if MOVING.load(Ordering::Relaxed) {
+            advance();
+        }
+        if MOVING.load(Ordering::Relaxed) {
+            let now = time.now();
+            if now.wrapping_sub(*since.get_or_insert(now)) <= TIMEOUT_MS {
+                return None;
+            }
+            end(false);
+        }
+        // Safe: the interrupt is held off.
+        let flight = unsafe { &*addr_of!(FLIGHT) };
+        Some(flight.complete.then_some(flight.answer))
+    })
+}
+
+/// Move what can be moved without waiting. Only with the interrupt held off, or by it.
+fn advance() {
+    // Safe: as said above, so nothing else is at it.
+    let flight = unsafe { &mut *addr_of_mut!(FLIGHT) };
+    loop {
+        let status = read(STATUS);
+        if status & LOST_DATA != 0 {
+            return end(false);
+        }
+        if flight.received == MESSAGE_LEN && status & ENDED != 0 {
+            return end(true);
+        }
+        let mut moved = false;
+        if flight.received < MESSAGE_LEN && status & RECEIVED != 0 {
+            flight.answer[flight.received] = read8(RECEIVE);
+            flight.received += 1;
+            moved = true;
+        }
+        let queued = flight.sent - flight.received;
+        if flight.sent < MESSAGE_LEN && queued < QUEUE && status & CAN_SEND != 0 {
+            write8(SEND, flight.out[flight.sent]);
+            flight.sent += 1;
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+    }
+}
+
+/// Only like [`advance`].
+fn end(complete: bool) {
+    // Safe: as above.
+    let flight = unsafe { &mut *addr_of_mut!(FLIGHT) };
+    flight.complete = complete;
     let last = Last {
-        received,
+        received: flight.received,
         status: read(STATUS),
-        bytes: answer,
+        bytes: flight.answer,
     };
     unsafe { addr_of_mut!(LAST).write(last) };
     write(CLEAR, ALL_FLAGS);
     modify(CR1, ON, 0);
-    complete.then_some(answer)
-}
-
-/// How many bytes came, and whether that was all without trouble.
-fn move_bytes(time: &mut Millis, out: &Message, answer: &mut Message) -> (usize, bool) {
-    let (mut sent, mut received) = (0, 0);
-    let mut stuck_since = None;
-    loop {
-        let status = read(STATUS);
-        if status & LOST_DATA != 0 {
-            return (received, false);
-        }
-        if received == MESSAGE_LEN && status & ENDED != 0 {
-            return (received, true);
-        }
-        let mut moved = false;
-        if received < MESSAGE_LEN && status & RECEIVED != 0 {
-            answer[received] = read8(RECEIVE);
-            received += 1;
-            moved = true;
-        }
-        if sent < MESSAGE_LEN && sent - received < QUEUE && status & CAN_SEND != 0 {
-            write8(SEND, out[sent]);
-            sent += 1;
-            moved = true;
-        }
-        if moved {
-            stuck_since = None;
-        } else {
-            let now = time.now();
-            if now.wrapping_sub(*stuck_since.get_or_insert(now)) > TIMEOUT_MS {
-                return (received, false);
-            }
-        }
-    }
+    MOVING.store(false, Ordering::Relaxed);
 }
