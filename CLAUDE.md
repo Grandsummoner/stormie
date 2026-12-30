@@ -9,7 +9,8 @@ stability, performance and features.
 
 GPL-3.0-or-later, chosen by the user on 2026-12-23. Code from other GPL-3 compatible projects,
 such as the Deluge firmware, may be used: keep their copyright notices and say where it came
-from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`).
+from. So far: the grains of Mutable Instruments Clouds (MIT, `proto/src/granular.rs`), and from
+Chris Johnson's Airwindows (MIT) the clipper of ClipOnly3 (`proto/src/clipper.rs`).
 
 `THIRD-PARTY-LICENSES.txt` has the notices of everything in the firmware, and goes with every
 release. `tools/licenses.py` makes it. `tools/check.sh` fails if it is out of date: run it after

@@ -5,6 +5,7 @@ use super::pages::arrange;
 use super::played;
 use super::split;
 use super::*;
+use crate::project::Sends;
 use crate::resample;
 use crate::sidechain;
 use crate::system::PadLevels;
@@ -465,7 +466,7 @@ impl Ui {
                     .engine
                     .queue(usize::from(track), usize::from(pattern));
             }
-            Tap::SendPingPong => studio.project.sends.ping_pong ^= true,
+            Tap::SendPingPong | Tap::Loud => switch(&mut studio.project.sends, tap),
             Tap::SendUnit => {
                 let tempo = studio.project.tempo;
                 let time = &mut studio.project.sends.returns[4];
@@ -754,4 +755,13 @@ fn next_key_sound(project: &Project, key: u8) -> u8 {
     let from = pad.map_or(0, |pad| pad + 1);
     let next = (from..PADS).find(|pad| project.tracks[track].slots[*pad].sample != 0);
     sidechain::code(track, next)
+}
+
+/// The two switches of the Mixer's Master tab.
+fn switch(sends: &mut Sends, tap: Tap) {
+    let switch = match tap {
+        Tap::Loud => &mut sends.loud,
+        _ => &mut sends.ping_pong,
+    };
+    *switch ^= true;
 }

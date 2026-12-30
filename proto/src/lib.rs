@@ -19,6 +19,7 @@ pub mod card;
 pub mod charger;
 pub mod chords;
 pub mod click;
+pub mod clipper;
 pub mod controls;
 pub mod crash;
 pub mod cutoff;

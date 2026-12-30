@@ -118,6 +118,8 @@ pub struct Sends {
     pub returns: [u8; 6],
     /// The delay's echoes go from side to side.
     pub ping_pong: bool,
+    /// The master's Loud switch (#170): peaks are clipped instead of the mix turned down.
+    pub loud: bool,
 }
 
 impl Sends {
@@ -126,6 +128,7 @@ impl Sends {
         delay: [0; TRACKS],
         returns: [70, 60, 45, 60, 7, 35],
         ping_pong: false,
+        loud: false,
     };
 }
 

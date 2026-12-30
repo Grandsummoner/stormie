@@ -426,7 +426,12 @@ fn write_effects(project: &Project, to: &mut impl Write) -> fmt::Result {
     for (name, value) in RETURNS.iter().zip(project.sends.returns) {
         write!(to, "\"{name}\": {value}, ")?;
     }
-    write!(to, "\"ping_pong\": {}}}", project.sends.ping_pong)
+    let sends = &project.sends;
+    write!(
+        to,
+        "\"ping_pong\": {}, \"loud\": {}}}",
+        sends.ping_pong, sends.loud
+    )
 }
 
 #[cfg(test)]

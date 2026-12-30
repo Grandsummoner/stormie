@@ -309,6 +309,7 @@ fn what_the_screens_add_is_kept() {
     project.sends.reverb[7] = 100;
     project.sends.delay[0] = 3;
     (project.sends.returns, project.sends.ping_pong) = ([1, 2, 3, 4, 5, 6], true);
+    project.sends.loud = true;
     let track = &mut project.tracks[2];
     (track.kind, track.output, track.volume) = (WAVETABLE, OUT_1, 0);
     track.own = crate::instrument::usual(WAVETABLE);

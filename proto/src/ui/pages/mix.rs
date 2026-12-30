@@ -157,6 +157,9 @@ impl Ui {
             }
         }
         self.draw_master_effects(canvas, studio);
+        let style = Style::on(project.sends.loud, Style::Plain);
+        let rect = Rect::new(1180, 372, 88, 54);
+        self.push_button(canvas, rect, ("Loud", Face::S22), style, Tap::Loud);
         let style = Style::on(project.sends.ping_pong, Style::Plain);
         let rect = Rect::new(808, 312, 140, 54);
         let label = ("Ping-pong", Face::S22);

@@ -473,6 +473,11 @@ on Tracks and next to its volume on the Mixer. On the Master tab, beside what ea
 to, are what comes back from the reverb and the delay, and the master mix. Above the master's
 meters its two effects are named, dimmed when off, and a tap there opens them on FX.
 
+**Loud** (#170), a switch at the bottom of the master on the Master tab, saved in the project. With
+it on, peaks are cut off softly and the mix is no longer turned down when it gets loud, so drums
+stay up. The clipper is a port of ClipOnly3 from Airwindows (Chris Johnson, MIT). It works on all
+four outputs, and on what is resampled from the mix.
+
 Claude's choices: the meters go from -48 dB to full and fall by 40 dB a second. "CLIP" shows
 for a second when the master mix was over full scale before the limiter turned it down, so it
 says that the mix is too loud, not that anything was cut off.

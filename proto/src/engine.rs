@@ -7,6 +7,7 @@ use core::ptr::addr_of_mut;
 use crate::beeps::{LOUDEST, RATE};
 use crate::chords::{self, Arp};
 use crate::click;
+use crate::clipper::Clipper;
 use crate::cutoff;
 use crate::effects::{self, CHAINS};
 use crate::fault;
@@ -1282,6 +1283,11 @@ pub struct Engine {
     out_1_alone: bool,
     /// Of the headphones and of Out 1 to 3.
     limiters: [Limiter; 4],
+    /// With Loud on, the four mixes and what is resampled are clipped instead, a moment at a
+    /// time. The mixes of the moment given last are kept for [`Engine::outputs`].
+    loud: bool,
+    clippers: [[Clipper; 2]; 5],
+    at_the_outputs: [[f32; 2]; 4],
     /// The volumes of the headphones and of everything, and of Out 1 to 3 on top of it.
     master: f32,
     outputs: [f32; 3],
@@ -1341,6 +1347,9 @@ impl Engine {
             direct: [[[0.0; 2]; BLOCK]; 3],
             out_1_alone: false,
             limiters: [Limiter::OPEN; 4],
+            loud: false,
+            clippers: [[Clipper::NONE; 2]; 5],
+            at_the_outputs: [[0.0; 2]; 4],
             master: 1.0,
             outputs: [1.0; 3],
             delays: None,
@@ -1404,6 +1413,9 @@ impl Engine {
             addr_of_mut!((*new).clipped).write(0);
             addr_of_mut!((*new).out_1_alone).write(false);
             addr_of_mut!((*new).limiters).write([Limiter::OPEN; 4]);
+            addr_of_mut!((*new).loud).write(false);
+            addr_of_mut!((*new).clippers).write([[Clipper::NONE; 2]; 5]);
+            addr_of_mut!((*new).at_the_outputs).write([[0.0; 2]; 4]);
             addr_of_mut!((*new).master).write(1.0);
             addr_of_mut!((*new).outputs).write([1.0; 3]);
             addr_of_mut!((*new).delays).write(None);
@@ -2285,6 +2297,7 @@ impl Engine {
         }
         self.run_effects(source, apart);
         self.limit();
+        self.loud = source.project.sends.loud;
         self.record_take();
     }
 
@@ -2334,14 +2347,22 @@ impl Engine {
         let track = self.take.track();
         // Out of the engine for a moment, so that it can be given the engine's mix.
         let mut take = core::mem::replace(&mut self.take, Take::NONE);
+        let clipper = core::cell::Cell::new(self.clippers[4]);
         take.block(BLOCK, |at| match track {
             Some(track) => self.buses[track][at].map(soft),
+            None if self.loud => {
+                let mut sides = clipper.get();
+                let heard = clip(&mut sides, self.everything(at));
+                clipper.set(sides);
+                heard
+            }
             None => {
                 let turned = self.limiters[0].at((at + 1) as f32 / BLOCK as f32);
                 self.everything(at).map(|value| soft(value * turned))
             }
         });
         self.take = take;
+        self.clippers[4] = clipper.get();
     }
 
     /// See how loud this block of each mix is.
@@ -2475,6 +2496,13 @@ impl Engine {
         }
         let at = self.block_at;
         self.block_at += 1;
+        if self.loud {
+            let jacks = self.jacks(at);
+            let mixes = [self.everything(at), jacks[0], jacks[1], jacks[2]];
+            for (place, mix) in mixes.into_iter().enumerate() {
+                self.at_the_outputs[place] = clip(&mut self.clippers[place], mix);
+            }
+        }
         self.out_moment(self.everything(at), self.master, 0, at)
     }
 
@@ -2498,7 +2526,12 @@ impl Engine {
         // At most `LOUDEST` percent, so this always fits.
         let full = self.loudness as f32 / 100.0 * 2_147_483_392.0;
         let turned = self.limiters[usize::from(place)].at((at + 1) as f32 / BLOCK as f32);
-        mix.map(|x| ((soft(x * turned) * volume + click).clamp(-1.0, 1.0) * full) as i32)
+        let heard = if self.loud {
+            self.at_the_outputs[usize::from(place)]
+        } else {
+            mix.map(|x| soft(x * turned))
+        };
+        heard.map(|x| ((x * volume + click).clamp(-1.0, 1.0) * full) as i32)
     }
 }
 
@@ -2557,6 +2590,11 @@ fn delay_line<'a>(
     let memory = memory.as_deref_mut()?;
     let (lines, _) = memory.as_chunks_mut::<{ effects::MEMORY / effects::DELAY_LINES }>();
     Some(lines.get_mut(number)?.as_mut_slice())
+}
+
+/// Both sides of a moment, with Loud on.
+fn clip(clippers: &mut [Clipper; 2], mix: [f32; 2]) -> [f32; 2] {
+    [clippers[0].moment(mix[0]), clippers[1].moment(mix[1])]
 }
 
 /// Untouched up to 0.8, then bent so that it never gets past 1.

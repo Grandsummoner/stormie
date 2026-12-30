@@ -413,6 +413,7 @@ enum Tap {
     Idea,
     /// The send delay's ping-pong, and whether its time is a note value.
     SendPingPong,
+    Loud,
     SendUnit,
     Project(u8),
     ShowLoad,

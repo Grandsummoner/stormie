@@ -65,16 +65,19 @@ def library_text(library):
     sys.exit(f"{name} brings no licence. Get it from {library['repository']} and put it in tools/licenses/{name}.txt")
 
 
-def clouds():
-    """The notice at the top of granular.rs."""
-    lines = (image.ROOT / "proto/src/granular.rs").read_text().splitlines()
+def notice(file, end):
+    """The notice at the top of one of our files with ported code, from its copyright to `end`."""
+    lines = (image.ROOT / file).read_text().splitlines()
     first = next(n for n, line in enumerate(lines) if line.startswith("//! Copyright"))
-    last = next(n for n, line in enumerate(lines) if line == "//! THE SOFTWARE.")
+    last = next(n for n, line in enumerate(lines) if line == f"//! {end}")
     return "\n".join(line[4:] for line in lines[first : last + 1])
 
 
 def collected():
-    works = [("The grains of Mutable Instruments Clouds (MIT)", clouds())]
+    clouds = notice("proto/src/granular.rs", "THE SOFTWARE.")
+    clipper = notice("proto/src/clipper.rs", "SOFTWARE.")
+    works = [("The grains of Mutable Instruments Clouds (MIT)", clouds)]
+    works += [("The clipper of Airwindows ClipOnly3 (MIT)", clipper)]
     works += [("The font Barlow Semi Condensed (OFL-1.1)", (image.ROOT / "proto/src/ui/fonts/OFL.txt").read_text())]
     works += [(f"{one['name']} {one['version']} ({one['license']})", library_text(one)) for one in libraries()]
     works += [(title, (KEPT / f"{file}.txt").read_text()) for file, title in RUST.items()]
