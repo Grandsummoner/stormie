@@ -7,6 +7,7 @@ use super::canvas::*;
 use super::draw::Style;
 use super::keyboard;
 use super::*;
+use crate::engine::Engine;
 
 /// Folders next to the open one, and things in it.
 pub const BESIDE: usize = 32;
@@ -183,6 +184,13 @@ impl Ui {
         let on_page = self.page == Page::Inst && self.tab() == PRESETS_TAB && !asking;
         let preset = browser.at < browser.count && browser.entries[browser.at].1 != Entry::Folder;
         (on_page && preset).then_some((self.track, browser.at))
+    }
+
+    /// A preset is highlighted and will be tried on the pads, which stay quiet until it is
+    /// there (#164).
+    pub(super) fn awaits_preview(&self, engine: &Engine) -> bool {
+        let tried = self.browser.tries && !engine.playing();
+        tried && self.audition().is_some() && self.browser.trial != Trial::Ready
     }
 
     /// The lowest and highest note that the pads of a track of keys play.

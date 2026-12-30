@@ -250,6 +250,9 @@ impl Ui {
     }
 
     fn play_pad(&mut self, pad: usize, velocity: u8, studio: &mut Studio) {
+        if self.awaits_preview(studio.engine) {
+            return;
+        }
         let (track, key) = self.voice(studio.project, pad);
         self.played_half(pad);
         self.pads[pad] = self.sound(track, key, velocity, studio);

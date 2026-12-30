@@ -901,6 +901,8 @@ On the bento, browsing, loading, playing the highlighted preset from the pads an
   built on 2026-12-29, not tried on the bento). Claude's choice: its list is empty and says
   "Reading the folder" until all of it is read, so that nothing moves under the finger.
 - The line under the path says "Loading preview", then "Preview ready". No messages pop up (#108).
+- The pads stay quiet from the moment a preset is highlighted until "Preview ready" (#164). While
+  the song plays nothing is tried, and they play the track as before.
 - While the sequencer plays, the tracks keep their own sounds.
 - What is tried is heard even if its track is muted, or another track is soloed (#142).
 - Before a trial is taken off, what sounds is faded out, as taking it off blocks for a while
