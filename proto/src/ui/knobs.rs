@@ -491,8 +491,9 @@ impl Ui {
             }
             LoopFrom | LoopTo => turn_loop(setting, steps, project),
             Effect(n) => {
-                let insert = &mut project.inserts[self.effect_slot()][self.insert];
-                turn_effect(insert, usize::from(n), steps);
+                let mut new = project.inserts[self.effect_slot()][self.insert];
+                turn_effect(&mut new, usize::from(n), steps);
+                self.put_insert(new, project);
             }
             Tempo => {
                 project.tempo = turned(project.tempo.into(), steps, 10, 400, 2400) as u16;

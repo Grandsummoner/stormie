@@ -2412,3 +2412,18 @@ fn a_zones_root_and_keys_are_set_by_knobs() {
     setup.with(|ui, studio| ui.knob(5, 100, studio));
     assert_eq!(setup.project.tracks[0].slots[0].low, 75);
 }
+
+#[test]
+fn an_effect_that_might_not_fit_is_passed_over() {
+    use crate::effects;
+    let mut setup = Setup::new();
+    // All that there is time for, on the other tracks.
+    for chain in &mut setup.project.inserts[1..8] {
+        chain[0] = effects::chosen(effects::TAPE);
+    }
+    setup.project.inserts[0][0] = effects::chosen(effects::CRUSHER);
+    setup.press(FX);
+    setup.tap(Tap::ChangeEffect(0));
+    assert_ne!(setup.project.inserts[0][0].kind, effects::TAPE);
+    assert_eq!(setup.project.inserts[0][0].kind, effects::DRUM);
+}

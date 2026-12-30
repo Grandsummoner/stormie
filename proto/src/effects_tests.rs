@@ -233,3 +233,29 @@ fn a_chorus_adds_a_late_copy_to_each_side() {
         .map(|two| (two[1][0] - two[0][0]).abs());
     assert!(step.fold(0.0, f32::max) < 0.02);
 }
+
+#[test]
+fn an_effect_is_refused_when_it_might_not_fit() {
+    let mut inserts = [[chosen(NONE); 2]; CHAINS];
+    let places = (0..CHAINS).flat_map(|chain| [(chain, 0), (chain, 1)]);
+    let mut taken = 0;
+    for at in places {
+        if fits(&inserts, at, chosen(TAPE)) {
+            inserts[at.0][at.1] = chosen(TAPE);
+            taken += 1;
+        }
+    }
+    assert_eq!(taken, 7);
+    // What is cheap still goes in, and what is off costs nothing.
+    assert!(fits(&inserts, (8, 1), chosen(DRIVE)));
+    let mut off = chosen(TAPE);
+    off.on = false;
+    assert!(fits(&inserts, (8, 1), off));
+    // Too many already: they may be swapped for cheaper ones, not for dearer ones.
+    inserts = [[chosen(TAPE); 2]; CHAINS];
+    assert!(fits(&inserts, (0, 0), chosen(DRUM)));
+    inserts[0][0] = chosen(FILTER);
+    let mut steep = chosen(FILTER);
+    steep.settings[0] = 3;
+    assert!(!fits(&inserts, (0, 0), steep));
+}

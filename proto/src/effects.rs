@@ -38,6 +38,39 @@ pub const NAMES: [&str; 10] = [
 /// Two for each track, and two for the master, which come last.
 pub const CHAINS: usize = TRACKS + 1;
 
+/// What all the inserts that are on may take together of the 5333 us that a piece of sound
+/// has (#48). The rest is for the voices and the sends.
+pub const BUDGET: u32 = 1500;
+
+/// About what this insert takes, in us of each piece. Only Tape and Drum were timed on a
+/// bento, and Filter, Drive and Delay together. The others are in proportion, from a PC.
+const fn cost(insert: Insert) -> u32 {
+    if !insert.on {
+        return 0;
+    }
+    match insert.kind {
+        DRIVE => 20,
+        DELAY => 80,
+        // The sampler's types are steeper.
+        FILTER if insert.settings[0] >= 3 => 180,
+        FILTER => 30,
+        CHORUS => 70,
+        COMPRESSOR => 40,
+        CRUSHER => 25,
+        TAPE => 190,
+        DRUM => 100,
+        _ => 0,
+    }
+}
+
+/// May this insert take the place of number `n` of a chain? It may if all that are on then
+/// still fit, or take no more than now: a project that has too many already stays as it is.
+pub fn fits(inserts: &[[Insert; 2]; CHAINS], (chain, n): (usize, usize), new: Insert) -> bool {
+    let now: u32 = inserts.iter().flatten().map(|&insert| cost(insert)).sum();
+    let then = now - cost(inserts[chain][n]) + cost(new);
+    then <= BUDGET || then <= now
+}
+
 /// The longest delay: 2 seconds.
 const LINE: usize = 2 * RATE as usize;
 /// Values that one delay keeps: both sides.

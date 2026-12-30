@@ -635,26 +635,39 @@ impl Ui {
             };
             return;
         }
-        let inserts = &mut project.inserts[self.effect_slot()];
+        let (Tap::Insert(n) | Tap::ChangeEffect(n) | Tap::ToggleEffect(n) | Tap::PingPong(n)) = tap
+        else {
+            return;
+        };
+        self.insert = usize::from(n);
+        let mut new = project.inserts[self.effect_slot()][self.insert];
         match tap {
-            Tap::Insert(n) => self.insert = usize::from(n),
-            Tap::ChangeEffect(n) => {
-                self.insert = usize::from(n);
-                let insert = &mut inserts[usize::from(n)];
-                *insert = effects::chosen(effects::after(insert.kind));
+            Tap::ChangeEffect(_) => {
+                new = effects::chosen(effects::after(new.kind));
+                // What there is no time for is passed over (#48). None always fits.
+                while !self.put_insert(new, project) {
+                    new = effects::chosen(effects::after(new.kind));
+                }
+                return;
             }
-            Tap::ToggleEffect(n) => {
-                self.insert = usize::from(n);
-                let insert = &mut inserts[usize::from(n)];
-                insert.on = !insert.on;
-            }
-            Tap::PingPong(n) => {
-                self.insert = usize::from(n);
-                let insert = &mut inserts[usize::from(n)];
-                insert.ping_pong = !insert.ping_pong;
-            }
-            _ => {}
+            Tap::ToggleEffect(_) => new.on = !new.on,
+            Tap::PingPong(_) => new.ping_pong = !new.ping_pong,
+            _ => return,
         }
+        self.put_insert(new, project);
+    }
+
+    /// Change the chosen insert, unless it might take more time than there is (#48).
+    pub(super) fn put_insert(&mut self, new: Insert, project: &mut Project) -> bool {
+        let at = (self.effect_slot(), self.insert);
+        let fits = effects::fits(&project.inserts, at, new);
+        if fits {
+            project.inserts[at.0][at.1] = new;
+        } else {
+            let name = effects::NAMES[usize::from(new.kind) % effects::NAMES.len()];
+            self.say(text(format_args!("No time left for {name}")).as_str());
+        }
+        fits
     }
 
     pub(super) fn pick_project(&mut self, by: isize) {

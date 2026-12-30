@@ -677,8 +677,22 @@ effect has four knobs:
   milliseconds. With nothing sent and nothing left ringing they stop running.
 - An effect that might not fit is refused when it is added. The ones that are on always run,
   and voices fade out if it gets tight.
-- All of them sound. A reverb insert from an older project says "Makes no sound yet", and
-  nothing is refused yet.
+- How that is judged (built on 2026-12-30, not tried on a bento). Each insert that is on counts
+  for about what it takes of the 5333 us of a piece of sound, and together they may take 1500.
+  "Change effect" passes over what doesn't fit and says "No time left for Tape". Switching one
+  on, or turning a filter's type to a sampler's, is refused the same way. A project or scene
+  that has more already stays as it is. Claude's choices, to be adjusted once measured:
+
+  | Effect | us | Effect | us |
+  |---|---|---|---|
+  | Tape | 190 | Chorus | 70 |
+  | Filter, sampler's types | 180 | Compressor | 40 |
+  | Drum | 100 | Filter | 30 |
+  | Delay | 80 | Crusher, Drive | 25, 20 |
+
+  Tape and Drum were timed on a bento, and Filter, Drive and Delay only together. The others are
+  in proportion to them, from a PC. So 7 Tapes fit, or all 18 places with Delay.
+- All of them sound. A reverb insert from an older project says "Makes no sound yet".
 - The compressor goes from -60 to 0 dB threshold, 1:1 to 20:1, 20 ms to 1 s release and 0.1
   to 100 ms attack. It makes up for half of what it takes off a sound at full scale. The
   crusher goes down to 2 bits and 500 values a
