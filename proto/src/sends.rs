@@ -7,7 +7,8 @@ use crate::reverb;
 
 /// The tone of the send's delay, which has no knob of its own.
 const DELAY_TONE: u8 = 70;
-/// With nothing sent, and this long as quiet as this, the two go to sleep.
+/// With nothing sent, and this long as quiet as this, the reverb or the delay goes to sleep.
+/// Each by itself, so that one that isn't used doesn't run for the other's sake (#152).
 const QUIET_FOR: u32 = 3 * RATE;
 const QUIET: f32 = 0.000_1;
 
@@ -18,9 +19,40 @@ pub struct Returns<const N: usize> {
     delay_in: [[f32; 2]; N],
     reverb: reverb::State,
     delay: effects::State,
+    reverb_runs: Runs,
+    delay_runs: Runs,
+}
+
+/// Whether the reverb or the delay runs.
+#[derive(Debug, Clone, Copy)]
+struct Runs {
     /// Something was sent, and may still ring.
     awake: bool,
     quiet: u32,
+}
+
+impl Runs {
+    const NOT: Self = Self {
+        awake: false,
+        quiet: 0,
+    };
+
+    fn fed(&mut self) {
+        (self.awake, self.quiet) = (true, 0);
+    }
+
+    /// After a piece of `moments`, in which `heard` came back. False if it just went to sleep.
+    fn goes_on(&mut self, sending: bool, heard: f32, moments: u32) -> bool {
+        self.quiet = if sending || heard > QUIET {
+            0
+        } else {
+            self.quiet + moments
+        };
+        if self.quiet > QUIET_FOR {
+            *self = Self::NOT;
+        }
+        self.awake
+    }
 }
 
 impl<const N: usize> Returns<N> {
@@ -29,8 +61,8 @@ impl<const N: usize> Returns<N> {
         delay_in: [[0.0; 2]; N],
         reverb: reverb::State::NONE,
         delay: effects::State::NONE,
-        awake: false,
-        quiet: 0,
+        reverb_runs: Runs::NOT,
+        delay_runs: Runs::NOT,
     };
 
     /// Does this track send anything?
@@ -43,7 +75,12 @@ impl<const N: usize> Returns<N> {
         if track >= TRACKS || percents == [0; 2] {
             return;
         }
-        self.awake = true;
+        if percents[0] > 0 {
+            self.reverb_runs.fed();
+        }
+        if percents[1] > 0 {
+            self.delay_runs.fed();
+        }
         let shares = percents.map(part);
         for ((reverb, delay), moment) in
             self.reverb_in.iter_mut().zip(&mut self.delay_in).zip(sound)
@@ -58,7 +95,7 @@ impl<const N: usize> Returns<N> {
     /// Throw some of a track into the delay, whatever it sends there: a scene's echo tail
     /// (#52).
     pub fn throw(&mut self, share: f32, sound: &[[f32; 2]; N]) {
-        self.awake = true;
+        self.delay_runs.fed();
         for (delay, moment) in self.delay_in.iter_mut().zip(sound) {
             delay[0] += moment[0] * share;
             delay[1] += moment[1] * share;
@@ -74,12 +111,10 @@ impl<const N: usize> Returns<N> {
         line: Option<&mut [i16]>,
         room: Option<&mut [f32]>,
     ) -> [f32; 2] {
-        if !self.awake {
-            return [0.0; 2];
-        }
         let [level, size, tone, echo, time, feedback] = project.sends.returns;
+        let moments = N as u32;
         let mut heard = [0.0f32; 2];
-        if let Some(room) = room {
+        if let Some(room) = room.filter(|_| self.reverb_runs.awake) {
             self.reverb.run(size, tone, &mut self.reverb_in, room);
             let level = part(level);
             for (out, back) in block.iter_mut().zip(&self.reverb_in) {
@@ -87,8 +122,13 @@ impl<const N: usize> Returns<N> {
                 out[0] += back[0] * level;
                 out[1] += back[1] * level;
             }
+            let sending = project.sends.reverb != [0; TRACKS];
+            if !self.reverb_runs.goes_on(sending, heard[0], moments) {
+                self.reverb = reverb::State::NONE;
+            }
+            self.reverb_in = [[0.0; 2]; N];
         }
-        if let Some(line) = line {
+        if let Some(line) = line.filter(|_| self.delay_runs.awake) {
             let insert = Insert {
                 kind: effects::DELAY,
                 on: true,
@@ -103,18 +143,43 @@ impl<const N: usize> Returns<N> {
                 out[0] += back[0];
                 out[1] += back[1];
             }
+            let sending = project.sends.delay != [0; TRACKS];
+            if !self.delay_runs.goes_on(sending, heard[1], moments) {
+                self.delay = effects::State::NONE;
+            }
+            self.delay_in = [[0.0; 2]; N];
         }
-        let sending = (0..TRACKS).any(|track| Self::sends(project, track));
-        self.quiet = if sending || heard[0].max(heard[1]) > QUIET {
-            0
-        } else {
-            self.quiet + N as u32
-        };
-        if self.quiet > QUIET_FOR {
-            *self = Self::NONE;
-        }
-        self.reverb_in = [[0.0; 2]; N];
-        self.delay_in = [[0.0; 2]; N];
         [heard[0] * part(level), heard[1]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PIECE: usize = 32;
+
+    #[test]
+    fn only_what_is_sent_to_runs_and_its_tail_is_finished() {
+        let mut project: std::boxed::Box<Project> =
+            unsafe { std::boxed::Box::new_zeroed().assume_init() };
+        project.clear();
+        let mut line = std::vec![0i16; effects::MEMORY / effects::DELAY_LINES];
+        let mut room = std::vec![0f32; reverb::MEMORY];
+        let mut returns = Returns::<PIECE>::NONE;
+        returns.take(0, [0, 50], &[[0.5; 2]; PIECE]);
+        assert!(!returns.reverb_runs.awake && returns.delay_runs.awake);
+        let mut blocks = 0;
+        let mut loudest = 0.0f32;
+        while returns.delay_runs.awake {
+            let mut block = [[0.0; 2]; PIECE];
+            let back = returns.give(&project, &mut block, Some(&mut line), Some(&mut room));
+            assert!(!returns.reverb_runs.awake && back[0] == 0.0);
+            loudest = loudest.max(back[1]);
+            blocks += 1;
+            assert!(blocks < 60 * RATE / PIECE as u32, "never sleeps");
+        }
+        // It echoed, and stayed up a while after the last of it.
+        assert!(loudest > 0.01 && blocks * PIECE as u32 > QUIET_FOR);
     }
 }
