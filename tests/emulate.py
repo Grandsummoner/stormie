@@ -3199,7 +3199,7 @@ def test_groove():
         yield from press(7)  # System
         yield from wait(0.5)
         yield from tap(1252, 460)
-        yield from tap(1090, 400)
+        yield from tap(1090, 346)  # Pad settings, above microSD mode
         chip.set(knobs=(-300, 0, 0, 0, 0, 0, 0, 0))
         yield from wait(0.05)
         card.writable = True
