@@ -1565,6 +1565,10 @@ def check_writes(b, off=False):
             continue
         if b.second_core and (a, v) == (EXTI_C2EMR3, M7_EVENT):
             continue
+        # SAI1's first half lends SAI2 its clocks, for the sends on the second chip (#79),
+        # allowed by the user on 2026-12-31. Only that value.
+        if b.sound and (a, v) == (SAI1, 0x10):
+            continue
         if b.sound and (
             SAI1 + 4 <= a < SAI1 + 0x14
             or a in (DMA2 + 8, DMAMUX + 0x24)
