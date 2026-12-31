@@ -1,5 +1,5 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
-//! `{"pads": [[down, let go], ...], "click": [level or 0 if off, count-in bars, output],
+//! `{"pads": [[down, let go], ...], "brightness": n, "pad_lights": n, "velocity": n, "click": [level or 0 if off, count-in bars, output],
 //! "click_level": n, "key": n,
 //! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n, "mpe": n,
 //! "battery": [capacity, drawn, mV], "last": "name"}`, one
@@ -9,6 +9,7 @@ use core::fmt::{self, Write as _};
 
 use crate::click;
 use crate::gauge;
+use crate::ui::bento;
 use crate::ui::saver;
 use crate::ui::scale::KEYS_RANDOM;
 use crate::ui::Text;
@@ -16,6 +17,11 @@ use crate::ui::Text;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     pub pads: [PadLevels; 16],
+    /// The screen's and the pad lights', in percent (#184).
+    pub brightness: u8,
+    pub pad_lights: u8,
+    /// The velocity curve, one of [`bento::CURVES`] (#185).
+    pub curve: u8,
     pub click: click::Settings,
     /// The key of new projects, a choice of [`crate::ui::scale::new_key`].
     pub key: u8,
@@ -83,7 +89,10 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
     // Builds from before take a level of 0 as off, and don't know the one kept apart.
     let level = if click.on { click.level } else { 0 };
     let (count_in, output) = (click.count_in, click.output);
-    writeln!(to, "  ],\n  \"click\": [{level}, {count_in}, {output}],")?;
+    writeln!(to, "  ],\n  \"brightness\": {},", settings.brightness)?;
+    writeln!(to, "  \"pad_lights\": {},", settings.pad_lights)?;
+    writeln!(to, "  \"velocity\": {},", settings.curve)?;
+    writeln!(to, "  \"click\": [{level}, {count_in}, {output}],")?;
     writeln!(to, "  \"click_level\": {},", click.level)?;
     writeln!(to, "  \"key\": {},", settings.key)?;
     let [master, first, second, third] = settings.volumes;
@@ -159,13 +168,17 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
         Some((_, value)) => numbers(value).next().ok_or(BAD)?? != 0,
         None => false,
     };
-    let minutes = |name, usual| match text.split_once(name) {
-        Some((_, value)) => Ok(numbers(value).next().ok_or(BAD)??.min(99) as u8),
+    let small = |name, usual| match text.split_once(name) {
+        Some((_, value)) => Ok(numbers(value).next().ok_or(BAD)??.min(100) as u8),
         None => Ok::<u8, &'static str>(usual),
     };
-    let saver_after = minutes("\"saver\"", saver::SAVER_AFTER)?;
-    let off_after = minutes("\"screen_off\"", saver::OFF_AFTER)?;
-    let mpe = minutes("\"mpe\"", 0)? != 0;
+    let saver_after = small("\"saver\"", saver::SAVER_AFTER)?;
+    let off_after = small("\"screen_off\"", saver::OFF_AFTER)?;
+    let mpe = small("\"mpe\"", 0)? != 0;
+    // The screen is never so dark that it can't be turned up again.
+    let brightness = small("\"brightness\"", 50)?.clamp(5, 100);
+    let pad_lights = small("\"pad_lights\"", 60)?.min(100);
+    let curve = small("\"velocity\"", bento::MEDIUM)?.min(bento::CURVES.len() as u8 - 1);
     let mut battery = gauge::Saved::NONE;
     if let Some((_, list)) = text.split_once("\"battery\"") {
         let mut of_battery = numbers(list);
@@ -183,6 +196,9 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
     }
     Ok(Settings {
         pads,
+        brightness,
+        pad_lights,
+        curve,
         click,
         key,
         volumes,
@@ -212,6 +228,9 @@ mod tests {
         pads[3] = PadLevels::new(3_500, 3_500);
         let settings = Settings {
             pads,
+            brightness: 100,
+            pad_lights: 0,
+            curve: 3,
             click: click::Settings::new(60, 2, 3),
             key: 17,
             volumes: [80, 100, 0, 46],
@@ -239,6 +258,12 @@ mod tests {
         let (old, _) = text.split_once("\"click\"").unwrap();
         let old = read(old).unwrap();
         assert_eq!((old.click, old.key), (click::Settings::DEFAULT, 0));
+        assert_eq!((old.brightness, old.pad_lights, old.curve), (100, 0, 3));
+        let older = usual();
+        assert_eq!(
+            (older.brightness, older.pad_lights, older.curve),
+            (50, 60, 1)
+        );
         assert_eq!(old.volumes, [100; 4]);
         assert_eq!((old.start, old.last), (START_LAST, Text::EMPTY));
         assert!(!old.as_played);

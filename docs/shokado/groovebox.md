@@ -114,4 +114,3 @@ was bent, which distorted.
 ## Not there yet
 
 - "Load sample", one sample from the card
-- The pad touch and velocity curve settings, which change nothing

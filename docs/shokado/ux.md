@@ -526,6 +526,18 @@ chip shows 16 steps of each colour. Since 2026-12-29 (not tried on the bento) a 
 least one step there, and a bright one two. So the lowest settings look much alike, and colours
 are coarser. Claude's choice.
 
+## Pad velocity
+
+How hard a pad is hit sets how loud its note is. "Velocity" on Setup says how (#185, built on
+2026-12-31, not tried on a bento): **Soft** (a light hit is already loud), **Medium** (the usual
+one, as before), **Hard** (a loud note needs a hard hit), **Full** (every hit as loud as it gets).
+Screen brightness, pad lights and the curve are kept in `system.json` (#184), which is also
+written when the bento turns off from the settings page.
+
+Claude's choices: the four names and curves, and no "Touch" setting: where a pad counts as down is
+set per pad on Pad settings, and how hard a hit has to be is the curve's. Controllers on MIDI and
+USB keep their own velocity.
+
 ## Voices
 
 Decided on 2026-12-27. A multisample is played in one of three ways, chosen on Inst's Play tab,
@@ -1161,7 +1173,7 @@ tracks' colours.
   Song.
 - **Setup**: two rows of groups. The white frame shows the row that the knobs turn, a tap on the
   other row (or Up and Down) moves it. Top: Screen (1 brightness, 2 screensaver, 3 screen off),
-  Pads (4 pad lights, 5 touch, 6 velocity), Controller (7 MPE). Bottom: Recording (1 click
+  Pads (4 pad lights, 5 velocity curve), Controller (6 MPE). Bottom: Recording (1 click
   volume, 2 count-in, 3 click on, 4 notes land), Starting up (5 start with, 6 new scale). ☰:
   Pad settings.
 - **Bento**: battery, SD card, version and turning off, and the [monitor](#monitor). ☰: microSD

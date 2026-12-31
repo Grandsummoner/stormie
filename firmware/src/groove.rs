@@ -652,7 +652,7 @@ impl Session {
     }
 
     pub fn lights(&self) -> Lights {
-        let light = self.screens.extras.pads[0];
+        let light = self.screens.extras.pad_lights;
         bento::lights(&self.screens.lights_of(self.engine, self.project), light)
     }
 
@@ -903,6 +903,9 @@ impl Session {
             let text = core::str::from_utf8(text).map_err(|_| "system.json looks damaged")?;
             let settings = system::read(text)?;
             self.screens.extras.levels = settings.pads;
+            self.screens.extras.brightness = settings.brightness;
+            self.screens.extras.pad_lights = settings.pad_lights;
+            self.screens.extras.curve = settings.curve;
             self.screens.extras.click = settings.click;
             self.screens.extras.start = settings.start;
             self.screens.extras.as_played = settings.as_played;
@@ -942,6 +945,9 @@ impl Session {
         let extras = &self.screens.extras;
         let settings = system::Settings {
             pads: extras.levels,
+            brightness: extras.brightness,
+            pad_lights: extras.pad_lights,
+            curve: extras.curve,
             click: extras.click,
             key: extras.new_key,
             volumes: [
@@ -965,18 +971,19 @@ impl Session {
         let mut disk = CardDisk::new(&card, time);
         volume.save(&mut disk, FOLDER, system::FILE, &text.bytes[..len])?;
         let _ = write!(say, "# groove ok: saved {FOLDER}/{}\r\n", system::FILE);
-        self.screens.volumes_saved();
+        self.screens.settings_saved();
         self.screens.extras.gauge_written = self.screens.extras.gauge;
         Ok(())
     }
 
-    /// Save turned volumes and the battery's count, with the other settings, which are in the
-    /// same file. Only when the groovebox is left: writing the card stops the sound and the screen for a moment (#162).
+    /// Save what waits of the settings, turned volumes and the battery's count, which are all
+    /// in one file. Only when the groovebox is left: writing the card stops the sound and the screen for a moment (#162).
     #[inline(never)]
     pub fn save_volumes(&mut self, time: &mut Millis, say: &mut impl Write) {
         let extras = &self.screens.extras;
         let counted = extras.gauge.differs(&extras.gauge_written);
-        if !self.settings_read || !(counted || self.screens.volumes_wait(0)) {
+        let waits = self.screens.volumes_wait(0) || self.screens.settings_wait();
+        if !self.settings_read || !(counted || waits) {
             return;
         }
         if let Err(why) = self.write_system(time, say) {

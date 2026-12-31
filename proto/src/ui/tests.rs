@@ -849,7 +849,7 @@ fn setup_turns_the_row_that_was_chosen() {
     };
     knob(&mut setup, 1, 1);
     assert_eq!(setup.ui.extras.saver_after, 5);
-    knob(&mut setup, 6, 1);
+    knob(&mut setup, 5, 1);
     assert!(setup.ui.extras.mpe);
     setup.tap(Tap::SetupRow(1));
     knob(&mut setup, 1, 1);
@@ -860,6 +860,24 @@ fn setup_turns_the_row_that_was_chosen() {
     setup.press(buttons::DOWN);
     knob(&mut setup, 0, -20);
     assert_eq!(setup.ui.extras.click.level, crate::click::QUIETEST);
+}
+
+#[test]
+fn the_lights_and_the_velocity_curve_wait_to_be_saved() {
+    // Each on its own: turned on Setup, where the bento may be turned off right away.
+    for (knob, steps) in [(0, 5), (3, -2), (4, 1)] {
+        let mut setup = Setup::new();
+        for _ in 0..3 {
+            setup.press(PROJ);
+        }
+        assert!(!setup.ui.settings_wait());
+        setup.with(|ui, studio| ui.knob(knob, steps, studio));
+        assert!(setup.ui.settings_wait(), "knob {}", knob + 1);
+        assert_eq!(setup.ui.take_request(), None, "no write on the page");
+        setup.press(buttons::TRACKS);
+        setup.wait(1);
+        assert_eq!(setup.ui.take_request(), Some(Request::SaveSystem));
+    }
 }
 
 #[test]
@@ -1268,7 +1286,7 @@ fn turned_volumes_wait_to_be_saved() {
     assert!(!setup.ui.volumes_wait(3_000), "not while being turned");
     setup.wait(3_000);
     assert!(setup.ui.volumes_wait(3_000));
-    setup.ui.volumes_saved();
+    setup.ui.settings_saved();
     assert!(!setup.ui.volumes_wait(0));
 }
 

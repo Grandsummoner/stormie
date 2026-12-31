@@ -243,8 +243,10 @@ pub struct Extras {
     pub off_after: u8,
     /// The project that was last opened or saved, which the program around the screens keeps.
     pub last_project: Text,
-    /// Pad lights, pad sensitivity and velocity curve.
-    pub pads: [u8; 3],
+    /// Brightness of the pads' lights, in percent.
+    pub pad_lights: u8,
+    /// The velocity curve of the pads, one of [`bento::CURVES`].
+    pub curve: u8,
     /// Percent, where the program around the screens knows it.
     pub battery: Option<u8>,
     pub charging: bool,
@@ -861,7 +863,8 @@ unsafe fn write_extras(at: *mut Extras) {
         mpe: false,
         off_after: saver::OFF_AFTER,
         last_project: Text::EMPTY,
-        pads: [60, 50, 25],
+        pad_lights: 60,
+        curve: bento::MEDIUM,
         levels: [PadLevels::DEFAULT; 16],
         readings: [0; 16],
         highest: [0; 16],
@@ -1054,14 +1057,19 @@ impl Ui {
         self.system_changed = true;
     }
 
+    /// Whether a setting of the bento waits to be saved.
+    pub fn settings_wait(&self) -> bool {
+        self.system_changed
+    }
+
     /// Whether volumes wait to be saved and have been left alone for this long.
     pub fn volumes_wait(&self, for_ms: u32) -> bool {
         self.volumes_turned
             .is_some_and(|at| self.now.wrapping_sub(at) >= for_ms)
     }
 
-    pub fn volumes_saved(&mut self) {
-        self.volumes_turned = None;
+    pub fn settings_saved(&mut self) {
+        (self.volumes_turned, self.system_changed) = (None, false);
     }
 
     pub fn take_request(&mut self) -> Option<Request> {

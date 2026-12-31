@@ -16,8 +16,8 @@ const SHOWN: usize = 6;
 const GROUPS: [[(i32, i32, &str, usize); 3]; 2] = [
     [
         (0, 3, "Screen", 5),
-        (3, 3, "Pads", 7),
-        (6, 2, "Controller", 6),
+        (3, 2, "Pads", 7),
+        (5, 3, "Controller", 6),
     ],
     [
         (0, 4, "Recording", 0),

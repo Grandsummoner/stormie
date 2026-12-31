@@ -11,6 +11,23 @@ use crate::controls::{Controls, Lights};
 const MEASURE: u8 = 3;
 /// The push of a hard hit.
 const HARD: f32 = 40_000.0;
+
+/// The velocity curves (#185): how hard a pad has to be hit for how loud a note.
+pub const CURVES: [&str; 4] = ["Soft", "Medium", "Hard", "Full"];
+/// The usual one.
+pub const MEDIUM: u8 = 1;
+
+/// A note's velocity for the strongest reading of a hit.
+fn velocity(peak: u16, curve: u8) -> u8 {
+    let hit = (f32::from(peak) / HARD).min(1.0);
+    let loud = match curve {
+        0 => libm::sqrtf(libm::sqrtf(hit)),
+        1 => libm::sqrtf(hit),
+        2 => hit,
+        _ => 1.0,
+    };
+    ((loud * 127.0) as u8).max(20)
+}
 /// Hundredths of a degree for one step of a knob.
 const KNOB_STEP: i32 = 300;
 
@@ -116,8 +133,7 @@ impl Hands {
         // Tell the screens once measured, or when a short tap is already over.
         if pad.reads > 0 && !pad.told && (pad.reads == MEASURE || !down) {
             (pad.reads, pad.told) = (MEASURE, true);
-            let loud = libm::sqrtf((f32::from(pad.peak) / HARD).min(1.0));
-            let velocity = ((loud * 127.0) as u8).max(20);
+            let velocity = velocity(pad.peak, ui.extras.curve);
             ui.pad(n, velocity, studio);
             let _ = write!(say, "# groove pad {}", n + 1);
             if let Some((track, key)) = ui.sounding(n) {
@@ -187,6 +203,17 @@ pub fn lights(lit: &Lit, percent: u8) -> Lights {
 mod tests {
     use super::*;
     use crate::controls::parse_lights;
+
+    #[test]
+    fn the_velocity_curve_changes_how_loud_a_hit_is() {
+        let at = |curve| velocity(10_000, curve);
+        assert_eq!([at(0), at(1), at(2), at(3)], [89, 63, 31, 127]);
+        // A hard hit is as loud as it gets on all of them, and no hit is silent.
+        for curve in 0..CURVES.len() as u8 {
+            assert_eq!(velocity(u16::MAX, curve), 127);
+            assert!(velocity(100, curve) >= 20);
+        }
+    }
 
     /// The steps of red, green and blue that the second chip shows for a pad.
     fn shown(pixel: u16, percent: u8) -> [u8; 3] {

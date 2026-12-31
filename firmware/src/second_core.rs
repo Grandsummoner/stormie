@@ -79,7 +79,7 @@ const ARGUMENT: u32 = MAILBOX + 0x1C;
 const RESULT: u32 = MAILBOX + 0x20;
 /// Says that the program runs, and which one: change it with every change to the program,
 /// as a loaded build may find the program of the build before it running.
-const ALIVE_MARK: u32 = 0x4D34_0004;
+const ALIVE_MARK: u32 = 0x4D34_0005;
 
 global_asm!(
     r#"
@@ -134,7 +134,7 @@ __second_core_start:
     str r5, [r4, #0x14]
     str r5, [r4, #0x18]
     dmb
-    movw r3, #0x0004
+    movw r3, #0x0005            @ ALIVE_MARK
     movt r3, #0x4D34
     str r3, [r4]                @ alive
 7:  ldr r3, [r4, #0x0C]         @ the question, answered with all its bits turned over

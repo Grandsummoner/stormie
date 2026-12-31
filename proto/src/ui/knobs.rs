@@ -92,7 +92,6 @@ pub(super) enum Setting {
     Root,
     Scale,
     PadLights,
-    PadTouch,
     Curve,
     NewKey,
     SceneWhen,
@@ -381,9 +380,9 @@ impl Ui {
         match self.view {
             View::Project => match self.tab() {
                 PROJECTS_TAB => row(&[Choice]),
-                SETUP_TAB if self.setup_row == 0 => row(&[
-                    Brightness, Saver, ScreenOff, PadLights, PadTouch, Curve, Mpe,
-                ]),
+                SETUP_TAB if self.setup_row == 0 => {
+                    row(&[Brightness, Saver, ScreenOff, PadLights, Curve, Mpe])
+                }
                 SETUP_TAB => row(&[ClickLevel, CountIn, ClickOut, NotesLand, StartWith, NewKey]),
                 BENTO_TAB => row(&[]),
                 _ => row(&[Tempo, Swing, Root, Scale]),
@@ -474,7 +473,7 @@ impl Ui {
                 let most = SCALES.len() as i32 - 1;
                 project.scale = turned(project.scale.into(), steps, 1, 0, most) as u8;
             }
-            NewKey | PadLights | PadTouch | Curve => self.turn_choice(setting, steps),
+            NewKey | PadLights | Curve => self.turn_choice(setting, steps),
             ClickLevel | CountIn | ClickOut => self.turn_click(setting, steps),
             Saver | ScreenOff | Mpe | NotesLand | StartWith => self.turn_setup(setting, steps),
             Choice => self.pick_project(steps as isize),
@@ -530,8 +529,10 @@ impl Ui {
             }
             Playhead => self.turn_playhead(steps, studio),
             Brightness => {
-                let light = &mut self.extras.brightness;
-                *light = turned((*light).into(), steps, 2, 5, 100) as u8;
+                let before = self.extras.brightness;
+                let light = turned(before.into(), steps, 2, 5, 100) as u8;
+                self.extras.brightness = light;
+                self.system_changed |= light != before;
             }
             PadPress | PadRelease => self.turn_pad(setting, steps),
             Glide => {
@@ -601,14 +602,12 @@ impl Ui {
         let extras = &mut self.extras;
         let (value, by, most) = match setting {
             Setting::NewKey => (&mut extras.new_key, 1, scale::KEYS_RANDOM.into()),
-            Setting::PadLights => (&mut extras.pads[0], 5, 100),
-            Setting::PadTouch => (&mut extras.pads[1], 25, 100),
-            _ => (&mut extras.pads[2], 25, 100),
+            Setting::PadLights => (&mut extras.pad_lights, 5, 100),
+            _ => (&mut extras.curve, 1, bento::CURVES.len() as i32 - 1),
         };
-        *value = turned((*value).into(), steps, by, 0, most) as u8;
-        if setting == Setting::NewKey {
-            self.system_changed = true;
-        }
+        let before = *value;
+        *value = turned(before.into(), steps, by, 0, most) as u8;
+        self.system_changed |= *value != before;
     }
 
     fn turn_click(&mut self, setting: Setting, steps: i32) {
@@ -920,8 +919,8 @@ impl Ui {
             Brightness => percent("Screen", self.extras.brightness),
             Output(_) | Return(_) | Shimmer | SceneWhen | SceneWith | SceneOver | SceneKeeps(_)
             | Root | Scale | ClickLevel | CountIn | ClickOut | Saver | ScreenOff | Mpe
-            | NotesLand | StartWith | NewKey | PadLights | PadTouch | PadPress | PadRelease
-            | Curve | Choice | Folder | InFolder => self.show_other(setting, project),
+            | NotesLand | StartWith | NewKey | PadLights | PadPress | PadRelease | Curve
+            | Choice | Folder | InFolder => self.show_other(setting, project),
             ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
                 self.show_play(setting, project)
             }
@@ -1207,7 +1206,7 @@ impl Ui {
                     extras.new_key.saturating_mul(100 / scale::KEYS_RANDOM),
                 )
             }
-            Setting::PadLights => percent("Pad lights", extras.pads[0]),
+            Setting::PadLights => percent("Pad lights", extras.pad_lights),
             Setting::ClickLevel => percent("Click volume", extras.click.level),
             Setting::CountIn => {
                 let bars = extras.click.count_in;
@@ -1226,7 +1225,6 @@ impl Ui {
                 };
                 ("Click on", value, output * 33)
             }
-            Setting::PadTouch => percent("Touch", extras.pads[1]),
             Setting::Saver => show_minutes("Screensaver", extras.saver_after),
             Setting::ScreenOff => show_minutes("Screen off", extras.off_after),
             Setting::Mpe => {
@@ -1252,7 +1250,11 @@ impl Ui {
                 let amount = extras.start * 50;
                 ("Start with", text(format_args!("{value}")), amount)
             }
-            _ => percent("Velocity", extras.pads[2]),
+            _ => {
+                let name = bento::CURVES[usize::from(extras.curve)];
+                let amount = extras.curve * 33;
+                ("Velocity", text(format_args!("{name}")), amount)
+            }
         }
     }
 
