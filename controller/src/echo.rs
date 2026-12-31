@@ -1,9 +1,12 @@
-//! Sound from the main chip, straight back to it (#79). A first test of the way between the
-//! chips, before anything is done to the sound here.
+//! The way for sound from the main chip and back (#79). A test of which channel lands where,
+//! before anything is done to the sound here.
 //!
 //! The main chip makes the clocks, so nothing happens while its sound doesn't run. One stream
-//! writes what arrives into a buffer, another sends the same buffer back, one round later.
-//! The processor never touches the buffer, so its cache doesn't matter.
+//! writes what arrives into a buffer, another sends a second one round. What is sent says
+//! for each place its own channel and how far on the main chip's pattern arrived, so that
+//! the main chip can tell the two ways apart.
+
+use shokado_proto::loopback;
 
 use crate::chip::{modify, read, write, Pin};
 
@@ -39,12 +42,19 @@ const DMAMUX: u32 = 0x4002_0800;
 /// Round and round, 32 bits at a time, and before anything else.
 const ROUND: u32 = 0x0003_5500;
 const FROM_MEMORY: u32 = 1 << 6;
-/// In the memory next to the other peripherals, which streams can reach.
-const BUFFER: u32 = 0x3000_0000;
+/// In the memory next to the other peripherals, which streams can reach and which isn't
+/// cached (protection.rs): what arrives, and what goes out.
+const ARRIVES: u32 = 0x3000_0000;
+const LEAVES: u32 = 0x3000_0400;
 /// 8 moments of eight samples: 0.17 ms.
 const WORDS: u32 = 8 * 8;
 
-pub struct Echo;
+pub struct Echo {
+    /// The next place to look at.
+    at: u32,
+    /// How many channels on the pattern arrived, or [`loopback::NOT_SEEN`].
+    arrived: u32,
+}
 
 impl Echo {
     pub fn start() -> Self {
@@ -56,8 +66,14 @@ impl Echo {
         for number in [3, 4, 5, 6] {
             Pin(4, number).function(6);
         }
+        for place in 0..WORDS {
+            write(LEAVES + place * 4, loopback::tag(place, loopback::NOT_SEEN));
+        }
         run();
-        Self
+        Self {
+            at: 0,
+            arrived: loopback::NOT_SEEN,
+        }
     }
 
     /// Call often. The main chip stops and starts its clocks, which can put us out of step.
@@ -65,6 +81,12 @@ impl Echo {
         if (read(RECEIVES + 0x14) | read(SENDS + 0x14)) & OUT_OF_STEP != 0 {
             run();
         }
+        // One place at a time: the link can't wait long.
+        if let Some(on) = loopback::arrived(read(ARRIVES + self.at * 4), self.at) {
+            self.arrived = on;
+        }
+        write(LEAVES + self.at * 4, loopback::tag(self.at, self.arrived));
+        self.at = (self.at + 1) % WORDS;
     }
 }
 
@@ -86,8 +108,8 @@ fn run() {
         write(half + 0x0C, SLOTS);
         write(half + 0x18, 0x7F); // forget what went wrong
     }
-    stream(0, RECEIVES, 87, ROUND);
-    stream(1, SENDS, 88, ROUND | FROM_MEMORY);
+    stream(0, (RECEIVES, ARRIVES), 87, ROUND);
+    stream(1, (SENDS, LEAVES), 88, ROUND | FROM_MEMORY);
     // The one that waits for the other's clock first.
     modify(SENDS, 0, TAKES_DMA);
     modify(SENDS, 0, ON);
@@ -95,8 +117,8 @@ fn run() {
     modify(RECEIVES, 0, ON);
 }
 
-/// One of DMA2's streams, between a half of the port and the buffer.
-fn stream(number: u32, half: u32, request: u32, how: u32) {
+/// One of DMA2's streams, between a half of the port and its buffer.
+fn stream(number: u32, (half, memory): (u32, u32), request: u32, how: u32) {
     let at = DMA2 + 0x10 + number * 0x18;
     modify(at, 1, 0);
     while read(at) & 1 != 0 {}
@@ -104,7 +126,7 @@ fn stream(number: u32, half: u32, request: u32, how: u32) {
     write(DMA2 + 0x08, 0x3D << (number * 6)); // its flags
     write(at + 0x04, WORDS);
     write(at + 0x08, half + 0x1C);
-    write(at + 0x0C, BUFFER);
+    write(at + 0x0C, memory);
     write(at, how);
     modify(at, 0, 1);
 }

@@ -14,12 +14,14 @@ const NOTHING: u32 = 1 << 28;
 const MEGABYTE: u32 = 1 << 20;
 
 /// Later ones win. The rest is as the processor has it.
-const REGIONS: [(u32, u32); 6] = [
+const REGIONS: [(u32, u32); 7] = [
     // Nothing is there, and the processor must not read ahead into it.
     (0x6000_0000, NOTHING | size(512 * MEGABYTE)),
     (0x8000_0000, NOTHING | size(512 * MEGABYTE)),
     // This program, in the QSPI chip: read only, cached.
     (0x9000_0000, 0x060B_0000 | size(8 * MEGABYTE)),
+    // What the sound streams use: not cached, or the processor and they wouldn't agree.
+    (0x3000_0000, 0x1308_0000 | size(128 * 1024)),
     // The bootloader, and what could write it.
     (0x0800_0000, NOTHING | size(2 * MEGABYTE)),
     (0x5200_2000, NOTHING | size(4096)),

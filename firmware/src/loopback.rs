@@ -1,5 +1,5 @@
-//! A first test of the way to the second chip and back (#79): a pattern goes out on SAI2 and
-//! what our `bento2.bin` sends back is compared with it. Both halves of SAI2 take their
+//! A test of the way to the second chip and back (#79): a pattern goes out on SAI2, and what
+//! our `bento2.bin` sends back says which channel each way lands in. Both halves of SAI2 take their
 //! clocks from the sound's SAI1, which must run. Nothing of this is heard.
 
 use core::fmt::Write;
@@ -45,7 +45,7 @@ pub fn test(time: &mut Millis, say: &mut impl Write) {
         unsafe {
             sent.cast::<u32>()
                 .add(n)
-                .write_volatile(0xA500_005A | (n as u32) << 8);
+                .write_volatile(loopback::pattern(n as u32));
             got.cast::<u32>().add(n).write_volatile(0);
         }
     }
@@ -54,17 +54,18 @@ pub fn test(time: &mut Millis, say: &mut impl Write) {
     time.pause(RUN_MS);
     stop(time);
     // Safe: the streams have stopped.
-    let (sent, got) = unsafe { (sent.read_volatile(), got.read_volatile()) };
-    let _ = match loopback::delay(&sent, &got) {
-        Some((late, right)) => write!(
+    let got = unsafe { got.read_volatile() };
+    let _ = match loopback::shifts(&got) {
+        Some((there, back, same)) => write!(
             say,
-            "# loopback: {right} of {WORDS} words came back, {late} words late\r\n"
+            "# loopback: {same} of {WORDS} words, {there:?} channels on the way there, \
+             {back} on the way back\r\n"
         ),
         None => {
             let some = got.iter().filter(|word| **word != 0).count();
             write!(
                 say,
-                "# loopback failed: the pattern didn't come back, {some} words aren't 0, \
+                "# loopback failed: nothing from the second chip, {some} words aren't 0, \
                  the first {:08x} {:08x}\r\n",
                 got[0], got[1]
             )
