@@ -17,7 +17,11 @@ global_asm!(
     .rept 4
     .word fault         @ hard, memory, bus and usage faults
     .endr
-    .rept 159
+    .rept 63
+    .word hang
+    .endr
+    .word lights_tick   @ TIM6 (lights.rs)
+    .rept 95
     .word hang
     .endr
 

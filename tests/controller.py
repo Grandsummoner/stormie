@@ -36,6 +36,8 @@ BYTE_US = 11  # the main chip sends at 0.75 MHz
 # The way for sound to the main chip and back (#79), allowed by the user on 2026-12-30: the
 # audio port, the second set of streams and what tells them when to move.
 SAI1, DMA2, DMAMUX1 = 0x40015800, 0x40020400, 0x40020800
+# The timer whose interrupt drives the lights (#79), allowed by the user on 2026-12-31.
+TIM6 = 0x40001000
 
 
 class Ours(Chip):
@@ -54,14 +56,20 @@ class Ours(Chip):
         self.flash_reads.append(addr)
 
     def run(self, microseconds):
-        """Until the program's clock says so."""
+        """Until the program's clock says so, with the timer's interrupts when they are due."""
         until = self.cycles + microseconds * CYCLES_PER_US
-        self.until = until
         while self.cycles < until:
             before = self.cycles
+            due = self.due()
+            # Before the timer runs, look for it every 50 us.
+            next_look = before + 50 * CYCLES_PER_US if due is None else max(due, before + 1)
+            self.until = min(until, next_look)
             self.uc.emu_start(self.at | 1, 0xFFFFFFFE, count=5_000_000)
             self.at = self.uc.reg_read(second_chip.UC_ARM_REG_PC)
             assert self.cycles > before, f"it hangs at {self.at:08x}"
+            due = self.due()
+            if due is not None and self.cycles >= due:
+                self.interrupt()
 
     def exchange(self, message):
         """As the main chip does it: 72 bytes both ways, in step."""
@@ -145,7 +153,7 @@ def test_not_locked():
 def test_touches_only_its_own():
     chip = Ours()
     allowed = [(RCC, 0x100), (ADC, 0x400), (SPI1, 0x60), (SPI2, 0x60), (SPI3, 0x60), (0xE000E000, 0x1000)]
-    allowed += [(SAI1, 0x400), (DMA2, 0x400), (DMAMUX1, 0x400)]
+    allowed += [(SAI1, 0x400), (DMA2, 0x400), (DMAMUX1, 0x400), (TIM6, 0x400)]
     allowed += [(GPIO + (ord(port) - 65) * 0x400, 0x28) for port in OUR_PINS]
     for addr, value in chip.writes[4:]:
         if addr == PWR + 0x0C:
@@ -173,7 +181,7 @@ def test_power_on():
 def test_clocked_first():
     """Without its clock a part ignores what is written to it."""
     clocks = {ADC: (0xD8, 5), SPI1: (0xF0, 12), SPI2: (0xE8, 14), SPI3: (0xE8, 15)}
-    clocks |= {SAI1: (0xF0, 22), DMA2: (0xD8, 1), DMAMUX1: (0xD8, 1)}
+    clocks |= {SAI1: (0xF0, 22), DMA2: (0xD8, 1), DMAMUX1: (0xD8, 1), TIM6: (0xE8, 4)}
     clocks |= {GPIO + port * 0x400: (0xE0, port) for port in range(11)}
     on = {}
     for addr, value in Ours().writes:
