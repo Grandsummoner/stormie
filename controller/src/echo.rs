@@ -10,9 +10,12 @@ use core::ptr::addr_of_mut;
 use shokado_proto::effects;
 use shokado_proto::reverb;
 use shokado_proto::sends::Settings;
-use shokado_proto::wire::{self, Far, CHANNELS, MARK, MARK_CHANNEL, PIECE, SHIFT};
+use shokado_proto::wire::{
+    self, Far, Record, CHANNELS, CLEARING, HEALTHY, MARK, MARK_CHANNEL, PIECE, RUNNING, SHIFT,
+};
 
 use crate::chip::{modify, read, write, Pin};
+use crate::record;
 
 const AHB1ENR: u32 = 0x5802_44D8;
 const AHB2ENR: u32 = 0x5802_44DC;
@@ -60,6 +63,12 @@ const LINE: usize = effects::MEMORY / effects::DELAY_LINES;
 const ROOM_AT: u32 = BIG_MEMORY + (LINE * 2) as u32;
 const _: () = assert!(LINE * 2 + reverb::MEMORY * 4 <= 512 * 1024);
 
+/// The big memory is cleared this much at a time, so that the link doesn't wait.
+const CLEARED_AT_ONCE: u32 = 2048;
+const BIG_BYTES: u32 = (LINE * 2 + reverb::MEMORY * 4) as u32;
+/// Pieces that make a good run: 5 s.
+const GOOD_RUN: u32 = 30_000;
+
 static mut FAR: Far = Far::NONE;
 
 pub struct Echo {
@@ -68,10 +77,17 @@ pub struct Echo {
     room: &'static mut [f32],
     /// The next piece to run.
     next: u32,
+    record: Record,
+    /// The sends haven't made the chip restart twice, so they may run.
+    allowed: bool,
+    /// How much of the big memory is cleared, once the main chip has asked for the sends.
+    cleared: Option<u32>,
+    pieces: u32,
 }
 
 impl Echo {
-    /// Only once: it takes the big memory.
+    /// Only once: it takes the big memory. Nothing of the sends happens before the main
+    /// chip asks for them.
     pub fn start() -> Self {
         modify(AHB1ENR, 0, DMA2_CLOCK);
         modify(AHB2ENR, 0, SRAM1_CLOCK);
@@ -83,24 +99,62 @@ impl Echo {
         }
         // Safe: nothing else uses this memory or this static, and this is only called once.
         let (far, line, room) = unsafe {
-            (BIG_MEMORY as *mut u8).write_bytes(0, LINE * 2 + reverb::MEMORY * 4);
             (
                 &mut *addr_of_mut!(FAR),
                 core::slice::from_raw_parts_mut(BIG_MEMORY as *mut i16, LINE),
                 core::slice::from_raw_parts_mut(ROOM_AT as *mut f32, reverb::MEMORY),
             )
         };
+        let mut record = record::load();
+        let allowed = record.start();
+        record::save(&record);
         run();
         Self {
             far,
             line,
             room,
             next: 0,
+            record,
+            allowed,
+            cleared: None,
+            pieces: 0,
         }
     }
 
+    /// What the main chip is to be told about the sends.
+    pub fn report(&self) -> Option<[u8; 10]> {
+        self.record.report()
+    }
+
     pub fn set(&mut self, settings: Settings) {
+        if !self.allowed {
+            return;
+        }
         self.far.set(settings);
+        if self.cleared.is_none() {
+            (self.record.fault, self.record.at) = (0, 0);
+            self.step(CLEARING);
+            self.cleared = Some(0);
+        }
+    }
+
+    fn step(&mut self, step: u32) {
+        self.record.step = step;
+        record::save(&self.record);
+    }
+
+    /// The next part of the big memory. A whole number of 8 byte words, for its checking
+    /// bits.
+    fn clear(&mut self, from: u32) {
+        let to = (from + CLEARED_AT_ONCE).min(BIG_BYTES.next_multiple_of(8));
+        for at in (from..to).step_by(4) {
+            write(BIG_MEMORY + at, 0);
+        }
+        self.cleared = Some(to);
+        if to >= BIG_BYTES {
+            cortex_m::asm::dsb();
+            self.step(RUNNING);
+        }
     }
 
     /// Call often. The main chip stops and starts its clocks, which can put us out of step.
@@ -109,12 +163,28 @@ impl Echo {
             run();
             self.next = 0;
         }
+        if let Some(from) = self.cleared.filter(|from| *from < BIG_BYTES) {
+            self.clear(from);
+            return;
+        }
         // The stream counts down.
         let arriving = (WORDS - read(DMA2 + 0x14).min(WORDS)) / PIECE_WORDS % PIECES;
         // One piece at a time: the link can't wait long.
         if arriving != self.next {
-            self.piece(self.next);
+            if self.cleared.is_some() {
+                self.piece(self.next);
+                self.count();
+            }
             self.next = (self.next + 1) % PIECES;
+        }
+    }
+
+    fn count(&mut self) {
+        if self.pieces < GOOD_RUN {
+            self.pieces += 1;
+        } else if self.record.step != HEALTHY {
+            self.record.strikes = 0;
+            self.step(HEALTHY);
         }
     }
 

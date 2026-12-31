@@ -90,6 +90,52 @@ impl<const N: usize> Wire<N> {
     }
 }
 
+/// What the second chip keeps over a restart about its sends, so that they can't keep it
+/// from doing its other work: after two restarts in them it leaves them alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[repr(C)]
+pub struct Record {
+    /// Restarts in the sends without a good run since.
+    pub strikes: u32,
+    /// Where they are now: [`IDLE`], [`CLEARING`], [`RUNNING`] or [`HEALTHY`].
+    pub step: u32,
+    /// Where they were at the last restart.
+    pub died_at: u32,
+    /// The last fault: the processor's word for it, and where it was.
+    pub fault: u32,
+    pub at: u32,
+}
+
+pub const IDLE: u32 = 0;
+pub const CLEARING: u32 = 1;
+pub const RUNNING: u32 = 2;
+pub const HEALTHY: u32 = 3;
+const STRIKES: u32 = 2;
+
+impl Record {
+    /// At a start. False: leave the sends alone.
+    pub fn start(&mut self) -> bool {
+        if self.step == CLEARING || self.step == RUNNING {
+            self.strikes += 1;
+            self.died_at = self.step;
+        }
+        self.step = IDLE;
+        self.strikes < STRIKES
+    }
+
+    /// What to tell the main chip: the strikes, the step, then the fault and its place.
+    pub fn report(&self) -> Option<[u8; 10]> {
+        (self.strikes > 0).then(|| {
+            let mut report = [0; 10];
+            report[0] = self.strikes.min(255) as u8;
+            report[1] = self.died_at as u8;
+            report[2..6].copy_from_slice(&self.fault.to_le_bytes());
+            report[6..].copy_from_slice(&self.at.to_le_bytes());
+            report
+        })
+    }
+}
+
 /// A number that arrived, unless it can't be sound.
 pub fn number(word: u32) -> f32 {
     let number = f32::from_bits(word);
@@ -155,6 +201,24 @@ mod tests {
         assert_eq!(wire.pass(2, None), [1.0; 4]);
         assert_eq!(wire.take(), None);
         assert_eq!(wire.pass(2, None), [0.0; 4]);
+    }
+
+    #[test]
+    fn two_restarts_in_the_sends_end_them() {
+        let mut record = Record::default();
+        assert!(record.start() && record.report().is_none());
+        record.step = CLEARING;
+        assert!(record.start());
+        (record.step, record.fault, record.at) = (RUNNING, 0x200, 0x9000_1234);
+        assert!(!record.start());
+        assert_eq!(
+            record.report(),
+            Some([2, 2, 0, 2, 0, 0, 0x34, 0x12, 0, 0x90])
+        );
+        assert!(!record.start());
+        record.step = HEALTHY;
+        record.strikes = 0;
+        assert!(record.start());
     }
 
     #[test]

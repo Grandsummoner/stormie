@@ -13,7 +13,11 @@ global_asm!(
     .section .vectors, "a"
     .word __stack_top
     .word Reset
-    .rept 164
+    .word hang          @ NMI
+    .rept 4
+    .word fault         @ hard, memory, bus and usage faults
+    .endr
+    .rept 159
     .word hang
     .endr
 
@@ -105,6 +109,23 @@ Reset:
 4:  bl main
     b hang
     .size Reset, . - Reset
+
+    @ A fault is noted for the main chip to be told (record.rs): the processor's word for
+    @ it, and where it was.
+    .type fault, %function
+    .thumb_func
+fault:
+    cpsid i
+    mrs r0, msp
+    ldr r1, [r0, #24]   @ the place
+    ldr r2, =0x38000010
+    ldr r3, =0xE000ED28 @ CFSR
+    ldr r3, [r3]
+    str r3, [r2]
+    str r1, [r2, #4]
+    dsb
+    b hang
+    .size fault, . - fault
 
     @ Every fault ends here, until the watchdog restarts the chip.
     .global hang

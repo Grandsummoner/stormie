@@ -18,11 +18,12 @@ mod echo;
 mod lights;
 mod link;
 mod protection;
+mod record;
 mod scan;
 mod spi;
 mod start;
 
-use shokado_proto::controls::{parse_lights, reading};
+use shokado_proto::controls::{parse_lights, reading, with_report};
 use shokado_proto::second_chip::{Knobs, Pads};
 use shokado_proto::sends::Settings;
 
@@ -51,10 +52,11 @@ extern "C" fn main() -> ! {
     for knob in 0..8 {
         knobs.update(knob, &scan.rounds);
     }
-    let mut echo = Echo::start();
     let mut last = time.now();
     let mut lights = Lights::start(last);
     let mut link = Link::start(reading(buttons.poll(), &knobs.angles(), &pushes));
+    // After the link: whatever becomes of the sends, the controls have started.
+    let mut echo = Echo::start();
     let mut press = 0;
     loop {
         chip::feed_watchdog();
@@ -64,7 +66,11 @@ extern "C" fn main() -> ! {
         lights.poll(now);
         let pressed = buttons.poll();
         if let Some(message) = link.poll() {
-            link.answer(reading(pressed, &knobs.angles(), &pushes));
+            let reply = reading(pressed, &knobs.angles(), &pushes);
+            link.answer(match echo.report() {
+                Some(report) => with_report(reply, report),
+                None => reply,
+            });
             if let Some(new) = parse_lights(&message) {
                 (lights.lamps, press) = new;
             } else if let Some(settings) = Settings::from_message(&message) {

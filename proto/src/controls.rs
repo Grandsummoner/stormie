@@ -132,6 +132,20 @@ pub fn reading(buttons: u16, angles: &[i16; 8], pads: &[u16; 16]) -> Message {
     message
 }
 
+/// Where our second chip says in [`reading`] that its sends stopped, in bytes that are
+/// otherwise 0.
+pub const REPORT: core::ops::Range<usize> = 58..68;
+
+/// [`reading`] with that in it.
+pub fn with_report(mut message: Message, report: [u8; 10]) -> Message {
+    message[REPORT].copy_from_slice(&report);
+    message[COUNTER].copy_from_slice(&[0; 2]);
+    let crc = checksum(&message[..CRC_AT]);
+    message[CRC_AT..].copy_from_slice(&crc.to_le_bytes());
+    message[COUNTER].copy_from_slice(&OUR_SECOND.to_le_bytes());
+    message
+}
+
 /// The second chip's side of [`Lights::message`]: how long each light is lit, and how hard a
 /// pad must be pushed. None if it is damaged or something else, as stock's reverb settings.
 pub fn parse_lights(message: &Message) -> Option<(Lamps, i16)> {
