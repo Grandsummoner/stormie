@@ -1715,6 +1715,10 @@ impl Engine {
     /// Start from the beginning of the patterns, or of the song.
     pub fn play(&mut self, project: &Project, song: bool) {
         (self.playing, self.tick, self.heard) = (true, 0, [None; HEARD]);
+        // What still sounds began before the clock starts again.
+        for voice in &mut self.voices {
+            voice.note.born = voice.note.born.wrapping_sub(self.clock);
+        }
         (self.clock, self.last) = (0, [Played::NONE; TRACKS]);
         self.counting = 0;
         self.scene_next = None;
@@ -2383,7 +2387,10 @@ impl Engine {
                     let tick = self.arp_tick();
                     self.pass_tick(source.project);
                     if self.playing {
-                        self.take.tick(self.tick, done);
+                        // Not while it counts in, when the ticks stand still.
+                        if self.counting == 0 {
+                            self.take.tick(self.tick, done);
+                        }
                         self.run_tick(source);
                     } else {
                         self.idle = self.idle.wrapping_add(1);

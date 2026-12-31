@@ -96,13 +96,14 @@ impl<'a> Json<'a> {
                     b't' => byte = b'\t',
                     b'r' => byte = b'\r',
                     b'b' | b'f' => byte = b' ',
-                    b'u' => bytes = self.escaped()?.encode_utf8(&mut character).len(),
+                    b'u' => {
+                        bytes = self.escaped()?.encode_utf8(&mut character).len();
+                        byte = character[0];
+                    }
                     _ => {}
                 }
             }
-            if byte != b'u' || bytes == 1 {
-                character[0] = byte;
-            }
+            character[0] = byte;
             match to.get_mut(len..len + bytes) {
                 Some(place) if fits => {
                     place.copy_from_slice(&character[..bytes]);
@@ -227,6 +228,13 @@ mod tests {
             .unwrap();
         assert_eq!(numbers, [1.0, -2.5, 30.0]);
         assert_eq!(word, "\"éé\\");
+    }
+
+    #[test]
+    fn a_letter_may_be_written_as_its_number() {
+        let mut word = [0; 16];
+        let read = Json::new("\"\\u0041 \\u0026 \\u20ac \\u0075u\"").string(&mut word);
+        assert_eq!(read, Ok("A & \u{20ac} uu"));
     }
 
     #[test]

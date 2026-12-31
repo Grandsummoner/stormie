@@ -98,7 +98,7 @@ impl Load {
         if !screen::started() {
             return Err("the big memory is off, start it with: screen");
         }
-        // The copy routine doesn't handle a data cache. Nothing turns it on yet.
+        // The copy routine doesn't handle a data cache. Closing the groovebox turns it off.
         if read(SCB_CCR) & DATA_CACHE_ON != 0 {
             return Err("data cache is on");
         }

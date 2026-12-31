@@ -144,7 +144,12 @@ impl Drive {
             (self.sense, self.now.failed) = (sense, true);
             (self.now.left, self.now.block) = (0, None);
         }
+        // A computer may ask for less than there is.
         self.now.left = self.now.left.min(expected);
+        if self.now.block.is_some() {
+            self.now.left -= self.now.left % BLOCK as u32;
+        }
+        self.now.filled = self.now.filled.min(self.now.left as usize);
         self.phase = if expected == 0 {
             Phase::Status
         } else if to_us {

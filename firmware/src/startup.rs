@@ -97,11 +97,9 @@ impl Session {
         Ok(())
     }
 
-    /// Delete a project of the list (#110). The open one stays, as one that was never
-    /// saved, and one that was to open at the next start is not looked for then.
-    #[inline(never)]
     /// Save under the typed name, then delete the file of the old one (#54). A name that
     /// another project has is refused.
+    #[inline(never)]
     pub(super) fn rename_project(
         &mut self,
         time: &mut Millis,
@@ -126,6 +124,9 @@ impl Session {
         volume.delete_project(&mut disk, file)
     }
 
+    /// Delete a project of the list (#110). The open one stays, as one that was never
+    /// saved, and one that was to open at the next start is not looked for then.
+    #[inline(never)]
     pub(super) fn delete_project(
         &mut self,
         time: &mut Millis,

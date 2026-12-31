@@ -216,10 +216,17 @@ impl Ui {
             seconds / 60,
             seconds % 60
         ));
+        // Of a streamed sample, only its start takes memory.
         let bytes: usize = studio
             .bank
             .iter()
-            .map(|info| info.frames as usize * usize::from(info.channels) * 2)
+            .map(|info| {
+                let kept = match info.head {
+                    0 => info.frames,
+                    head => head.min(info.frames),
+                };
+                kept as usize * usize::from(info.channels) * 2
+            })
             .sum();
         let mut samples = text(format_args!(
             "{}, {}",

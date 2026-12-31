@@ -373,3 +373,14 @@ fn a_resonator_comes_back_from_the_file() {
     assert_eq!((is.kind, is.own), (was.kind, was.own));
     assert!(is.slots[0] == was.slots[0]);
 }
+
+/// Another project is opened into the same memory, and has nothing of the one before.
+#[test]
+fn nothing_of_the_project_before_stays() {
+    let mut project = boxed();
+    let pattern = &mut project.tracks[1].patterns[3];
+    pattern.direction = crate::when::BACKWARDS;
+    pattern.glitches[2].repeats = 4;
+    read(&mut project, &text(&boxed())).unwrap();
+    assert!(crate::history::bytes(&project) == crate::history::bytes(&boxed()));
+}

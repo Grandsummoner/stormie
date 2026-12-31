@@ -76,7 +76,8 @@ fn best_start(playing: &Playing, near: u32, like: u32) -> u32 {
     for (n, value) in wanted.iter_mut().enumerate() {
         *value = sample(playing, like + n as u32 * COMPARE_STEP)[0];
     }
-    let first = (i64::from(near) - REACH).max(i64::from(playing.from)) as u32;
+    // Before it gets to its loop, `near` is earlier than `from`.
+    let first = (i64::from(near) - REACH).max(i64::from(playing.from.min(near))) as u32;
     let places = (near + REACH as u32 - first) / COMPARE_STEP + 1;
     let mut heard = [0.0; SEARCHED];
     let heard = &mut heard[..(places + COMPARED - 1) as usize];

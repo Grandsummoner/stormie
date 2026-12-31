@@ -188,8 +188,10 @@ pub fn parse_controls(message: &Message) -> Result<Option<Controls>, &'static st
         *knob = (18000 - i32::from(word(10 + n * 2) as i16)).rem_euclid(36000) as u16;
     }
     let mut pads = [0; 16];
-    if message[PEEK_STATUS] == [0; 4] {
-        // Otherwise it answers a question, and what was read is where the pads are.
+    // In the answer to a question, what was read is where the pads are. Anything else there
+    // is a report ([`REPORT`]).
+    let status = u32::from_le_bytes([64, 65, 66, 67].map(|at| message[at]));
+    if ![PEEK_READ, PEEK_REFUSED].contains(&status) {
         for (n, pad) in pads.iter_mut().enumerate() {
             *pad = word(26 + n * 2);
         }
@@ -320,6 +322,17 @@ mod tests {
         let mut damaged = lights.message();
         damaged[20] ^= 1;
         assert!(parse_lights(&damaged).is_none() && parse_lights(&message).is_none());
+    }
+
+    /// After a crash of the sends the pads still work.
+    #[test]
+    fn a_report_leaves_the_pads_alone() {
+        let pads = [1234; 16];
+        let report = [1, 2, 0, 2, 0, 0, 0x34, 0x12, 0, 0x90];
+        let message = with_report(reading(1, &[0; 8], &pads), report);
+        let got = parse_controls(&message).unwrap().unwrap();
+        assert_eq!((got.buttons, got.pads), (1, pads));
+        assert_eq!(second_program(&message), Some(OUR_SECOND));
     }
 
     #[test]

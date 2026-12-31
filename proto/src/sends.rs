@@ -95,6 +95,8 @@ pub struct Returns<const N: usize> {
     delay_in: [[f32; 2]; N],
     reverb: reverb::State,
     delay: effects::State,
+    /// What [`DELAY_TONE`] comes to, or 0 as long as nobody has worked it out.
+    delay_open: f32,
     reverb_runs: Runs,
     delay_runs: Runs,
 }
@@ -137,6 +139,7 @@ impl<const N: usize> Returns<N> {
         delay_in: [[0.0; 2]; N],
         reverb: reverb::State::NONE,
         delay: effects::State::NONE,
+        delay_open: 0.0,
         reverb_runs: Runs::NOT,
         delay_runs: Runs::NOT,
     };
@@ -230,8 +233,12 @@ impl<const N: usize> Returns<N> {
                 ping_pong: settings.ping_pong,
                 key: 0,
             };
+            if self.delay_open == 0.0 {
+                self.delay_open = effects::one_pole(DELAY_TONE);
+            }
+            let (open, tempo) = (self.delay_open, settings.tempo);
             self.delay
-                .send_delay(insert, settings.tempo, &mut self.delay_in, line);
+                .send_delay(insert, open, tempo, &mut self.delay_in, line);
             let mut heard = 0.0f32;
             for (out, wet) in back.iter_mut().zip(&self.delay_in) {
                 (out[2], out[3]) = (wet[0], wet[1]);

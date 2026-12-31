@@ -179,7 +179,7 @@ pub(super) fn longer(ms: u16, steps: i32) -> u16 {
     (0..steps.unsigned_abs()).fold(ms, |ms, _| {
         let by = (ms / 12).max(1);
         if steps > 0 {
-            (ms + by).min(10_000)
+            ms.saturating_add(by).min(10_000)
         } else {
             ms.saturating_sub(by)
         }
@@ -789,8 +789,6 @@ impl Ui {
         }
     }
 
-    /// A kit's knobs change the chosen sound, those of any other track all its sounds. Of a
-    /// sampler the envelope and the filter are for all slices, the rest for the chosen one.
     /// The knobs of Seq that change the selected note.
     fn turn_in_pattern(&mut self, setting: Setting, steps: i32, studio: &mut Studio) {
         let number = studio.engine.pattern(self.track);
@@ -803,6 +801,8 @@ impl Ui {
         }
     }
 
+    /// A kit's knobs change the chosen sound, those of any other track all its sounds. Of a
+    /// sampler the envelope and the filter are for all slices, the rest for the chosen one.
     fn turn_sound(&mut self, setting: Setting, steps: i32, project: &mut Project) {
         use Setting::*;
         let chosen = usize::from(self.chosen[self.track]);
@@ -1049,7 +1049,7 @@ impl Ui {
             Inversion => word("Inversion", &INVERSIONS, play.inversion),
             Strum => {
                 let ms = u16::from(play.strum) * 5;
-                ("Strum", text(format_args!("{ms} ms")), play.strum * 5)
+                ("Strum", text(format_args!("{ms} ms")), ms.min(100) as u8)
             }
             ArpMode => word("Mode", &MODES, play.mode),
             ArpRate => word("Rate", &RATES, play.rate),
@@ -1344,7 +1344,6 @@ fn turn_effect(insert: &mut Insert, n: usize, steps: i32) {
     *value = turned((*value).into(), steps, 1, 0, most.into()) as u8;
 }
 
-/// The delay's time is one of the two units, and keeps to it.
 /// Where the song's loop starts and ends.
 fn turn_loop(setting: Setting, steps: i32, project: &mut Project) {
     let (from, to) = project.song_loop();
@@ -1384,6 +1383,7 @@ fn turn_track(setting: Setting, steps: i32, project: &mut Project) {
     }
 }
 
+/// The delay's time is one of the two units, and keeps to it.
 fn turn_return(sends: &mut Sends, n: usize, steps: i32) {
     let value = &mut sends.returns[n];
     let (by, low, high) = match n {

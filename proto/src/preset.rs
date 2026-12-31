@@ -391,8 +391,6 @@ fn within_folder<'a>(path: &'a str, folder: &str) -> &'a str {
     inside.unwrap_or(path)
 }
 
-/// A number with as many decimals as `ten` has noughts. Writing it as the `f32` it is takes
-/// 11 KB of code more.
 /// The inside of a JSON string.
 pub(crate) fn escaped(text: &str, to: &mut impl fmt::Write) -> fmt::Result {
     for character in text.chars() {
@@ -405,6 +403,8 @@ pub(crate) fn escaped(text: &str, to: &mut impl fmt::Write) -> fmt::Result {
     Ok(())
 }
 
+/// A number with as many decimals as `ten` has noughts. Writing it as the `f32` it is takes
+/// 11 KB of code more.
 pub(crate) fn decimals(value: f32, ten: u32, to: &mut impl fmt::Write) -> fmt::Result {
     let steps = libm::roundf(value * ten as f32) as i32;
     let sign = if steps < 0 { "-" } else { "" };

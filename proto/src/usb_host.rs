@@ -396,8 +396,13 @@ impl Host {
                     event_bytes(*event).iter().for_each(|&byte| heard(byte));
                 }
             }
-            // What it won't take now is old by the time it would.
-            Outcome::Nak => (self.queued, self.errors) = (0, 0),
+            Outcome::Nak => {
+                self.errors = 0;
+                // What it won't take now is old by the time it would.
+                if self.sending {
+                    self.queued = 0;
+                }
+            }
             Outcome::Stall => self.phase = Phase::Unusable("it stopped talking"),
             Outcome::Error => {
                 self.errors += 1;

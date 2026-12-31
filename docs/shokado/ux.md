@@ -112,7 +112,8 @@ filled as far as it is charged, shows for 4 s on a black screen (`Charging` in t
 then the screen goes dark, and so do the button lights. While it is off and plugged in, a
 short press of power shows the battery again for 4 s. Holding power for 1 s turns it on.
 Without a computer it turns itself off
-after 10 minutes with nothing pressed or playing.
+after 10 minutes with nothing pressed or playing. Pads, buttons, knobs, the screen and notes
+over MIDI all count as pressed, and as long as a sound rings, it stays on.
 
 Holding power for 2 s turns it off, once it is let go. From then on the splash says "Powering
 down", until the screen goes dark (#125, asked for on 2026-12-29). The same when it turns itself

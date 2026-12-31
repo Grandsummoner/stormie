@@ -120,7 +120,7 @@ fn check_bitmap(card: &mut Ram, exact: bool) {
     }
     let bitmap = volume.bitmap(card).unwrap();
     for cluster in 2..volume.clusters + 2 {
-        let marked = volume.used(card, &bitmap, cluster).unwrap();
+        let marked = used_bit(&volume, card, &bitmap, cluster);
         let wanted = used[cluster as usize];
         assert!(
             marked || !wanted,
@@ -131,6 +131,11 @@ fn check_bitmap(card: &mut Ram, exact: bool) {
             "cluster {cluster} was not given back"
         );
     }
+}
+
+fn used_bit(volume: &Volume, card: &mut Ram, bitmap: &Bitmap, cluster: u32) -> bool {
+    let (block, at, bit) = volume.bit(card, bitmap, cluster).unwrap();
+    card.read(block).unwrap()[at] & bit != 0
 }
 
 fn read_file(card: &mut Ram, path: &str) -> Option<Vec<u8>> {
@@ -1033,4 +1038,36 @@ fn a_run_stays_inside_the_filesystem() {
     assert!(write_one_by_one(&mut disk, 100, &two[..600]).is_err());
     assert_eq!(disk.writes, 0);
     volume.put_many(&mut disk, volume.end - 2, &two).unwrap();
+}
+
+/// Looking a byte at a time finds what looking at each cluster does, also when the list of
+/// clusters is longer than a cluster, and at the end of it.
+#[test]
+fn free_clusters_are_found() {
+    for (megabytes, cluster) in [(16, "512"), (16, "4K"), (33, "32K")] {
+        let mut disk = card("free", megabytes, cluster);
+        let volume = Volume::mount(&mut disk).unwrap();
+        let bitmap = volume.bitmap(&mut disk).unwrap();
+        let end = volume.clusters + 2;
+        // Long runs in use, with holes of all sizes, and the last one free or not.
+        for last in [false, true] {
+            for n in 2..end {
+                let used = !(n * n % 977 == 5 || (300..330).contains(&n) || n % 4099 < 2);
+                let used = if n + 1 == end { last } else { used };
+                volume.set_used(&mut disk, &bitmap, n, used).unwrap();
+            }
+            let wanted: Vec<u32> = (2..end)
+                .filter(|n| !used_bit(&volume, &mut disk, &bitmap, *n))
+                .collect();
+            let (mut found, mut from) = (Vec::new(), 2);
+            while let Some(free) = volume.next_free(&mut disk, &bitmap, from).unwrap() {
+                found.push(free);
+                from = free + 1;
+            }
+            assert_eq!(found, wanted, "{cluster}");
+            let count = wanted.len() as u32;
+            assert_eq!(volume.has_free(&mut disk, &bitmap, count), Ok(true));
+            assert_eq!(volume.has_free(&mut disk, &bitmap, count + 1), Ok(false));
+        }
+    }
 }

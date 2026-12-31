@@ -7,17 +7,18 @@
 //! |----------------------|----------------------------------------|
 //! | C0140000 - C01FFFFF  | the letters for the blitter, blitter.rs |
 //! | C0200000 - C41FFFFF  | the file being read, see files.rs      |
-//! | C4400000 - C447FFFF  | the project                            |
-//! | C4480000 - C449FFFF  | file names while loading               |
-//! | C44A0000 - C44BFFFF  | the folder in the preset browser       |
-//! | C44C0000 - C44FFFFF  | where each sample is, the bank         |
+//! | C4400000 - C448FFFF  | the project                            |
+//! | C4490000 - C44AFFFF  | file names while loading               |
+//! | C44B0000 - C44CFFFF  | the folder in the preset browser       |
+//! | C44D0000 - C44FFFFF  | where each sample is, the bank         |
 //! | C4500000 - C47EFFFF  | the project or a preset as text        |
 //! | C4800000 - C492BFFF  | the second picture                     |
 //! | C4930000 - C4933FFF  | a track's sounds while another is tried |
 //! | C4934000 - C493FFFF  | what Random picks from, see engines.rs |
 //! | C4A00000 - C4DFFFFF  | streaming, see stream.rs               |
 //! | C4E00000 -           | samples, or only the start of long ones|
-//! | to C7FFFFFF, 7 MB    | the reverb, and the delays' echoes     |
+//! | to C7FFFFFF          | a recording, undo, the resonators'     |
+//! |                      | strings, the reverb, the delays' echoes |
 
 use core::fmt::{self, Write};
 use core::mem::MaybeUninit;
@@ -545,6 +546,16 @@ impl Session {
         self.engine.playing()
     }
 
+    /// The sequencer runs, or a sound is still to be heard.
+    pub fn sounding(&self) -> bool {
+        self.engine.playing() || self.engine.voices_on() > 0
+    }
+
+    /// How long nobody has touched the pads, controls or screen, in milliseconds.
+    pub fn left_alone(&self) -> u32 {
+        self.screens.left_alone()
+    }
+
     /// What the second chip has to know to run the sends (#79).
     pub fn sends(&self) -> Settings {
         Settings::of(self.project)
@@ -745,7 +756,6 @@ impl Session {
                 Ok(())
             }
             // It ends the groovebox, so app.rs does it.
-            // The app does these itself.
             Request::CardMode => Ok(()),
             Request::Preset(ask) => self.presets(ask, time, say),
             Request::Undo | Request::Redo => self.step_history(time, request == Request::Redo, say),
@@ -878,7 +888,7 @@ impl Session {
         Ok(done)
     }
 
-    /// Take the bento's own settings from the card, if it has any.
+    /// A key for a new project.
     fn new_key(&mut self, time: &mut Millis) {
         // How long it took to get here is random enough.
         let random = time.now().wrapping_mul(0x9E37_79B9) >> 16;
@@ -886,6 +896,7 @@ impl Session {
         (self.project.root, self.project.scale) = key;
     }
 
+    /// Take the bento's own settings from the card, if it has any.
     pub fn read_system(&mut self, time: &mut Millis) -> Result<(), &'static str> {
         self.settings_read = false;
         let (card, volume) = files::open_card(time)?;
@@ -1452,6 +1463,9 @@ impl Session {
         say: &mut impl Write,
     ) -> Result<u32, &'static str> {
         let text = Self::project_text(time, file)?;
+        // Before anything of the old project goes: if the card fails here, that one stays.
+        // It doesn't use the memory that the text is in.
+        let (card, volume) = files::open_card(time)?;
         self.draw_for_progress();
         self.rest_screen();
         self.engine.cut();
@@ -1465,7 +1479,6 @@ impl Session {
             return Err(why);
         }
         watchdog::feed();
-        let (card, volume) = files::open_card(time)?;
         let mut missing = 0;
         let count = usize::from(self.project.sample_count);
         let mut shown = time.now();

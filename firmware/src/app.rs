@@ -7,7 +7,7 @@ use shokado_proto::beeps::{self, Beeps, OUTPUTS};
 use shokado_proto::controls::{second_program, Controls, PowerButton, WayOut, OUR_SECOND};
 use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
-use shokado_proto::midi::Parser;
+use shokado_proto::midi::{Message, Parser};
 use shokado_proto::midi_clock::Sender;
 use shokado_proto::ui::{draw_splash, Request, Studio, Ui};
 use shokado_proto::Command;
@@ -61,6 +61,9 @@ const BATTERY_PLAYING_MS: u32 = 10_000;
 const BATTERY_CHARGING_PICTURE_MS: u32 = 500;
 /// Without a PC and with nothing pressed, turn off after this long.
 const IDLE_MS: u32 = 10 * 60 * 1000;
+/// A pad that reads more than this is pressed. Some read up to about 3000 by themselves
+/// (#28), which must not keep the bento on. The groovebox goes by each pad's own levels.
+const PAD_PRESSED: u16 = 4_000;
 /// With USB power there may be a PC. It gets this long to find us before the groovebox
 /// starts, as nobody answers it while a project opens.
 const PC_FIRST_MS: u32 = 2_000;
@@ -598,6 +601,10 @@ impl App {
     fn midi_byte(&mut self, port: usize, byte: u8, now: u32) {
         let message = self.midi[port].push(byte);
         if let (Some(message), Some(groove)) = (message, self.groove.as_mut()) {
+            // Someone plays, if only on a track without a sound.
+            if matches!(message, Message::NoteOn { .. }) {
+                self.last_used = now;
+            }
             groove.work(|screens, studio| screens.midi(message, now, studio));
         }
     }
@@ -841,11 +848,19 @@ impl App {
 
     /// Turn off when nobody is there.
     fn run_idle(&mut self, time: &mut Millis, output: &mut Output, now: u32, pc: bool) {
-        if pc
-            || self.playing.is_some()
-            || self.groove.as_ref().is_some_and(groove::Session::playing)
-        {
+        if pc || self.playing.is_some() {
             self.last_used = now;
+        }
+        if let Some(groove) = &self.groove {
+            // A finger on the screen or a pad counts as much as a button.
+            let alone = if groove.sounding() {
+                0
+            } else {
+                groove.left_alone()
+            };
+            if alone < now.wrapping_sub(self.last_used) {
+                self.last_used = now.wrapping_sub(alone);
+            }
         }
         if now.wrapping_sub(self.last_used) > IDLE_MS {
             self.turn_off(time, output, now);
@@ -1126,13 +1141,15 @@ impl App {
             unsafe { start::restart() }
         }
         let pressed = new.buttons & !self.used_controls.buttons;
-        // Knobs jitter a little, so only buttons, pads and real turns count.
+        // Knobs jitter a little, so only buttons, pads and real turns count here. The rest
+        // that the groovebox hears is in run_idle.
         let old = &self.used_controls;
         let turned = new.knobs.iter().zip(old.knobs).any(|(new, old)| {
             let apart = new.abs_diff(old);
             apart.min(36_000 - apart) > 300
         });
-        if turned || new.buttons != old.buttons || new.pads.iter().any(|pad| *pad > 1000) {
+        let pressing = self.groove.is_none() && new.pads.iter().any(|pad| *pad > PAD_PRESSED);
+        if turned || new.buttons != old.buttons || pressing {
             self.used_controls = new;
             self.last_used = now;
         }

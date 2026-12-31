@@ -1134,6 +1134,37 @@ fn a_multisample_has_voices_and_glide() {
     assert_eq!(setup.project.tracks[0].voicing, POLY);
 }
 
+/// A project file may hold more than the knobs can set.
+#[test]
+fn a_strum_and_a_glide_past_the_knobs_are_shown() {
+    let mut setup = Setup::new();
+    let track = &mut setup.project.tracks[0];
+    (track.kind, track.glide, track.play.strum) = (KEYS, 65_530, 255);
+    for _ in 0..4 {
+        setup.press(INST);
+    }
+    setup.draw();
+    for knob in 0..8 {
+        setup.with(|ui, studio| ui.knob(knob, 5, studio));
+    }
+    setup.draw();
+    assert!(setup.project.tracks[0].glide <= 10_000);
+}
+
+#[test]
+fn any_touch_says_that_someone_is_there() {
+    let mut setup = Setup::new();
+    setup.ui.frame(1_000);
+    setup.ui.frame(61_000);
+    assert_eq!(setup.ui.left_alone(), 60_000);
+    setup.with(|ui, studio| ui.touch(640, 200, studio));
+    assert_eq!(setup.ui.left_alone(), 0);
+    setup.ui.frame(62_000);
+    assert_eq!(setup.ui.left_alone(), 1_000);
+    setup.with(|ui, studio| ui.pad(0, 100, studio));
+    assert_eq!(setup.ui.left_alone(), 0);
+}
+
 #[test]
 fn envelope_and_filter_have_their_own_screens() {
     let mut setup = Setup::new();

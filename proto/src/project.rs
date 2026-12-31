@@ -6,6 +6,7 @@
 use crate::glitch::{Glitch, GLITCHES};
 use crate::modulation::{Lane, Modulation, LANES, POINTS};
 use crate::moves::Moves;
+use crate::when;
 
 pub const TRACKS: usize = 8;
 /// The pads of a drum kit.
@@ -470,8 +471,9 @@ impl Track {
         self.slots.fill(Slot::EMPTY);
         self.preset = SamplePath::EMPTY;
         for pattern in &mut self.patterns {
-            (pattern.steps, pattern.count) = (16, 0);
+            (pattern.steps, pattern.count, pattern.direction) = (16, 0, when::FORWARDS);
             pattern.lanes = [[0; POINTS]; LANES];
+            pattern.glitches = [Glitch::NONE; GLITCHES];
         }
     }
 

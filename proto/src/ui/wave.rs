@@ -50,15 +50,17 @@ impl Peaks {
         } else {
             info.frames
         };
-        let (first, shown) = (view.from as usize * channels, view.len as usize * channels);
+        let first = view.from as usize * channels;
+        // Times the columns, a few minutes are more than 32 bits hold.
+        let shown = u64::from(view.len) * channels as u64;
         let start = info.start as usize;
         let Some(values) = data.get(start..start + held as usize * channels) else {
             return;
         };
         for (column, peak) in self.peaks.iter_mut().take(columns).enumerate() {
             // In whole moments, as a view may be only a few of them for each column.
-            let low = first + shown * column / columns;
-            let high = (first + shown * (column + 1) / columns).min(values.len());
+            let edge = |column: usize| first + (shown * column as u64 / columns as u64) as usize;
+            let (low, high) = (edge(column), edge(column + 1).min(values.len()));
             let Some(part) = values.get(low..high) else {
                 break;
             };

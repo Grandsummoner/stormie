@@ -103,7 +103,7 @@ impl Engine {
     fn values(&self, project: &Project, track: usize, note: Played) -> [f32; SOURCES] {
         let of = &project.tracks[track].modulation;
         let mut values = self.shared(project, track);
-        let since = self.clock.saturating_sub(note.born);
+        let since = self.clock.wrapping_sub(note.born);
         for (n, lfo) in of.lfos.iter().enumerate() {
             if lfo.restart != 0 {
                 let seed = (track * 2 + n) as u32;

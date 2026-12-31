@@ -96,3 +96,27 @@ fn a_cloud_rings_longer_shimmer_stays_bounded_and_freeze_holds() {
     assert!(held[19] > held[2] * 0.5 && held[19] > 0.01, "{held:?}");
     assert!(held[19] < held[2] * 1.5, "{held:?}");
 }
+
+/// The second chip runs it two moments at a time, and it sounds as it does here.
+#[test]
+fn short_pieces_sound_like_long_ones() {
+    let cloud = Cloud {
+        shimmer: 50,
+        freeze: false,
+    };
+    for cloud in [None, Some(cloud)] {
+        let play = |piece: usize| {
+            let mut state = State::NONE;
+            let mut memory = std::vec![0.0; MEMORY];
+            let mut sound = std::vec![[0.0f32; 2]; RATE as usize];
+            sound[..64].fill([0.5, -0.2]);
+            for (n, block) in sound.chunks_mut(piece).enumerate() {
+                // A knob that is turned is heard at once, however short the pieces.
+                let size = if n * piece < 9600 { 50 } else { 70 };
+                state.run([size, 80], cloud, block, &mut memory);
+            }
+            sound
+        };
+        assert!(play(32) == play(2));
+    }
+}

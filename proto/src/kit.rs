@@ -17,7 +17,7 @@ pub fn order(left: &str, right: &str) -> Ordering {
                     let (digits, rest) = text.split_at(len);
                     *text = rest;
                     digits.iter().fold(0u64, |n, digit| {
-                        n.saturating_mul(10) + u64::from(digit - b'0')
+                        n.saturating_mul(10).saturating_add(u64::from(digit - b'0'))
                     })
                 };
                 match number(&mut left).cmp(&number(&mut right)) {
@@ -280,6 +280,10 @@ mod tests {
         let mut names = ["b", "Kit 10", "kit 2", "A", "kit", "kit 02 x", ""];
         names.sort_by(|left, right| order(left, right));
         assert_eq!(names, ["", "A", "b", "kit", "kit 2", "kit 02 x", "Kit 10"]);
+        // Numbers too long to count are all the same.
+        let long = "99999999999999999999999.wav";
+        assert_eq!(order(long, long), Ordering::Equal);
+        assert_eq!(order("7.wav", long), Ordering::Less);
         assert!(is_sound("a.WAV"));
         for no in ["._a.wav", "wav", ".wav", "a.aif", "aöwav"] {
             assert!(!is_sound(no), "{no}");

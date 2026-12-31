@@ -355,9 +355,31 @@ impl Volume {
         Ok((block, byte as usize % BLOCK, 1 << (n % 8)))
     }
 
-    fn used(&self, disk: &mut impl Disk, bitmap: &Bitmap, cluster: u32) -> Result<bool, Error> {
-        let (block, at, bit) = self.bit(disk, bitmap, cluster)?;
-        Ok(disk.read(block)?[at] & bit != 0)
+    /// The first free cluster from this one on. Looks at a byte of the list at a time, as a
+    /// big card has hundreds of thousands of clusters in use.
+    fn next_free(
+        &self,
+        disk: &mut impl Disk,
+        bitmap: &Bitmap,
+        from: u32,
+    ) -> Result<Option<u32>, Error> {
+        const EACH: u32 = BLOCK as u32 * 8;
+        let mut n = from - 2;
+        while n < self.clusters {
+            let (block, ..) = self.bit(disk, bitmap, n + 2)?;
+            let data = disk.read(block)?;
+            let stop = (n / EACH + 1) * EACH;
+            while n < stop {
+                let free = !data[(n / 8) as usize % BLOCK] >> (n % 8);
+                if free != 0 {
+                    // The last byte may have bits for clusters that aren't there.
+                    let found = n + free.trailing_zeros();
+                    return Ok((found < self.clusters).then_some(found + 2));
+                }
+                n = (n / 8 + 1) * 8;
+            }
+        }
+        Ok(None)
     }
 
     fn set_used(
@@ -378,14 +400,14 @@ impl Volume {
     }
 
     fn has_free(&self, disk: &mut impl Disk, bitmap: &Bitmap, wanted: u32) -> Result<bool, Error> {
-        let mut free = 0;
-        for cluster in 2..self.clusters + 2 {
-            free += u32::from(!self.used(disk, bitmap, cluster)?);
-            if free >= wanted {
-                return Ok(true);
+        let mut from = 2;
+        for _ in 0..wanted {
+            match self.next_free(disk, bitmap, from)? {
+                Some(cluster) => from = cluster + 1,
+                None => return Ok(false),
             }
         }
-        Ok(false)
+        Ok(true)
     }
 
     /// A chain of `count` free clusters. Returns the first.
@@ -395,14 +417,9 @@ impl Volume {
         bitmap: &Bitmap,
         count: u32,
     ) -> Result<u32, Error> {
-        let (mut first, mut last, mut done) = (0, 0, 0);
-        for cluster in 2..self.clusters + 2 {
-            if done == count {
-                break;
-            }
-            if self.used(disk, bitmap, cluster)? {
-                continue;
-            }
+        let (mut first, mut last) = (0, 1);
+        for done in 0..count {
+            let cluster = self.next_free(disk, bitmap, last + 1)?.ok_or(FULL)?;
             self.set_used(disk, bitmap, cluster, true)?;
             self.set_table(disk, cluster, END)?;
             if done == 0 {
@@ -410,9 +427,9 @@ impl Volume {
             } else {
                 self.set_table(disk, last, cluster)?;
             }
-            (last, done) = (cluster, done + 1);
+            last = cluster;
         }
-        (done == count).then_some(first).ok_or(FULL)
+        Ok(first)
     }
 
     /// Give back the clusters of a file that nothing points at any more.

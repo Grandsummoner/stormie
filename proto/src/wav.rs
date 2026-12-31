@@ -39,8 +39,8 @@ pub fn parse(file: &[u8]) -> Result<Wav, &'static str> {
 /// the samples starts.
 pub fn parse_start(file: &[u8], size: usize) -> Result<(Wav, usize), &'static str> {
     let word = |at: usize| {
-        let bytes = file.get(at..at + 2)?;
-        Some(u16::from_le_bytes([bytes[0], bytes[1]]))
+        let bytes = file.get(at..)?.first_chunk()?;
+        Some(u16::from_le_bytes(*bytes))
     };
     let long = |at: usize| Some(u32::from(word(at)?) | u32::from(word(at + 2)?) << 16);
     if file.get(..4) != Some(b"RIFF") || file.get(8..12) != Some(b"WAVE") {
@@ -83,7 +83,11 @@ pub fn parse_start(file: &[u8], size: usize) -> Result<(Wav, usize), &'static st
             return Ok((wav, body + len + (len & 1)));
         }
         // Every chunk starts at an even address.
-        at = body.checked_add(len + (len & 1)).ok_or(NOT_WAV)?;
+        at = body
+            .checked_add(len)
+            .and_then(|end| end.checked_add(len & 1))
+            .filter(|next| *next < file.len())
+            .ok_or(NOT_WAV)?;
     }
 }
 

@@ -2025,3 +2025,49 @@ fn a_resonator_rings_at_a_pad_and_stops_after_its_release() {
     setup.hear(9600);
     assert_eq!(setup.engine.voices_on(), 0);
 }
+
+/// A loop that starts later than its sound does crashed: the search for the first grain went
+/// below the start of the loop.
+#[test]
+fn a_stretched_loop_may_start_later_than_its_sound() {
+    for (start, from) in [(0, 40_000), (2_000, 2_100), (0, 100)] {
+        let (mut setup, _) = looped(STRETCH, 1200);
+        let slot = &mut setup.project.tracks[0].slots[0];
+        (slot.start, slot.loop_from, slot.loop_to) = (start, from, 90_000);
+        setup.on(FIRST_PAD);
+        let out = setup.hear(200_000);
+        // Also before the loop it is at its own pitch.
+        let tone = rounds(&out, 1000);
+        assert!(tone.abs_diff(480) < 8, "{start} {from}: {tone}");
+    }
+}
+
+/// Play starts the clock of the LFOs again, but a sound that is held goes on where it was.
+#[test]
+fn a_held_sounds_envelope_goes_on_over_play() {
+    let mut setup = Setup::new();
+    setup.project.tracks[0].slots[0].mode = LOOP;
+    let modulation = &mut setup.project.tracks[0].modulation;
+    (modulation.attack, modulation.decay) = (100, 0);
+    modulation.amounts[matrix::ENVELOPE][matrix::VOLUME] = 100;
+    setup.on(FIRST_PAD);
+    let before = setup.hear(48_000)[47_999];
+    setup.engine.play(&setup.project, false);
+    let after = setup.hear(1000)[999];
+    assert!((before - after).abs() < 0.001, "{before} {after}");
+}
+
+#[test]
+fn a_take_starts_after_the_count_in() {
+    let mut setup = Setup::new();
+    let memory = vec![0; 2 * crate::resample::MOST_FRAMES].leak();
+    setup.engine.take.set_memory(memory);
+    setup.engine.set_click(clicks(0, 1, 0));
+    setup.engine.take.arm(crate::resample::MIX, 1);
+    setup.engine.play(&setup.project, false);
+    setup.engine.count_in();
+    setup.hear(4 * BEAT_MOMENTS - 100);
+    assert_eq!(setup.engine.take.state(), crate::resample::State::Armed);
+    setup.hear(4 * BEAT_MOMENTS + 200);
+    assert_eq!(setup.engine.take.finished(), Some(4 * BEAT_MOMENTS));
+}

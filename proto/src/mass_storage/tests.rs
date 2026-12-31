@@ -210,3 +210,14 @@ fn ejecting_takes_the_card_away() {
     assert_eq!(computer.sense(), NO_CARD);
     assert!(computer.drive.take_ejected() && !computer.drive.take_ejected());
 }
+
+#[test]
+fn a_computer_may_ask_for_less_than_there_is() {
+    let mut computer = Computer::new();
+    let (name, status, residue) = computer.ask(&[0x12, 0, 0, 0, 5], &[], 5);
+    assert_eq!((name.len(), status, residue), (5, 0, 0));
+    computer.mount();
+    let (read, _, residue) = computer.ask(&transfer(0x28, 0, 2), &[], BLOCK + 100);
+    assert_eq!((read.len(), residue), (BLOCK, 100));
+    assert_eq!(read, computer.card.data[..BLOCK]);
+}

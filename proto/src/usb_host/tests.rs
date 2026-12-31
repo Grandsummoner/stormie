@@ -217,3 +217,18 @@ fn clocks_are_sent_one_event_each() {
     run(&mut host, &mut fake, 400, 10);
     assert_eq!(fake.got, [0x0F, 0xFA, 0, 0, 0x0F, 0xF8, 0, 0]);
 }
+
+/// Asking for notes when there are none doesn't lose the clocks that wait meanwhile.
+#[test]
+fn a_clock_survives_that_nothing_was_played() {
+    let (mut host, mut fake) = (Host::new(), Fake::new(&MIDI_DEVICE));
+    run(&mut host, &mut fake, 0, 400);
+    let mut now = 400;
+    while fake.under_way.is_none() {
+        host.step(now, &mut fake, &mut |_| ());
+        now += 1;
+    }
+    host.send(0xF8);
+    run(&mut host, &mut fake, now, 10);
+    assert_eq!(fake.got, [0x0F, 0xF8, 0, 0]);
+}

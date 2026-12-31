@@ -27,9 +27,14 @@ impl Ui {
         self.used_at = self.now;
     }
 
+    /// How long nobody has touched the bento, in milliseconds.
+    pub fn left_alone(&self) -> u32 {
+        self.now.wrapping_sub(self.used_at)
+    }
+
     /// What the screen shows, going by how long it has been left alone.
     pub fn screen(&self) -> Screen {
-        let idle = self.now.wrapping_sub(self.used_at);
+        let idle = self.left_alone();
         let past = |minutes: u8| minutes > 0 && idle >= u32::from(minutes) * MINUTE;
         if past(self.extras.off_after) {
             Screen::Dark

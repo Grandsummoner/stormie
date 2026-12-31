@@ -211,7 +211,6 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
     }
 }
 
-/// What the PC sees of us.
 /// What the computer asks of the card, a little at a time.
 fn run_storage(
     storage: &mut usb_storage::Storage<UsbBus<usb::Usb1>>,
@@ -228,6 +227,7 @@ fn run_storage(
     }
 }
 
+/// What the PC sees of us.
 fn usb_device(bus: &UsbBusAllocator<UsbBus<usb::Usb1>>) -> UsbDevice<'_, UsbBus<usb::Usb1>> {
     // 1209:0001 is the public ID for private tests.
     UsbDeviceBuilder::new(bus, UsbVidPid(0x1209, 0x0001))

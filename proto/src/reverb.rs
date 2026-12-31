@@ -33,8 +33,12 @@ pub const MEMORY: usize = LINES * LINE + SMEARS.len() * SMEAR + SHIFT;
 /// Steps that the octave up works over: a twelfth of a second.
 const SHIFT: usize = 2048;
 
+/// The sway moves on after this many moments, however short the pieces are that come in. The
+/// second chip gets two at a time (#79), and would work all of it out 24,000 times a second.
+const SWAY_EVERY: usize = 32;
+
 /// What the Cloud type adds.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cloud {
     /// How much of the tail comes back an octave up, in percent.
     pub shimmer: u8,
@@ -42,54 +46,28 @@ pub struct Cloud {
     pub freeze: bool,
 }
 
-/// What the reverb remembers, apart from its memory.
+/// What follows from the settings and the sway.
 #[derive(Debug, Clone, Copy)]
-pub struct State {
-    /// Where the next step goes in the long delays, and in the short ones.
-    at: usize,
-    short_at: usize,
-    /// Steps that have gone in. Nothing older is read, so the memory is never wiped.
-    filled: usize,
-    /// The last moments that came in, and the last steps that came out, for the filters.
-    came: [f32; 7],
-    went: [[f32; 2]; 4],
-    dull: [f32; LINES],
-    /// Where in its slow sway the lengths are, 0 to 1.
-    sway: f32,
-    /// Steps of the octave up, and how many of its memory are filled.
-    shift_at: usize,
-    shifted: usize,
+struct Worked {
+    /// Of these settings.
+    settings: ([u8; 2], Option<Cloud>),
+    lengths: [f32; LINES],
+    keeps: [f32; LINES],
+    open: f32,
+    shimmer: f32,
 }
 
-impl State {
-    pub const NONE: Self = Self {
-        at: 0,
-        short_at: 0,
-        filled: 0,
-        came: [0.0; 7],
-        went: [[0.0; 2]; 4],
-        dull: [0.0; LINES],
-        sway: 0.0,
-        shift_at: 0,
-        shifted: 0,
+impl Worked {
+    const NONE: Self = Self {
+        settings: ([0; 2], None),
+        lengths: [0.0; LINES],
+        keeps: [0.0; LINES],
+        open: 0.0,
+        shimmer: 0.0,
     };
 
-    /// Take `block` in, and leave what rings in its place. `memory` holds [`MEMORY`] values.
-    /// The block must have an even length.
-    pub fn run(
-        &mut self,
-        [size, tone]: [u8; 2],
-        cloud: Option<Cloud>,
-        block: &mut [[f32; 2]],
-        memory: &mut [f32],
-    ) {
-        if memory.len() < MEMORY {
-            return;
-        }
+    fn out(size: u8, tone: u8, cloud: Option<Cloud>, sway: f32) -> Self {
         let frozen = cloud.is_some_and(|cloud| cloud.freeze);
-        let (long, rest) = memory.split_at_mut(LINES * LINE);
-        let (short, shift) = rest.split_at_mut(SMEARS.len() * SMEAR);
-        let (long, short) = (long.as_chunks_mut::<LINE>().0, short.as_chunks_mut().0);
         let scale = 0.3 + 1.2 * part(size);
         // Seconds until a sound is 60 dB quieter.
         let (longer, depth) = if cloud.is_some() {
@@ -98,10 +76,7 @@ impl State {
             (1.0, 3.0)
         };
         let seconds = 0.3 * libm::powf(400.0, part(size) * part(size)) * longer;
-        if !frozen {
-            self.sway = (self.sway + 0.4 * block.len() as f32 / RATE as f32) % 1.0;
-        }
-        let swayed = sine(self.sway) * depth;
+        let swayed = sine(sway) * depth;
         let lengths: [f32; LINES] = core::array::from_fn(|line| {
             let way = if line % 2 == 0 { swayed } else { -swayed };
             let length = LENGTHS[line] * scale + way;
@@ -127,6 +102,87 @@ impl State {
             let lost = 1.0 - keeps[0] * keeps[0];
             part(cloud.shimmer) * 0.25 * libm::sqrtf(lost)
         });
+        Self {
+            settings: ([size, tone], cloud),
+            lengths,
+            keeps,
+            open,
+            shimmer,
+        }
+    }
+}
+
+/// What the reverb remembers, apart from its memory.
+#[derive(Debug, Clone, Copy)]
+pub struct State {
+    /// Where the next step goes in the long delays, and in the short ones.
+    at: usize,
+    short_at: usize,
+    /// Steps that have gone in. Nothing older is read, so the memory is never wiped.
+    filled: usize,
+    /// The last moments that came in, and the last steps that came out, for the filters.
+    came: [f32; 7],
+    went: [[f32; 2]; 4],
+    dull: [f32; LINES],
+    /// Where in its slow sway the lengths are, 0 to 1.
+    sway: f32,
+    /// Steps of the octave up, and how many of its memory are filled.
+    shift_at: usize,
+    shifted: usize,
+    worked: Worked,
+    /// Moments until the sway moves on and all of that is worked out again.
+    due: usize,
+}
+
+impl State {
+    pub const NONE: Self = Self {
+        at: 0,
+        short_at: 0,
+        filled: 0,
+        came: [0.0; 7],
+        went: [[0.0; 2]; 4],
+        dull: [0.0; LINES],
+        sway: 0.0,
+        shift_at: 0,
+        shifted: 0,
+        worked: Worked::NONE,
+        due: 0,
+    };
+
+    /// Take `block` in, and leave what rings in its place. `memory` holds [`MEMORY`] values.
+    /// The block must have an even length.
+    pub fn run(
+        &mut self,
+        [size, tone]: [u8; 2],
+        cloud: Option<Cloud>,
+        block: &mut [[f32; 2]],
+        memory: &mut [f32],
+    ) {
+        if memory.len() < MEMORY {
+            return;
+        }
+        let frozen = cloud.is_some_and(|cloud| cloud.freeze);
+        let (long, rest) = memory.split_at_mut(LINES * LINE);
+        let (short, shift) = rest.split_at_mut(SMEARS.len() * SMEAR);
+        let (long, short) = (long.as_chunks_mut::<LINE>().0, short.as_chunks_mut().0);
+        if self.due == 0 {
+            // A longer piece is one step of the sway.
+            self.due = block.len().max(SWAY_EVERY);
+            if !frozen {
+                self.sway = (self.sway + 0.4 * self.due as f32 / RATE as f32) % 1.0;
+            }
+            self.worked = Worked::out(size, tone, cloud, self.sway);
+        } else if self.worked.settings != ([size, tone], cloud) {
+            self.worked = Worked::out(size, tone, cloud, self.sway);
+        }
+        self.due = self.due.saturating_sub(block.len());
+        let Worked {
+            lengths,
+            keeps,
+            open,
+            shimmer,
+            ..
+        } = self.worked;
         for pair in block.as_chunks_mut::<2>().0 {
             let input = self.halve(pair[0][0] + pair[0][1], pair[1][0] + pair[1][1]);
             let mut input = input * 0.15;

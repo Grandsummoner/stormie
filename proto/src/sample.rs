@@ -172,27 +172,27 @@ pub fn markers(file: &[u8]) -> Markers {
 
 /// The same, looking from the chunk that starts at `at`, in a part of a file. None if
 /// there is no "smpl" chunk in it.
-pub fn find_markers(file: &[u8], mut at: usize) -> Option<Markers> {
-    let long = |at: usize| {
-        let word = file.get(at..at.checked_add(4)?)?;
-        Some(u32::from_le_bytes([word[0], word[1], word[2], word[3]]))
-    };
-    while let (Some(id), Some(len)) = (file.get(at..at + 4), long(at + 4)) {
-        let body = at + 8;
-        if id == b"smpl" {
-            let root = long(body + 12).filter(|n| *n < 128).map(|n| n as u8);
-            let repeat = long(body + 28)
+pub fn find_markers(file: &[u8], at: usize) -> Option<Markers> {
+    // Cut piece by piece, as adding up a broken file's lengths may go past 32 bits.
+    let mut rest = file.get(at..)?;
+    loop {
+        let len = long(rest, 4)? as usize;
+        let body = &rest[8..];
+        if rest.starts_with(b"smpl") {
+            let root = long(body, 12).filter(|n| *n < 128).map(|n| n as u8);
+            let repeat = long(body, 28)
                 .filter(|n| *n > 0)
-                .and_then(|_| Some((long(body + 44)?, long(body + 48)?.checked_add(1)?)))
+                .and_then(|_| Some((long(body, 44)?, long(body, 48)?.checked_add(1)?)))
                 .filter(|(start, end)| start < end);
             return Some(Markers { root, repeat });
         }
-        let Some(next) = body.checked_add(len as usize + (len as usize & 1)) else {
-            break;
-        };
-        at = next;
+        rest = body.get(len..)?.get(len & 1..)?;
     }
-    None
+}
+
+fn long(bytes: &[u8], at: usize) -> Option<u32> {
+    let word = bytes.get(at..)?.first_chunk()?;
+    Some(u32::from_le_bytes(*word))
 }
 
 /// The note in a file name like "Piano F#2.wav" or "bass_Bb-1". C3 is 60, as in Bitwig.

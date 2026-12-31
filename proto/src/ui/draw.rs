@@ -496,7 +496,9 @@ pub fn draw_progress(canvas: &mut Canvas, done: usize, all: usize) {
     canvas.fill(strip, BACKGROUND);
     let bed = Rect::new(4, top + 2, WIDTH as i32 - 8, PROGRESS_HIGH as i32 - 4);
     canvas.round(bed, 6, PANEL);
-    let wide = bed.wide * done.min(all) as i32 / all.max(1) as i32;
+    // These may be bytes of a long file.
+    let part = done.min(all) as u64 * bed.wide as u64 / all.max(1) as u64;
+    let wide = part as i32;
     canvas.round(Rect::new(bed.x, bed.y, wide, bed.high), 6, TEXT);
 }
 

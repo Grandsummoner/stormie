@@ -346,7 +346,8 @@ impl State {
             }
             DELAY => {
                 if let Some(line) = line.filter(|line| line.len() >= LINE_VALUES) {
-                    self.delay(insert, 1.0, tempo, block, line);
+                    let open = one_pole(insert.settings[2]);
+                    self.delay(insert, (1.0, open), tempo, block, line);
                 }
             }
             _ => {}
@@ -358,13 +359,14 @@ impl State {
     pub fn send_delay(
         &mut self,
         insert: Insert,
+        open: f32,
         tempo: u16,
         block: &mut [[f32; 2]],
         line: &mut [i16],
     ) {
         self.kind = DELAY;
         if line.len() >= LINE_VALUES {
-            self.delay(insert, 0.0, tempo, block, line);
+            self.delay(insert, (0.0, open), tempo, block, line);
         }
     }
 
@@ -508,18 +510,17 @@ impl State {
     fn delay(
         &mut self,
         insert: Insert,
-        dry: f32,
+        (dry, open): (f32, f32),
         tempo: u16,
         block: &mut [[f32; 2]],
         line: &mut [i16],
     ) {
-        let [time, feedback, tone, mix] = insert.settings;
+        let [time, feedback, _, mix] = insert.settings;
         let target = delay_moments(time, tempo);
         if self.filled == 0 {
             self.length = target;
         }
         let back = 0.95 * part(feedback);
-        let open = one_pole(tone);
         let mix = part(mix);
         for moment in block {
             // A changed time glides there, so that it bends and doesn't click.
@@ -538,7 +539,7 @@ impl State {
             for (side, value) in into.iter().enumerate() {
                 line[2 * self.at + side] = (value * KEPT) as i16;
             }
-            self.at = (self.at + 1) % LINE;
+            self.at = if self.at + 1 == LINE { 0 } else { self.at + 1 };
             self.filled = (self.filled + 1).min(LINE);
             *moment = [left * dry + first * mix, right * dry + second * mix];
         }
@@ -552,7 +553,11 @@ impl State {
             if ago == 0 || ago > self.filled {
                 return 0.0;
             }
-            let at = (self.at + LINE - ago) % LINE;
+            let at = if ago > self.at {
+                self.at + LINE - ago
+            } else {
+                self.at - ago
+            };
             f32::from(line[2 * at + side]) / KEPT
         };
         let near = read(whole);
