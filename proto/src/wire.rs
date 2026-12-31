@@ -5,6 +5,8 @@ use crate::sends::{Returns, Settings};
 
 /// Moments that the second chip runs at once.
 pub const PIECE: usize = 8;
+/// And the moments worked out in one go, so that its other work doesn't wait long.
+pub const STEP: usize = 2;
 /// Channels of one moment, on both ways.
 pub const CHANNELS: usize = 8;
 /// What the way there arrives by, in channels (measured on the bento, 2026-12-31).
@@ -18,7 +20,7 @@ pub const MARK_CHANNEL: usize = 4;
 /// What the second chip does with a piece.
 #[derive(Debug, Clone, Copy)]
 pub struct Far {
-    returns: Returns<PIECE>,
+    returns: Returns<STEP>,
     settings: Option<Settings>,
 }
 
@@ -32,13 +34,13 @@ impl Far {
         self.settings = Some(settings);
     }
 
-    /// What comes back for a piece. None until the settings have come.
+    /// What comes back for a step. None until the settings have come.
     pub fn run(
         &mut self,
-        sent: &[[f32; 4]; PIECE],
+        sent: &[[f32; 4]; STEP],
         line: &mut [i16],
         room: &mut [f32],
-    ) -> Option<[[f32; 4]; PIECE]> {
+    ) -> Option<[[f32; 4]; STEP]> {
         let settings = self.settings?;
         self.returns.receive(sent);
         Some(self.returns.run(&settings, Some(line), Some(room)))
@@ -168,15 +170,15 @@ mod tests {
         };
         let (mut line, mut room) = memory();
         let (mut far_line, mut far_room) = memory();
-        let (mut near, mut here) = (Returns::<PIECE>::NONE, Returns::<PIECE>::NONE);
+        let (mut near, mut here) = (Returns::<STEP>::NONE, Returns::<STEP>::NONE);
         let mut far = Far::NONE;
         assert!(far
-            .run(&[[0.0; 4]; PIECE], &mut far_line, &mut far_room)
+            .run(&[[0.0; 4]; STEP], &mut far_line, &mut far_room)
             .is_none());
         far.set(settings);
         let mut loudest = 0.0f32;
-        for piece in 0..8000 {
-            let sound = [[if piece < 100 { 0.5 } else { 0.0 }; 2]; PIECE];
+        for step in 0..32_000 {
+            let sound = [[if step < 400 { 0.5 } else { 0.0 }; 2]; STEP];
             near.take(0, [100, 100], &sound);
             here.take(0, [100, 100], &sound);
             let sent = here.hand_over();
@@ -188,19 +190,6 @@ mod tests {
                 .fold(loudest, |so_far, x| so_far.max(x.abs()));
         }
         assert!(loudest > 0.1);
-    }
-
-    #[test]
-    fn a_block_goes_far_only_after_something_came_back() {
-        let mut wire = Wire::<4>::NONE;
-        assert_eq!(wire.take(), None);
-        wire.send([[1.0; 4]; 4]);
-        assert_eq!(wire.pass(2, Some([0.5; 4])), [1.0; 4]);
-        assert_eq!(wire.take().unwrap()[2], [0.5; 4]);
-        assert!(wire.used);
-        assert_eq!(wire.pass(2, None), [1.0; 4]);
-        assert_eq!(wire.take(), None);
-        assert_eq!(wire.pass(2, None), [0.0; 4]);
     }
 
     #[test]

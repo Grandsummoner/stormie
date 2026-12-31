@@ -63,7 +63,7 @@ extern "C" fn main() -> ! {
         echo.poll();
         let now = time.now();
         scan.poll();
-        lights.poll(now);
+        lights.poll(&mut time);
         let pressed = buttons.poll();
         if let Some(message) = link.poll() {
             let reply = reading(pressed, &knobs.angles(), &pushes);

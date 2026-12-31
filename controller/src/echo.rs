@@ -11,7 +11,7 @@ use shokado_proto::effects;
 use shokado_proto::reverb;
 use shokado_proto::sends::Settings;
 use shokado_proto::wire::{
-    self, Far, Record, CHANNELS, CLEARING, HEALTHY, MARK, MARK_CHANNEL, PIECE, RUNNING, SHIFT,
+    self, Far, Record, CHANNELS, CLEARING, HEALTHY, MARK, MARK_CHANNEL, PIECE, RUNNING, SHIFT, STEP,
 };
 
 use crate::chip::{modify, read, write, Pin};
@@ -83,6 +83,19 @@ pub struct Echo {
     /// How much of the big memory is cleared, once the main chip has asked for the sends.
     cleared: Option<u32>,
     pieces: u32,
+    /// The piece that is being worked out, a step at a time.
+    work: Option<Work>,
+}
+
+#[derive(Clone, Copy)]
+struct Work {
+    piece: u32,
+    sent: [[f32; 4]; PIECE],
+    back: [[f32; 4]; PIECE],
+    /// Moments worked out so far.
+    done: usize,
+    /// There is something to send back.
+    runs: bool,
 }
 
 impl Echo {
@@ -118,6 +131,7 @@ impl Echo {
             allowed,
             cleared: None,
             pieces: 0,
+            work: None,
         }
     }
 
@@ -161,22 +175,43 @@ impl Echo {
     pub fn poll(&mut self) {
         if (read(RECEIVES + 0x14) | read(SENDS + 0x14)) & OUT_OF_STEP != 0 {
             run();
-            self.next = 0;
+            (self.next, self.work) = (0, None);
         }
         if let Some(from) = self.cleared.filter(|from| *from < BIG_BYTES) {
             self.clear(from);
             return;
         }
+        if let Some(work) = self.work {
+            self.work = self.step_on(work);
+            return;
+        }
         // The stream counts down.
         let arriving = (WORDS - read(DMA2 + 0x14).min(WORDS)) / PIECE_WORDS % PIECES;
-        // One piece at a time: the link can't wait long.
+        // One thing at a time: the link and the lights can't wait long.
         if arriving != self.next {
             if self.cleared.is_some() {
-                self.piece(self.next);
-                self.count();
+                self.work = Some(take(self.next));
             }
             self.next = (self.next + 1) % PIECES;
         }
+    }
+
+    /// The next moments of a piece. None once all of it is done and on its way.
+    fn step_on(&mut self, mut work: Work) -> Option<Work> {
+        let from = work.done;
+        let mut sent = [[0.0; 4]; STEP];
+        sent.copy_from_slice(&work.sent[from..from + STEP]);
+        if let Some(back) = self.far.run(&sent, self.line, self.room) {
+            work.back[from..from + STEP].copy_from_slice(&back);
+            work.runs = true;
+        }
+        work.done += STEP;
+        if work.done < PIECE {
+            return Some(work);
+        }
+        give(&work);
+        self.count();
+        None
     }
 
     fn count(&mut self) {
@@ -187,27 +222,39 @@ impl Echo {
             self.step(HEALTHY);
         }
     }
+}
 
-    fn piece(&mut self, piece: u32) {
-        let at = |piece: u32, moment: usize, channel: usize| {
-            (piece * PIECE_WORDS + (moment * CHANNELS + channel) as u32) * 4
-        };
-        let mut sent = [[0.0; 4]; PIECE];
-        for (moment, four) in sent.iter_mut().enumerate() {
-            for (channel, number) in four.iter_mut().enumerate() {
-                *number = wire::number(read(ARRIVES + at(piece, moment, channel + SHIFT)));
-            }
+/// Where a channel of a moment of a piece is in a ring.
+fn place(piece: u32, moment: usize, channel: usize) -> u32 {
+    (piece * PIECE_WORDS + (moment * CHANNELS + channel) as u32) * 4
+}
+
+/// A piece that has arrived.
+fn take(piece: u32) -> Work {
+    let mut sent = [[0.0; 4]; PIECE];
+    for (moment, four) in sent.iter_mut().enumerate() {
+        for (channel, number) in four.iter_mut().enumerate() {
+            *number = wire::number(read(ARRIVES + place(piece, moment, channel + SHIFT)));
         }
-        let back = self.far.run(&sent, self.line, self.room);
-        let goes = (piece + 2) % PIECES;
-        for moment in 0..PIECE {
-            for channel in 0..4 {
-                let number = back.map_or(0.0, |back| back[moment][channel]);
-                write(LEAVES + at(goes, moment, channel), number.to_bits());
-            }
-            let mark = if back.is_some() { MARK } else { 0 };
-            write(LEAVES + at(goes, moment, MARK_CHANNEL), mark);
+    }
+    Work {
+        piece,
+        sent,
+        back: [[0.0; 4]; PIECE],
+        done: 0,
+        runs: false,
+    }
+}
+
+/// What came of a piece goes out two pieces after it arrived.
+fn give(work: &Work) {
+    let goes = (work.piece + 2) % PIECES;
+    for (moment, four) in work.back.iter().enumerate() {
+        for (channel, number) in four.iter().enumerate() {
+            write(LEAVES + place(goes, moment, channel), number.to_bits());
         }
+        let mark = if work.runs { MARK } else { 0 };
+        write(LEAVES + place(goes, moment, MARK_CHANNEL), mark);
     }
 }
 
