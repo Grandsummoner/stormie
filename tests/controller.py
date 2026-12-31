@@ -36,6 +36,8 @@ BYTE_US = 11  # the main chip sends at 0.75 MHz
 # The way for sound to the main chip and back (#79), allowed by the user on 2026-12-30: the
 # audio port, the second set of streams and what tells them when to move.
 SAI1, DMA2, DMAMUX1 = 0x40015800, 0x40020400, 0x40020800
+# The timer whose interrupt drives the lights (#79), allowed by the user on 2026-12-31.
+TIM6 = 0x40001000
 
 
 class Ours(Chip):
@@ -54,14 +56,20 @@ class Ours(Chip):
         self.flash_reads.append(addr)
 
     def run(self, microseconds):
-        """Until the program's clock says so."""
+        """Until the program's clock says so, with the timer's interrupts when they are due."""
         until = self.cycles + microseconds * CYCLES_PER_US
-        self.until = until
         while self.cycles < until:
             before = self.cycles
+            due = self.due()
+            # Before the timer runs, look for it every 50 us.
+            next_look = before + 50 * CYCLES_PER_US if due is None else max(due, before + 1)
+            self.until = min(until, next_look)
             self.uc.emu_start(self.at | 1, 0xFFFFFFFE, count=5_000_000)
             self.at = self.uc.reg_read(second_chip.UC_ARM_REG_PC)
             assert self.cycles > before, f"it hangs at {self.at:08x}"
+            due = self.due()
+            if due is not None and self.cycles >= due:
+                self.interrupt()
 
     def exchange(self, message):
         """As the main chip does it: 72 bytes both ways, in step."""
@@ -145,7 +153,7 @@ def test_not_locked():
 def test_touches_only_its_own():
     chip = Ours()
     allowed = [(RCC, 0x100), (ADC, 0x400), (SPI1, 0x60), (SPI2, 0x60), (SPI3, 0x60), (0xE000E000, 0x1000)]
-    allowed += [(SAI1, 0x400), (DMA2, 0x400), (DMAMUX1, 0x400)]
+    allowed += [(SAI1, 0x400), (DMA2, 0x400), (DMAMUX1, 0x400), (TIM6, 0x400)]
     allowed += [(GPIO + (ord(port) - 65) * 0x400, 0x28) for port in OUR_PINS]
     for addr, value in chip.writes[4:]:
         if addr == PWR + 0x0C:
@@ -173,7 +181,7 @@ def test_power_on():
 def test_clocked_first():
     """Without its clock a part ignores what is written to it."""
     clocks = {ADC: (0xD8, 5), SPI1: (0xF0, 12), SPI2: (0xE8, 14), SPI3: (0xE8, 15)}
-    clocks |= {SAI1: (0xF0, 22), DMA2: (0xD8, 1), DMAMUX1: (0xD8, 1)}
+    clocks |= {SAI1: (0xF0, 22), DMA2: (0xD8, 1), DMAMUX1: (0xD8, 1), TIM6: (0xE8, 4)}
     clocks |= {GPIO + port * 0x400: (0xE0, port) for port in range(11)}
     on = {}
     for addr, value in Ours().writes:
@@ -209,6 +217,40 @@ def test_bus_never_too_fast():
     fast = next(n for n, (addr, value) in enumerate(order) if addr == RCC + 0x10 and value & 7 == 3)
     assert (RCC + 0x18, 0x48) in order[:fast] and any(addr == PWR + 0x18 for addr, _ in order[:fast])
     assert not [value for addr, value in order[fast + 1 :]], "it changes the clocks again"
+
+
+def sends_settings():
+    """The main chip asking for the sends (#79)."""
+    return with_checksum(struct.pack("<HHHH", 0x5A02, 0, 0, 0) + bytes([70, 60, 45, 60, 7, 35]) + struct.pack("<H", 1200) + b"\x18")
+
+
+def test_sends():
+    """What arrives is run once the settings have come, and comes back marked. The big memory
+    holds rubbish until then."""
+    chip = Ours()
+    chip.uc.mem_write(0x24000000, random.Random(7).randbytes(0x80000))
+    chip.exchange(sends_settings())
+    for place in range(256):
+        chip.uc.mem_write(0x30000000 + place * 4, struct.pack("<f", 0.3 if place % 8 in (1, 3) else 0.0))
+    for piece in range(1, 40):
+        chip.regs[DMA2 + 0x14] = 256 - piece % 4 * 64
+        chip.run(700)
+    marks = struct.unpack("<256I", chip.uc.mem_read(0x30000400, 1024))[4::8]
+    assert set(marks) == {0x53467FC0}, marks[:8]
+    assert good(chip.exchange(lights())) and chip.controls()
+
+
+def test_sends_given_up():
+    """Two restarts in the sends, and it leaves them alone and says where they were."""
+    chip = Ours(ready=False)
+    chip.uc.mem_write(0x38000000, struct.pack("<6I", 0x53450001, 1, 2, 0, 0x200, 0x90001234))
+    chip.run(12_000)
+    chip.exchange(sends_settings())
+    chip.run(20_000)
+    assert struct.unpack("<6I", chip.uc.mem_read(0x38000000, 24))[1:3] == (2, 0)
+    chip.exchange(lights())
+    reply = chip.exchange(lights())
+    assert good(reply) and reply[58:68] == struct.pack("<BBII", 2, 2, 0x200, 0x90001234), reply.hex()
 
 
 def test_protection():

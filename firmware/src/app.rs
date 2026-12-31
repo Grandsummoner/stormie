@@ -4,7 +4,7 @@
 use core::fmt::Write;
 
 use shokado_proto::beeps::{self, Beeps, OUTPUTS};
-use shokado_proto::controls::{Controls, PowerButton, WayOut};
+use shokado_proto::controls::{second_program, Controls, PowerButton, WayOut, OUR_SECOND};
 use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
 use shokado_proto::midi::Parser;
@@ -18,6 +18,7 @@ use crate::clock::Millis;
 use crate::controls::{self, Link};
 use crate::crash;
 use crate::display::Display;
+use crate::far::{self, Far};
 use crate::fast_stack;
 use crate::files::CardDisk;
 use crate::midi;
@@ -46,6 +47,8 @@ const CONTROLS_IDLE_MS: u32 = 20;
 /// Each message keeps us busy for most of a millisecond, and the groovebox needs that
 /// time for sound.
 const CONTROLS_PLAYING_MS: u32 = 3;
+/// Every so many of the groovebox's messages is the sends' settings instead of the lights.
+const SETTINGS_EVERY: u32 = 8;
 /// Don't flood the PC if the sound is late.
 const LATE_EVERY_MS: u32 = 1_000;
 /// How often the groovebox says how hard it works.
@@ -80,6 +83,11 @@ pub struct App {
     told_load: u32,
     /// When the chip's temperature was last told.
     told_heat: u32,
+    /// The way to the sends on the second chip, once it is open.
+    far: Option<Far>,
+    told_far: bool,
+    /// How many messages the second chip has had, to choose what goes.
+    messages: u32,
     beeps: Beeps,
     /// One for each MIDI input, one for the bytes that the PC sends, and the last one for
     /// the controller's USB port.
@@ -183,6 +191,9 @@ impl App {
             told_late: (0, 0),
             told_load: 0,
             told_heat: 0,
+            far: None,
+            told_far: false,
+            messages: 0,
             beeps: Beeps::new(0),
             midi: [Parser::NEW; midi::PORTS + 2],
             clock: Sender::NEW,
@@ -416,7 +427,6 @@ impl App {
                 self.panel = Panel::start(output, &mut self.link, time);
             }
             Command::Sound(loudness) => self.beep(loudness, time, output, now),
-            Command::Loopback => self.loopback(time, output),
             Command::Color(color) => {
                 self.touch = None;
                 self.stop_sound(time);
@@ -626,7 +636,6 @@ impl App {
                 | Command::Get(_)
                 | Command::Memory(_)
                 | Command::Sound(_)
-                | Command::Loopback
                 | Command::Color(_)
                 | Command::Touch
                 | Command::Controls
@@ -663,20 +672,6 @@ impl App {
 
     fn stop_panel(&mut self, time: &mut Millis) {
         crate::stop_panel(&mut self.panel, &mut self.link, time);
-    }
-
-    /// The sound runs for this, silent, as it makes the clocks.
-    #[inline(never)]
-    fn loopback(&mut self, time: &mut Millis, output: &mut Output) {
-        self.stop_sound(time);
-        self.playing = None;
-        match Sound::start(time) {
-            Ok(_) => crate::loopback::test(time, output),
-            Err(why) => {
-                let _ = write!(output, "# loopback failed: {why}\r\n");
-            }
-        }
-        crate::sound::stop(time);
     }
 
     /// The first eight pads beep.
@@ -1101,10 +1096,16 @@ impl App {
                     .map(|panel| panel.lights)
                     .unwrap_or_default(),
             };
-            if waits {
-                answer = Some(link.exchange(time, &lights));
-            } else {
-                link.send(time, &lights);
+            self.messages = self.messages.wrapping_add(1);
+            // Now and then the sends' settings go in the lights' place, if anyone there
+            // wants them.
+            let settings = self.groove.as_ref().map(groove::Session::sends);
+            let settings =
+                settings.filter(|_| self.messages.is_multiple_of(SETTINGS_EVERY) && ours());
+            match settings {
+                _ if waits => answer = Some(link.exchange(time, &lights)),
+                Some(settings) => link.send(time, &settings.message()),
+                None => link.send(time, &lights.message()),
             }
             timing::took(Part::Controls, before);
         }
@@ -1198,7 +1199,19 @@ impl App {
         if let Some(groove) = &mut self.groove {
             timing::turn();
             let mut load = None;
-            fast_stack::run(|| load = sound.update(|| groove.next()));
+            if !far::running() {
+                self.far = None;
+            }
+            if self.far.is_none() && ours() {
+                self.far = Far::start();
+            }
+            let far = self.far;
+            fast_stack::run(|| load = sound.update(|at| groove.next(at, far)));
+            if groove.sends_far() != self.told_far && !output.dumping() {
+                self.told_far = groove.sends_far();
+                let who = if self.told_far { "second" } else { "main" };
+                let _ = write!(output, "# the {who} chip runs the sends\r\n");
+            }
             usb_audio::set_loudness(groove.loudness());
             if let Some(load) = load {
                 groove.keep_up(load);
@@ -1218,13 +1231,13 @@ impl App {
                 }
             }
         } else if let Some(playing) = &mut self.playing {
-            sound.update(|| playing.next());
+            sound.update(|_| playing.next());
         } else {
             // The first eight pads, each for one output.
             let held = self.panel.as_ref().map(|panel| panel.last.pads);
             let on =
                 core::array::from_fn::<_, OUTPUTS, _>(|n| held.is_some_and(|pads| pads[n] > 0));
-            sound.update(|| self.beeps.next(&on));
+            sound.update(|_| self.beeps.next(&on));
         }
         if sound.late > self.told_late.0 && now.wrapping_sub(self.told_late.1) > LATE_EVERY_MS {
             self.told_late = (sound.late, now);
@@ -1281,4 +1294,9 @@ fn save_file(put: &Put, time: &mut Millis) -> Result<usize, &'static str> {
         return Err("the card gives back something else: put it again");
     }
     Ok(len)
+}
+
+/// Whether the second chip said last that it runs our program.
+fn ours() -> bool {
+    second_program(&controls::last().bytes) == Some(OUR_SECOND)
 }

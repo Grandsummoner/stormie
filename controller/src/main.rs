@@ -2,7 +2,7 @@
 //! main chip can't reach itself: read the pads, knobs and buttons, and drive the lights. The
 //! main chip asks for them and sends the lights over a wire between the two.
 //!
-//! One loop, no interrupts. A byte from the main chip has to be fetched within 170 us of its
+//! One loop, and one interrupt, for the lights (lights.rs). A byte from the main chip has to be fetched within 170 us of its
 //! arrival, so everything here is done in small pieces. What can be tested on a PC is in
 //! `proto/src/second_chip.rs`.
 //!
@@ -18,16 +18,17 @@ mod echo;
 mod lights;
 mod link;
 mod protection;
+mod record;
 mod scan;
 mod spi;
 mod start;
 
-use shokado_proto::controls::{parse_lights, reading};
+use shokado_proto::controls::{parse_lights, reading, with_report};
 use shokado_proto::second_chip::{Knobs, Pads};
+use shokado_proto::sends::Settings;
 
 use chip::Time;
 use echo::Echo;
-use lights::Lights;
 use link::Link;
 use scan::{Buttons, Scan};
 
@@ -50,22 +51,30 @@ extern "C" fn main() -> ! {
     for knob in 0..8 {
         knobs.update(knob, &scan.rounds);
     }
-    let mut echo = Echo::start();
     let mut last = time.now();
-    let mut lights = Lights::start(last);
+    lights::start();
     let mut link = Link::start(reading(buttons.poll(), &knobs.angles(), &pushes));
+    // After the link: whatever becomes of the sends, the controls have started.
+    let mut echo = Echo::start();
     let mut press = 0;
     loop {
         chip::feed_watchdog();
         echo.poll();
         let now = time.now();
         scan.poll();
-        lights.poll(now);
         let pressed = buttons.poll();
         if let Some(message) = link.poll() {
-            link.answer(reading(pressed, &knobs.angles(), &pushes));
+            let reply = reading(pressed, &knobs.angles(), &pushes);
+            link.answer(match echo.report() {
+                Some(report) => with_report(reply, report),
+                None => reply,
+            });
             if let Some(new) = parse_lights(&message) {
-                (lights.lamps, press) = new;
+                let (lamps, pressing) = new;
+                lights::show(lamps);
+                press = pressing;
+            } else if let Some(settings) = Settings::from_message(&message) {
+                echo.set(settings);
             }
         }
         if now.wrapping_sub(last) >= UPDATE_US {

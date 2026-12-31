@@ -253,6 +253,12 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | Saving many blocks at once (#146), build of `all-issues` (12f739a) loaded over USB, driven from the PC | **Works**, 2026-12-30: files of 4 and 3 MB written (the second replacing the first) and read back the same. A project saved, saved over, and reopened with none missing (238 samples). `fsck.exfat -n` on a PC afterwards: clean, reported the same day. Not tried: saving while something plays, resampling and stem export |
 | The base of `main` (3424b57, 665 KB, past the old 640 KB), put on the card over USB and flashed with REC, our `bento2.bin` as before | **Works**, 2026-12-31: runs from flash, flash as built, bootloader and calibration areas unchanged. All buttons, pads and knobs work, reported the same day. It is installed now. The `bento2.bin` on the card is d5629b4's |
 | Not waiting for the second chip's message (#147), build of `spi-147` (814f770) loaded over USB | **Works**, reported 2026-12-31: "seems all good" after being asked to try pads, knobs, buttons, lights and Stop and Play (afterwards it ran from flash, so that worked), and "seems all fine" after power off. The time it saves isn't measured. Not in the flashed build yet |
+| Which channel lands where between the chips (#79), `bento1.bin` and `bento2.bin` of `second-chip-sends` (7b84f38) flashed with REC | **Works**, 2026-12-31, from the PC, three times: all 128 words, one channel on on the way to the second chip, none on the way back. So #147 is in the installed firmware too. The second chip's program is compiled at the newer speed level for the first time: pads, knobs, buttons and lights work with it, reported the same day |
+| The sends on the second chip (#79), `bento1.bin` and `bento2.bin` of `second-chip-sends` (bc96370) flashed with REC | **Fails**, 2026-12-31: no button answered and the ready screen stayed, as the second chip only reported its bootloader's version 1. In the emulator the program runs, so the cause isn't known. REC with d5629b4's `bento2.bin` put back over USB brought it back, reported the same day. The new `bento1.bin` stays installed and runs the sends itself |
+| The sends on the second chip with the safety net (#79), `bento1.bin` and `bento2.bin` of `second-chip-sends` (eda765a) flashed with REC | **Works**, 2026-12-31: buttons and pads work, reverb and delay "working brilliantly", and no restart was reported by the chip. But the pad lights shimmered ("kinda vibrates"). Not measured: the time it saves, the echoes' 11 ms, resampling |
+| The same, with the light timing changed and the sends in smaller steps (36bc083), flashed with REC | **Fails**, 2026-12-31: no pads, "Press Play to start", the second chip only said version 1. Cause not found |
+| The sends in smaller steps with the light timing as before (6bb15ef), flashed with REC | **Partly**, 2026-12-31: pads work, and the pad lights shimmer only while the reverb rings, not with the delay |
+| The pad lights driven by a timer's interrupt (#79, ede7b66), flashed with REC | **Better**, 2026-12-31: still shimmers a bit, "a lot less than before". It is on the branch `second-chip-sends`, installed. Next to try for the rest: run the interrupt's code from the chip's fast memory, as it now comes from the QSPI chip (a guess, not measured). Not checked: the time the sends save, the echoes' 11 ms, resampling |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
@@ -366,7 +372,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
 
 ## Layout
 
-- `controller/`: our `bento2.bin`, for the second chip. One loop, no interrupts. `start.rs` locks its
+- `controller/`: our `bento2.bin`, for the second chip. One loop, and one interrupt, a timer's for the
+  lights. `echo.rs` runs the reverb and delay for the main chip (#79). `start.rs` locks its
   flash, `protection.rs` shuts off the flash and QSPI controllers, `scan.rs` reads pads, knobs and
   buttons, `lights.rs` and `link.rs` do the rest. The sums are in `proto/src/second_chip.rs`, the
   messages in `proto/src/controls.rs`. `tests/second_chip.py` is its emulator.

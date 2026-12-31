@@ -117,9 +117,10 @@ impl Sound {
         Ok(sound)
     }
 
-    /// Call at least every 5 ms. If a half was filled, how long that took, in percent of
+    /// Call at least every 5 ms. `next` gets the place in the ring of each moment.
+    /// If a half was filled, how long that took, in percent of
     /// the time it plays.
-    pub fn update(&mut self, mut next: impl FnMut() -> Frame) -> Option<u32> {
+    pub fn update(&mut self, mut next: impl FnMut(usize) -> Frame) -> Option<u32> {
         let played = read(DMA_FLAGS) & (FIRST_HALF_PLAYED | SECOND_HALF_PLAYED);
         if played == 0 {
             return None;
@@ -140,7 +141,7 @@ impl Sound {
         };
         let before = read(SYST_CVR); // counts down
         for n in half..half + HALF {
-            put(n, next());
+            put(n, next(n));
         }
         let took = before.wrapping_sub(read(SYST_CVR)) & 0x00FF_FFFF;
         self.slowest = self.slowest.max(took);
@@ -172,15 +173,6 @@ impl Sound {
         silence();
         write(DMA_CLEAR, STREAM_FLAGS);
     }
-}
-
-/// Which half of the port gives its clocks to the other port, for loopback.rs. It can only be
-/// set while the port is off, so the sound stops for a moment.
-pub fn give_clocks(time: &mut Millis) {
-    modify(CR1, ON, 0);
-    time.wait_for(CR1, ON, 0);
-    write(SAI1, 1 << 4); // the first half
-    modify(CR1, 0, ON);
 }
 
 /// The outputs, and the moments that the chip plays round and round.
@@ -222,6 +214,7 @@ fn running() -> bool {
 /// Stop reading the buffer, before another build takes over the memory. Otherwise it
 /// would play whatever comes there.
 pub fn halt(time: &mut Millis) {
+    crate::far::halt(time);
     if read(RCC_AHB1ENR) & DMA2_CLOCK == 0 || read(RCC_APB2ENR) & SAI1_CLOCK == 0 {
         return;
     }
@@ -234,6 +227,9 @@ pub fn halt(time: &mut Millis) {
 }
 
 fn silence() {
+    if crate::far::running() {
+        crate::far::silence();
+    }
     (0..2 * HALF).for_each(|n| put(n, [0; OUTPUTS]));
 }
 
@@ -272,6 +268,7 @@ fn start_port() {
     modify(RCC_APB2RSTR, SAI1_CLOCK, 0);
     read(RCC_APB2RSTR);
     write(CR1, 0x0010_20E0); // we make the clocks, 32 bits
+    write(SAI1, 1 << 4); // the first half gives SAI2 its clocks, see far.rs
     write(CR2, 1);
     write(FRAME, 0x0002_7FFF); // 256 bits, high for the first half
     write(SLOTS, 0xFFFF_0780); // eight samples

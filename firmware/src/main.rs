@@ -14,6 +14,7 @@ mod clock;
 mod controls;
 mod crash;
 mod display;
+mod far;
 mod fast_stack;
 mod files;
 mod flash;
@@ -21,7 +22,6 @@ mod groove;
 mod handover;
 mod i2c;
 mod load;
-mod loopback;
 mod memory_protection;
 mod midi;
 mod mmio;
@@ -50,7 +50,7 @@ mod watchdog;
 use core::fmt::Write;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
-use shokado_proto::controls::{second_program, OUR_SECOND, STOCK_SECOND};
+use shokado_proto::controls::{second_program, OUR_SECOND, REPORT, STOCK_SECOND};
 use shokado_proto::crash::Why;
 use shokado_proto::mass_storage::Disk;
 use shokado_proto::ui::faces;
@@ -948,6 +948,28 @@ fn hello(output: &mut Output) {
     }
 }
 
+/// Our second chip's sends have made it restart (#79).
+fn tell_report(output: &mut Output, report: &[u8]) {
+    let Some((&[times, step], words)) = report.split_first_chunk() else {
+        return;
+    };
+    let word = |from: usize| {
+        let bytes = words
+            .get(from..from + 4)
+            .and_then(|part| part.try_into().ok());
+        bytes.map_or(0, u32::from_le_bytes)
+    };
+    if times > 0 {
+        let _ = write!(
+            output,
+            "# the second chip's sends restarted it {times} times, at step {step}, \
+             fault {:08x} at {:08x}\r\n",
+            word(0),
+            word(4)
+        );
+    }
+}
+
 /// What is plugged into the controller's port.
 fn tell_controller(output: &mut Output, state: usb_host::State) {
     use usb_host::State;
@@ -997,6 +1019,7 @@ fn info(output: &mut Output, report: &Report) {
         "# usb audio: {packets} packets, out of step {lost} times\r\n"
     );
     tell_controller(output, usb_host::state());
+    tell_report(output, &controls::last().bytes[REPORT]);
     let _ = match second_program(&controls::last().bytes) {
         Some(OUR_SECOND) => write!(output, "# the second chip runs ours\r\n"),
         Some(STOCK_SECOND) => write!(output, "# the second chip runs stock's\r\n"),

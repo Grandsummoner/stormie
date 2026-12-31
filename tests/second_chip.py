@@ -10,13 +10,16 @@ from unicorn import (
 )
 from unicorn.arm_const import (
     UC_ARM_REG_C1_C0_2, UC_ARM_REG_D0, UC_ARM_REG_FPSCR, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0,
-    UC_ARM_REG_R1, UC_ARM_REG_S0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M7,
+    UC_ARM_REG_PRIMASK, UC_ARM_REG_R1, UC_ARM_REG_S0, UC_ARM_REG_SP, UC_CPU_ARM_CORTEX_M7,
 )
 
 BASE, ITS_FLASH = 0x90000000, 0x08000000
 RCC, PWR, GPIO, ADC, FLASH = 0x58024400, 0x58024800, 0x58020000, 0x40022000, 0x52002000
 SPI1, SPI2, SPI3 = 0x40013000, 0x40003800, 0x40003C00
 SCB, SYST_CVR, WATCHDOG = 0xE000ED00, 0xE000E018, 0x58004800
+# The one timer with an interrupt, its place in the vector table, and what switches it on.
+TIM6, TIM6_VECTOR, NVIC_ISER1 = 0x40001000, 16 + 54, 0xE000E104
+TIMER_CYCLES = 2  # the timer runs at 200 MHz, half the processor's clock
 DEVICES = [
     (0x40000000, 0x40000), (0x50000000, 0x10000), (0x51000000, 0x10000), (0x52000000, 0x10000),
     (0x58000000, 0x30000), (0x5C000000, 0x10000), (0xE0000000, 0x100000),
@@ -169,9 +172,31 @@ class Chip:
             elif value & 1 << 2:
                 assert old & 1, "it converts while it is off"
                 self.converting = True
+        elif word == TIM6 and value & 1 and not old & 1:
+            self.timer_from = self.cycles
         elif addr == WATCHDOG and value == 0xAAAA:
             self.fed, waited = self.cycles, self.cycles - self.fed
             self.longest = max(self.longest, waited)
+
+    def due(self):
+        """When the timer interrupts next, if it can."""
+        on = self.regs.get(TIM6, 0) & 1 and self.regs.get(TIM6 + 0x0C, 0) & 1
+        taken = self.regs.get(NVIC_ISER1, 0) >> 22 & 1 and not self.uc.reg_read(UC_ARM_REG_PRIMASK)
+        if not (on and taken):
+            return None
+        ticks = (self.regs.get(TIM6 + 0x2C, 0) + 1) * (self.regs.get(TIM6 + 0x28, 0) + 1)
+        return self.timer_from + ticks * TIMER_CYCLES
+
+    def interrupt(self):
+        """Run the timer's handler in the middle of what runs, and go back."""
+        self.timer_from = self.due()
+        handler = struct.unpack("<I", self.uc.mem_read(BASE + 4 * TIM6_VECTOR, 4))[0]
+        interrupted, self.until = self.uc.context_save(), None
+        stack = self.uc.reg_read(UC_ARM_REG_SP)
+        self.uc.reg_write(UC_ARM_REG_SP, stack - 0x40 & ~7)
+        self.uc.reg_write(UC_ARM_REG_LR, STOP | 1)
+        self.go_on(handler, STOP, 100_000)
+        self.uc.context_restore(interrupted)
 
     def set_pins(self, port, value):
         before = dict(self.pins)
