@@ -258,6 +258,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | The sends on the second chip with the safety net (#79), `bento1.bin` and `bento2.bin` of `second-chip-sends` (eda765a) flashed with REC | **Works**, 2026-12-31: buttons and pads work, reverb and delay "working brilliantly", and no restart was reported by the chip. But the pad lights shimmered ("kinda vibrates"). Not measured: the time it saves, the echoes' 11 ms, resampling |
 | The same, with the light timing changed and the sends in smaller steps (36bc083), flashed with REC | **Fails**, 2026-12-31: no pads, "Press Play to start", the second chip only said version 1. Cause not found |
 | The sends in smaller steps with the light timing as before (6bb15ef), flashed with REC | **Partly**, 2026-12-31: pads work, and the pad lights shimmer only while the reverb rings, not with the delay |
+| The pad lights driven by a timer's interrupt (#79, ede7b66), flashed with REC | **Better**, 2026-12-31: still shimmers a bit, "a lot less than before". It is on the branch `second-chip-sends`, installed. Next to try for the rest: run the interrupt's code from the chip's fast memory, as it now comes from the QSPI chip (a guess, not measured). Not checked: the time the sends save, the echoes' 11 ms, resampling |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
