@@ -40,10 +40,13 @@ use shokado_proto::ui::saver::Screen;
 use shokado_proto::ui::{scale, PresetAsk, Request, Studio, Text as Label, Ui};
 use shokado_proto::{kit, preset, project_file, resample, rings, sample, system, wav, wavetable};
 
+use shokado_proto::sends::Settings;
+
 use crate::card::Card;
 use crate::charger::Battery;
 use crate::clock::Millis;
 use crate::display::Display;
+use crate::far::Far;
 use crate::files::{self, CardDisk};
 use crate::mmio::{read, write as write_word};
 use crate::second_screen::SecondScreen;
@@ -538,7 +541,17 @@ impl Session {
         self.engine.playing()
     }
 
-    pub fn next(&mut self) -> Frame {
+    /// What the second chip has to know to run the sends (#79).
+    pub fn sends(&self) -> Settings {
+        Settings::of(self.project)
+    }
+
+    pub fn sends_far(&self) -> bool {
+        self.engine.sends_far()
+    }
+
+    /// The moment at this place of the sound's ring.
+    pub fn next(&mut self, at: usize, far: Option<Far>) -> Frame {
         let source = Source {
             project: self.project,
             bank: self.bank,
@@ -546,6 +559,11 @@ impl Session {
             streamed: self.stream.streamed(),
         };
         let [left, right] = self.engine.next(&source);
+        if let Some(far) = far {
+            let send = self.engine.wire(None);
+            let back = far.moment(at, send);
+            self.engine.wire(back);
+        }
         let mut frame = Frame::default();
         (frame[0], frame[1]) = (left, right);
         // Out 1 to 3 follow the headphones' pair, each with its left and right.

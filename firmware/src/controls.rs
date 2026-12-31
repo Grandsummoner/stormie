@@ -190,9 +190,9 @@ impl Link {
 
     /// The same without waiting: [`Link::answer`] has what comes back. Does nothing while a
     /// message is on its way.
-    pub fn send(&mut self, time: &mut Millis, lights: &Lights) {
+    pub fn send(&mut self, time: &mut Millis, message: &Message) {
         if self.pending.is_none() && self.may_send(time) {
-            start(&lights.message());
+            start(message);
             self.pending = Some(self.last_try);
         }
     }

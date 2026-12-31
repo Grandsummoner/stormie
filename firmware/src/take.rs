@@ -182,7 +182,7 @@ impl Session {
             }
             fast_stack::run(|| {
                 for _ in 0..PIECE {
-                    self.next();
+                    self.next(0, None);
                 }
             });
             watchdog::feed();

@@ -27,6 +27,7 @@ use crate::stretch;
 use crate::transition::{self, Coming, Way};
 use crate::wavetable::{self, Oscillators};
 use crate::when;
+use crate::wire::Wire;
 
 /// Sounds at once. More than [`MOST`] fade the oldest out, and the spare ones leave room
 /// for that fade.
@@ -1326,6 +1327,8 @@ pub struct Engine {
     delays: Option<&'static mut [i16]>,
     /// The shared reverb and delay.
     returns: Returns<BLOCK>,
+    /// The sends' way to the second chip and back (#79).
+    wire: Wire<BLOCK>,
     /// Memory for the reverb, [`crate::reverb::MEMORY`] values. Without it there is none.
     room: Option<&'static mut [f32]>,
 }
@@ -1387,6 +1390,7 @@ impl Engine {
             outputs: [1.0; 3],
             delays: None,
             returns: Returns::NONE,
+            wire: Wire::NONE,
             room: None,
         }
     }
@@ -1455,6 +1459,7 @@ impl Engine {
             addr_of_mut!((*new).outputs).write([1.0; 3]);
             addr_of_mut!((*new).delays).write(None);
             addr_of_mut!((*new).returns).write(Returns::NONE);
+            addr_of_mut!((*new).wire).write(Wire::NONE);
             addr_of_mut!((*new).room).write(None);
             place.assume_init_mut()
         }
@@ -1822,6 +1827,7 @@ impl Engine {
         self.block_at = BLOCK;
         self.effects = [[effects::State::NONE; 2]; CHAINS];
         self.returns = Returns::NONE;
+        self.wire = Wire::NONE;
     }
 
     fn start_part(&mut self, project: &Project, part: usize) {
@@ -2518,10 +2524,18 @@ impl Engine {
                 out[1] += added[1];
             }
         }
-        let line = delay_line(&mut self.delays, effects::DELAY_LINES - 1);
-        let room = self.room.as_deref_mut();
         let settings = Settings::of(project);
-        let back = self.returns.give(&settings, &mut self.block, line, room);
+        let back = match self.wire.take() {
+            Some(back) => {
+                self.wire.send(self.returns.hand_over());
+                sends::add(&settings, &back, &mut self.block)
+            }
+            None => {
+                let line = delay_line(&mut self.delays, effects::DELAY_LINES - 1);
+                let room = self.room.as_deref_mut();
+                self.returns.give(&settings, &mut self.block, line, room)
+            }
+        };
         for (place, back) in [REVERB_METER, DELAY_METER].into_iter().zip(back) {
             for (level, back) in self.levels[place].iter_mut().zip(back) {
                 *level = level.max(back);
@@ -2609,6 +2623,18 @@ impl Engine {
             }
         }
         self.out_moment(self.everything(at), self.master, 0, at)
+    }
+
+    /// For the moment that [`Engine::next`] just gave: what came back from the second chip,
+    /// if it runs the sends, and returns what to send there. A block that got anything
+    /// back leaves the sends of the next one to that chip.
+    pub fn wire(&mut self, back: Option<[f32; 4]>) -> [f32; 4] {
+        self.wire.pass(self.block_at.saturating_sub(1), back)
+    }
+
+    /// Whether the second chip ran the sends of the last block.
+    pub fn sends_far(&self) -> bool {
+        self.wire.used
     }
 
     /// Out 1 to 3 for the moment that [`Engine::next`] just gave.

@@ -22,6 +22,7 @@ use crate::timing::{self, Part};
 const UI: u32 = 0x3000_A000;
 const ENGINE: u32 = 0x3001_4000;
 const END: u32 = 0x3003_5000;
+const _: () = assert!(crate::far::END <= UI);
 const _: () = assert!(size_of::<Ui>() <= (ENGINE - UI) as usize);
 const _: () = assert!(size_of::<Engine>() <= (END - ENGINE) as usize);
 
