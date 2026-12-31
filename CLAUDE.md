@@ -251,6 +251,7 @@ a library changes, and update `tools/licenses/rust-*.txt` with a new Rust versio
 | The Resonator track (#173), build of `all-issues` (54ca64d) loaded over USB | **Works**, reported 2026-12-30: "Resonator is nice". Which models were played isn't known, and its time isn't measured |
 | The Plaits track (#174), same build | Sounds, but **"very atonal"**, reported 2026-12-30. A new track had Analog's second oscillator 11.46 semitones below the first. Changed in b89e589 to start at unison. Taken out again the same day: the user chose to drop Plaits, as its raw models need a lot of effects to be something |
 | Saving many blocks at once (#146), build of `all-issues` (12f739a) loaded over USB, driven from the PC | **Works**, 2026-12-30: files of 4 and 3 MB written (the second replacing the first) and read back the same. A project saved, saved over, and reopened with none missing (238 samples). `fsck.exfat -n` on a PC afterwards: clean, reported the same day. Not tried: saving while something plays, resampling and stem export |
+| The base of `main` (3424b57, 665 KB, past the old 640 KB), put on the card over USB and flashed with REC, our `bento2.bin` as before | **Works**, 2026-12-31: runs from flash, flash as built, bootloader and calibration areas unchanged. All buttons, pads and knobs work, reported the same day. It is installed now. The `bento2.bin` on the card is d5629b4's |
 
 The version stays 0.0.1 until the user says otherwise. Test builds 2 and 3 called
 themselves 0.0.2 and 0.0.3.
