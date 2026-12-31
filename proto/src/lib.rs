@@ -71,6 +71,7 @@ pub mod usb_host;
 pub mod wav;
 pub mod wavetable;
 pub mod when;
+pub mod wire;
 
 pub const FLASH_START: u32 = 0x0800_0000;
 pub const FLASH_LEN: u32 = 0x0020_0000;

@@ -1,12 +1,16 @@
-//! The way for sound from the main chip and back (#79). A test of which channel lands where,
-//! before anything is done to the sound here.
+//! The sends, which this chip runs for the main one (#79). Their sound comes from the main
+//! chip and goes back there.
 //!
 //! The main chip makes the clocks, so nothing happens while its sound doesn't run. One stream
-//! writes what arrives into a buffer, another sends a second one round. What is sent says
-//! for each place its own channel and how far on the main chip's pattern arrived, so that
-//! the main chip can tell the two ways apart.
+//! writes what arrives into a ring of a few pieces, another sends a second ring round. Each
+//! piece that has arrived is run, and what comes back goes out two pieces later.
 
-use shokado_proto::loopback;
+use core::ptr::addr_of_mut;
+
+use shokado_proto::effects;
+use shokado_proto::reverb;
+use shokado_proto::sends::Settings;
+use shokado_proto::wire::{self, Far, CHANNELS, MARK, MARK_CHANNEL, PIECE, SHIFT};
 
 use crate::chip::{modify, read, write, Pin};
 
@@ -46,17 +50,28 @@ const FROM_MEMORY: u32 = 1 << 6;
 /// cached (protection.rs): what arrives, and what goes out.
 const ARRIVES: u32 = 0x3000_0000;
 const LEAVES: u32 = 0x3000_0400;
-/// 8 moments of eight samples: 0.17 ms.
-const WORDS: u32 = 8 * 8;
+/// The moments of a piece are 0.17 ms.
+const PIECES: u32 = 4;
+const PIECE_WORDS: u32 = (PIECE * CHANNELS) as u32;
+const WORDS: u32 = PIECES * PIECE_WORDS;
+/// The delay's line and the reverb's room, in the big memory, which only we use.
+const BIG_MEMORY: u32 = 0x2400_0000;
+const LINE: usize = effects::MEMORY / effects::DELAY_LINES;
+const ROOM_AT: u32 = BIG_MEMORY + (LINE * 2) as u32;
+const _: () = assert!(LINE * 2 + reverb::MEMORY * 4 <= 512 * 1024);
+
+static mut FAR: Far = Far::NONE;
 
 pub struct Echo {
-    /// The next place to look at.
-    at: u32,
-    /// How many channels on the pattern arrived, or [`loopback::NOT_SEEN`].
-    arrived: u32,
+    far: &'static mut Far,
+    line: &'static mut [i16],
+    room: &'static mut [f32],
+    /// The next piece to run.
+    next: u32,
 }
 
 impl Echo {
+    /// Only once: it takes the big memory.
     pub fn start() -> Self {
         modify(AHB1ENR, 0, DMA2_CLOCK);
         modify(AHB2ENR, 0, SRAM1_CLOCK);
@@ -66,32 +81,71 @@ impl Echo {
         for number in [3, 4, 5, 6] {
             Pin(4, number).function(6);
         }
-        for place in 0..WORDS {
-            write(LEAVES + place * 4, loopback::tag(place, loopback::NOT_SEEN));
-        }
+        // Safe: nothing else uses this memory or this static, and this is only called once.
+        let (far, line, room) = unsafe {
+            (BIG_MEMORY as *mut u8).write_bytes(0, LINE * 2 + reverb::MEMORY * 4);
+            (
+                &mut *addr_of_mut!(FAR),
+                core::slice::from_raw_parts_mut(BIG_MEMORY as *mut i16, LINE),
+                core::slice::from_raw_parts_mut(ROOM_AT as *mut f32, reverb::MEMORY),
+            )
+        };
         run();
         Self {
-            at: 0,
-            arrived: loopback::NOT_SEEN,
+            far,
+            line,
+            room,
+            next: 0,
         }
+    }
+
+    pub fn set(&mut self, settings: Settings) {
+        self.far.set(settings);
     }
 
     /// Call often. The main chip stops and starts its clocks, which can put us out of step.
     pub fn poll(&mut self) {
         if (read(RECEIVES + 0x14) | read(SENDS + 0x14)) & OUT_OF_STEP != 0 {
             run();
+            self.next = 0;
         }
-        // One place at a time: the link can't wait long.
-        if let Some(on) = loopback::arrived(read(ARRIVES + self.at * 4), self.at) {
-            self.arrived = on;
+        // The stream counts down.
+        let arriving = (WORDS - read(DMA2 + 0x14).min(WORDS)) / PIECE_WORDS % PIECES;
+        // One piece at a time: the link can't wait long.
+        if arriving != self.next {
+            self.piece(self.next);
+            self.next = (self.next + 1) % PIECES;
         }
-        write(LEAVES + self.at * 4, loopback::tag(self.at, self.arrived));
-        self.at = (self.at + 1) % WORDS;
+    }
+
+    fn piece(&mut self, piece: u32) {
+        let at = |piece: u32, moment: usize, channel: usize| {
+            (piece * PIECE_WORDS + (moment * CHANNELS + channel) as u32) * 4
+        };
+        let mut sent = [[0.0; 4]; PIECE];
+        for (moment, four) in sent.iter_mut().enumerate() {
+            for (channel, number) in four.iter_mut().enumerate() {
+                *number = wire::number(read(ARRIVES + at(piece, moment, channel + SHIFT)));
+            }
+        }
+        let back = self.far.run(&sent, self.line, self.room);
+        let goes = (piece + 2) % PIECES;
+        for moment in 0..PIECE {
+            for channel in 0..4 {
+                let number = back.map_or(0.0, |back| back[moment][channel]);
+                write(LEAVES + at(goes, moment, channel), number.to_bits());
+            }
+            let mark = if back.is_some() { MARK } else { 0 };
+            write(LEAVES + at(goes, moment, MARK_CHANNEL), mark);
+        }
     }
 }
 
 /// From the start, both halves together.
 fn run() {
+    for place in 0..WORDS {
+        write(LEAVES + place * 4, 0);
+    }
     for half in [SENDS, RECEIVES] {
         modify(half, ON | TAKES_DMA, 0);
         // It ends with the moment it is in, which never comes if the clocks have stopped.

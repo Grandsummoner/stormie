@@ -24,6 +24,7 @@ mod start;
 
 use shokado_proto::controls::{parse_lights, reading};
 use shokado_proto::second_chip::{Knobs, Pads};
+use shokado_proto::sends::Settings;
 
 use chip::Time;
 use echo::Echo;
@@ -66,6 +67,8 @@ extern "C" fn main() -> ! {
             link.answer(reading(pressed, &knobs.angles(), &pushes));
             if let Some(new) = parse_lights(&message) {
                 (lights.lamps, press) = new;
+            } else if let Some(settings) = Settings::from_message(&message) {
+                echo.set(settings);
             }
         }
         if now.wrapping_sub(last) >= UPDATE_US {

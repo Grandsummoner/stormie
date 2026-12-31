@@ -187,9 +187,21 @@ impl<const N: usize> Returns<N> {
         line: Option<&mut [i16]>,
         room: Option<&mut [f32]>,
     ) -> [[f32; 2]; 2] {
-        let [level, size, tone, echo, time, feedback] = settings.returns;
+        let back = self.run(settings, line, room);
+        add(settings, &back, block)
+    }
+
+    /// What comes back for what was taken for this piece: reverb left and right, then delay
+    /// left and right, before the reverb's level. All zeros for one that sleeps.
+    pub fn run(
+        &mut self,
+        settings: &Settings,
+        line: Option<&mut [i16]>,
+        room: Option<&mut [f32]>,
+    ) -> [[f32; 4]; N] {
+        let [_, size, tone, echo, time, feedback] = settings.returns;
         let moments = N as u32;
-        let mut heard = [[0.0f32; 2]; 2];
+        let mut back = [[0.0; 4]; N];
         if let Some(room) = room.filter(|_| self.reverb_runs.awake) {
             let cloud = settings.cloud.then_some(reverb::Cloud {
                 shimmer: settings.shimmer,
@@ -197,18 +209,14 @@ impl<const N: usize> Returns<N> {
             });
             self.reverb
                 .run([size, tone], cloud, &mut self.reverb_in, room);
-            let level = part(level);
-            for (out, back) in block.iter_mut().zip(&self.reverb_in) {
-                heard[0] = [
-                    heard[0][0].max(back[0].abs()),
-                    heard[0][1].max(back[1].abs()),
-                ];
-                out[0] += back[0] * level;
-                out[1] += back[1] * level;
+            let mut heard = 0.0f32;
+            for (out, wet) in back.iter_mut().zip(&self.reverb_in) {
+                (out[0], out[1]) = (wet[0], wet[1]);
+                heard = heard.max(wet[0].abs()).max(wet[1].abs());
             }
             if !self
                 .reverb_runs
-                .goes_on(settings.sending[0], heard[0][0].max(heard[0][1]), moments)
+                .goes_on(settings.sending[0], heard, moments)
             {
                 self.reverb = reverb::State::NONE;
             }
@@ -224,24 +232,63 @@ impl<const N: usize> Returns<N> {
             };
             self.delay
                 .send_delay(insert, settings.tempo, &mut self.delay_in, line);
-            for (out, back) in block.iter_mut().zip(&self.delay_in) {
-                heard[1] = [
-                    heard[1][0].max(back[0].abs()),
-                    heard[1][1].max(back[1].abs()),
-                ];
-                out[0] += back[0];
-                out[1] += back[1];
+            let mut heard = 0.0f32;
+            for (out, wet) in back.iter_mut().zip(&self.delay_in) {
+                (out[2], out[3]) = (wet[0], wet[1]);
+                heard = heard.max(wet[0].abs()).max(wet[1].abs());
             }
-            if !self
-                .delay_runs
-                .goes_on(settings.sending[1], heard[1][0].max(heard[1][1]), moments)
-            {
+            if !self.delay_runs.goes_on(settings.sending[1], heard, moments) {
                 self.delay = effects::State::NONE;
             }
             self.delay_in = [[0.0; 2]; N];
         }
-        [heard[0].map(|side| side * part(level)), heard[1]]
+        back
     }
+
+    /// Instead of [`Returns::run`], for what another chip runs: what was taken for this
+    /// piece, reverb left and right, then delay left and right. Nothing stays behind here.
+    pub fn hand_over(&mut self) -> [[f32; 4]; N] {
+        let out = core::array::from_fn(|n| {
+            let (reverb, delay) = (self.reverb_in[n], self.delay_in[n]);
+            [reverb[0], reverb[1], delay[0], delay[1]]
+        });
+        *self = Self::NONE;
+        out
+    }
+
+    /// The other side of [`Returns::hand_over`].
+    pub fn receive(&mut self, sent: &[[f32; 4]; N]) {
+        for (n, moment) in sent.iter().enumerate() {
+            self.reverb_in[n] = [moment[0], moment[1]];
+            self.delay_in[n] = [moment[2], moment[3]];
+            if moment[..2] != [0.0; 2] {
+                self.reverb_runs.fed();
+            }
+            if moment[2..] != [0.0; 2] {
+                self.delay_runs.fed();
+            }
+        }
+    }
+}
+
+/// Add what came back to `block`, the reverb at its level. Returns the loudest moment of the
+/// reverb and of the delay, left and right.
+pub fn add<const N: usize>(
+    settings: &Settings,
+    back: &[[f32; 4]; N],
+    block: &mut [[f32; 2]; N],
+) -> [[f32; 2]; 2] {
+    let level = part(settings.returns[0]);
+    let mut heard = [[0.0f32; 2]; 2];
+    for (out, wet) in block.iter_mut().zip(back) {
+        for side in 0..2 {
+            let (reverb, delay) = (wet[side] * level, wet[2 + side]);
+            heard[0][side] = heard[0][side].max(reverb.abs());
+            heard[1][side] = heard[1][side].max(delay.abs());
+            out[side] += reverb + delay;
+        }
+    }
+    heard
 }
 
 #[cfg(test)]
