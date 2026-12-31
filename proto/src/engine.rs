@@ -20,7 +20,7 @@ use crate::moves::{self, Express};
 use crate::project::*;
 use crate::resample::Take;
 use crate::rings::{self, Rings};
-use crate::sends::{self, Returns};
+use crate::sends::{self, Returns, Settings};
 use crate::sidechain::{self, Keys};
 use crate::stream::{in_file, Need, Streamed, RING};
 use crate::stretch;
@@ -2520,7 +2520,8 @@ impl Engine {
         }
         let line = delay_line(&mut self.delays, effects::DELAY_LINES - 1);
         let room = self.room.as_deref_mut();
-        let back = self.returns.give(project, &mut self.block, line, room);
+        let settings = Settings::of(project);
+        let back = self.returns.give(&settings, &mut self.block, line, room);
         for (place, back) in [REVERB_METER, DELAY_METER].into_iter().zip(back) {
             for (level, back) in self.levels[place].iter_mut().zip(back) {
                 *level = level.max(back);
