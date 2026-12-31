@@ -235,8 +235,8 @@ fn usb_device(bus: &UsbBusAllocator<UsbBus<usb::Usb1>>) -> UsbDevice<'_, UsbBus<
         .composite_with_iads()
         .usb_rev(UsbRev::Usb200)
         .strings(&[StringDescriptors::default()
-            .manufacturer("Shokado")
-            .product("Shokado")
+            .manufacturer("Stormie")
+            .product("Stormie")
             .serial_number(VERSION)])
         .unwrap()
         .max_packet_size_0(64)
@@ -938,7 +938,7 @@ fn hello(output: &mut Output) {
     if output.dumping() {
         return;
     }
-    let _ = write!(output, "# hello from Shokado {VERSION}, flash is locked, ");
+    let _ = write!(output, "# hello from Stormie {VERSION}, flash is locked, ");
     let _ = match load::running_build() {
         Some(crc) => write!(output, "running from memory, build {crc:08x}\r\n"),
         None => write!(output, "running from flash\r\n"),

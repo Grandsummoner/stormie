@@ -44,6 +44,7 @@ impl Engine {
         let keys = chords::keys(source.project, of, struck.key);
         for (n, key) in keys.as_slice().iter().enumerate() {
             let struck = Struck {
+                locked: crate::digi::locks::Locked::NONE,
                 key: *key,
                 together: keys.as_slice().len() as u8,
                 ..struck
@@ -174,6 +175,7 @@ impl Engine {
             };
             let over = self.lead(number).is_some_and(|n| self.voices[n].ticks > 0);
             let struck = Struck {
+                locked: crate::digi::locks::Locked::NONE,
                 key,
                 by: key,
                 velocity,

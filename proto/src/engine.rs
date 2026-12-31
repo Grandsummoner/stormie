@@ -153,6 +153,7 @@ enum Stage {
 
 #[derive(Debug, Clone, Copy)]
 struct Voice {
+    locked: crate::digi::locks::Locked,
     stage: Stage,
     track: u8,
     slot: u8,
@@ -197,6 +198,7 @@ struct Voice {
 }
 
 const SILENT: Voice = Voice {
+    locked: crate::digi::locks::Locked::NONE,
     stage: Stage::Off,
     track: 0,
     slot: 0,
@@ -680,7 +682,7 @@ impl Voice {
         out: &mut [[f32; 2]],
     ) -> bool {
         let track = &source.project.tracks[usize::from(self.track)];
-        let slot = &track.slots[usize::from(self.slot)];
+        let slot = &self.locked.apply(track.slots[usize::from(self.slot)]);
         let Some(playing) = Playing::new(source, slot, number, self.age) else {
             self.stage = Stage::Off;
             return false;
@@ -813,7 +815,7 @@ impl Voice {
         out: &mut [[f32; 2]],
     ) {
         let track = &source.project.tracks[usize::from(self.track)];
-        let slot = &track.slots[usize::from(self.slot)];
+        let slot = &self.locked.apply(track.slots[usize::from(self.slot)]);
         if self.slide != 0.0 {
             self.slide_on(out.len());
         }
@@ -1085,6 +1087,8 @@ impl Held {
 /// A note about to start.
 #[derive(Debug, Clone, Copy)]
 struct Struck {
+    /// Parameter locks of its step.
+    locked: crate::digi::locks::Locked,
     key: u8,
     /// The key that was pressed for it, which is another one in a chord.
     by: u8,
@@ -1239,6 +1243,8 @@ const QUIET: u32 = 5;
 #[cfg_attr(test, derive(Debug))]
 pub struct Engine {
     voices: [Voice; VOICES],
+    /// Notes for gear outside.
+    pub midi_out: crate::digi::midi_out::MidiOut,
     made: Made,
     held: [Held; TRACKS],
     arps: [Arp; TRACKS],
@@ -1337,6 +1343,7 @@ impl Engine {
     pub const fn new() -> Self {
         Self {
             voices: [SILENT; VOICES],
+            midi_out: crate::digi::midi_out::MidiOut::NEW,
             made: Made::NEW,
             held: [Held::NONE; TRACKS],
             arps: [Arp::NONE; TRACKS],
@@ -1404,6 +1411,7 @@ impl Engine {
             for number in 0..VOICES {
                 addr_of_mut!((*new).voices[number]).write(SILENT);
             }
+            addr_of_mut!((*new).midi_out).write(crate::digi::midi_out::MidiOut::NEW);
             addr_of_mut!((*new).made).write_bytes(0, 1);
             addr_of_mut!((*new).held).write([Held::NONE; TRACKS]);
             addr_of_mut!((*new).arps).write([Arp::NONE; TRACKS]);
@@ -1781,6 +1789,7 @@ impl Engine {
     pub fn stop(&mut self) {
         self.nudge = 0;
         self.take.stop();
+        self.midi_out.silence();
         self.playing = false;
         self.filling = false;
         self.counting = 0;
@@ -1864,6 +1873,7 @@ impl Engine {
             return;
         }
         let struck = Struck {
+            locked: crate::digi::locks::Locked::NONE,
             key,
             by: key,
             velocity,
@@ -1931,6 +1941,7 @@ impl Engine {
         });
         if let (Some((key, velocity)), Some(_), true) = (back, lead, takes_over) {
             let struck = Struck {
+                locked: crate::digi::locks::Locked::NONE,
                 key,
                 by: key,
                 velocity,
@@ -1993,7 +2004,7 @@ impl Engine {
                 }
             }
         }
-        let slot = &of.slots[n];
+        let slot = &struck.locked.apply(of.slots[n]);
         self.choke(track, of, slot);
         // Too many: one has to go.
         if self.sounding() >= self.most {
@@ -2029,6 +2040,7 @@ impl Engine {
         let push = f32::from(struck.velocity.clamp(1, 127)) / 127.0;
         self.age += 1;
         *voice = Voice {
+            locked: struck.locked,
             stage: Stage::Attack,
             track: track as u8,
             slot: n as u8,
@@ -2238,6 +2250,7 @@ impl Engine {
         self.random ^= self.random << 5;
     }
 
+    #[allow(clippy::too_many_lines)] // The steps of one tick, in their order.
     fn run_tick(&mut self, source: &Source) {
         if self.counting > 0 {
             if self.counting.is_multiple_of(BEAT) {
@@ -2330,7 +2343,17 @@ impl Engine {
                     let accident = fault::of(track, number, rounds, note);
                     let (key, glitch) =
                         accident.map_or((note.key, pattern.glitch(note)), |it| (it.key, it.glitch));
+                    // Locks reach the first 256 steps; the grid shows 64 of them.
+                    let step = u8::try_from(u32::from(note.start) / STEP);
+                    if track.channel != 0 {
+                        let length = u32::from(note.length);
+                        self.midi_out
+                            .note(track.channel, key, note.velocity, length);
+                    }
                     let struck = Struck {
+                        locked: step.map_or(crate::digi::locks::Locked::NONE, |step| {
+                            pattern.locks.of_note(step, note.key)
+                        }),
                         key,
                         by: note.key,
                         velocity: note.velocity,
@@ -2344,6 +2367,7 @@ impl Engine {
             }
             self.replay(source.project, (number, playing), (now, backwards));
         }
+        self.midi_out.tick();
         self.tick += 1;
     }
 

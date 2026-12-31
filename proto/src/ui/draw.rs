@@ -72,6 +72,11 @@ impl Ui {
             draw_splash(canvas, self.loading.as_ref().map_or("", Text::as_str));
             return;
         }
+        if self.seq16.on {
+            self.draw_steps(canvas, studio);
+            self.draw_overlays(canvas, studio);
+            return;
+        }
         match self.page {
             Page::Tracks => self.draw_tracks(canvas, studio),
             Page::Inst => self.draw_inst(canvas, studio),
@@ -464,17 +469,8 @@ pub(super) fn draw_badge(canvas: &mut Canvas, x: i32, y: i32, word: &str) {
 
 /// The name and the version, under a bar in each track's colour, and what is going on.
 pub fn draw_splash(canvas: &mut Canvas, doing: &str) {
-    canvas.fill(Rect::new(0, 0, WIDTH as i32, HEIGHT as i32), BACKGROUND);
-    for (n, color) in TRACK_COLORS.into_iter().enumerate() {
-        let bar = Rect::new(n as i32 * COLUMN + 4, 4, 152, 12);
-        canvas.round(bar, 6, color);
-    }
-    let name = Rect::new(0, 140, WIDTH as i32, 150);
-    canvas.text(name, "Shokado", Face::B148, TEXT, Align::Center);
-    let version = text(format_args!("Version {}", env!("CARGO_PKG_VERSION")));
-    let at = Rect::new(0, 300, WIDTH as i32, 34);
-    canvas.text(at, version.as_str(), Face::B26, DIM, Align::Center);
-    let at = Rect::new(0, 400, WIDTH as i32, 34);
+    super::boot::draw_boot(canvas, super::boot::BOOT_FRAMES - 1);
+    let at = Rect::new(0, 420, WIDTH as i32, 34);
     canvas.text(at, doing, Face::B26, TEXT, Align::Center);
 }
 

@@ -434,6 +434,10 @@ impl Ui {
         self.splash_until = 0;
         self.used();
         self.hands.turned(self.now);
+        if self.seq16.on {
+            self.grid_knob(knob, steps, studio);
+            return;
+        }
         let setting = self.settings(studio.project)[knob];
         let shown = self.values_on_page(studio.project);
         let nudge = !shown && !self.drawer_open() && self.press.is_none();

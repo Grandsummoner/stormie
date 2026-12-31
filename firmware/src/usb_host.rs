@@ -218,6 +218,11 @@ pub fn run(wanted: bool, time: &mut Millis, now: u32, heard: &mut impl FnMut(u8)
     changed.then_some(state)
 }
 
+/// Is there room for a message of MIDI?
+pub fn takes(bytes: usize) -> bool {
+    controller().host.takes(bytes)
+}
+
 /// Send a byte of MIDI to what is plugged in.
 pub fn send(byte: u8) {
     controller().host.send(byte);

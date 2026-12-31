@@ -232,6 +232,7 @@ impl Selection {
         (pattern.steps, pattern.count) = (self.steps, count as u16);
         (pattern.direction, pattern.glitches) = (self.direction, self.glitches);
         pattern.lanes = self.lanes;
+        pattern.locks.clear();
         self.clear();
         true
     }

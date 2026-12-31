@@ -75,6 +75,15 @@ impl Setup {
         self.with(|ui, studio| ui.button(button, false, studio));
     }
 
+    /// REC held and Play.
+    fn live(&mut self) {
+        self.with(|ui, studio| ui.button(buttons::REC, true, studio));
+        self.press(PLAY);
+        self.with(|ui, studio| ui.button(buttons::REC, false, studio));
+        // These tests are about recording on the other screens.
+        self.ui.seq16.on = false;
+    }
+
     /// Let this many moments of sound go by.
     fn hear(&mut self, moments: usize) {
         let source = crate::engine::Source {
@@ -1559,7 +1568,7 @@ fn what_was_just_played_is_kept_as_a_pattern() {
     setup.with(|ui, studio| ui.pad(3, 0, studio));
     setup.hear(48_000);
     setup.with(|ui, studio| ui.button(crate::ui::buttons::REC, true, studio));
-    setup.press(PLAY);
+    setup.press(STOP);
     setup.with(|ui, studio| ui.button(crate::ui::buttons::REC, false, studio));
     assert!(!setup.ui.recording, "Rec was part of the two");
     setup.draw();
@@ -1908,9 +1917,9 @@ fn rec_with_left_undoes_and_with_right_redoes() {
     assert_eq!(undoing.notes(), 0);
     undoing.rec_with(buttons::RIGHT);
     assert_eq!(undoing.notes(), 1);
-    assert!(!undoing.setup.ui.recording, "Rec didn't start recording");
+    assert!(!undoing.setup.ui.seq16.on, "Rec didn't turn the grid on");
     undoing.setup.press(buttons::REC);
-    assert!(undoing.setup.ui.recording, "alone it does");
+    assert!(undoing.setup.ui.seq16.on, "alone it does");
 }
 
 #[test]
@@ -1934,7 +1943,7 @@ fn undoing_a_knob_opens_the_drawer_on_it() {
 fn each_time_round_a_recording_is_a_step() {
     let mut undoing = Undoing::new();
     undoing.setup.press(SEQ);
-    undoing.setup.press(buttons::REC);
+    undoing.setup.live();
     undoing.setup.press(PLAY);
     for key in [0, 1] {
         undoing.settle();
@@ -1960,8 +1969,7 @@ fn each_time_round_a_recording_is_a_step() {
 fn a_hit_just_before_the_bar_line_is_undone_with_the_round_it_lands_in() {
     let mut undoing = Undoing::new();
     undoing.setup.press(SEQ);
-    undoing.setup.press(buttons::REC);
-    undoing.setup.press(PLAY);
+    undoing.setup.live();
     // A bar is 96,000 moments, so the second hit is 2,000 before its end.
     let mut heard = 0;
     for (at, key) in [(24_000, 0), (94_000, 1), (120_000, 2)] {
@@ -2120,8 +2128,7 @@ fn recording_as_played_is_chosen_on_the_system_settings() {
         setup.press(buttons::DOWN);
         setup.turn(3, if played { 1 } else { -1 });
         setup.press(SEQ);
-        setup.press(buttons::REC);
-        setup.press(PLAY);
+        setup.live();
         setup.hear(8_100);
         setup.with(|ui, studio| ui.pad(1, 100, studio));
         setup.hear(5_000);
@@ -2367,8 +2374,7 @@ fn a_lane_is_cleared_and_its_row_with_the_last_drawing() {
 #[test]
 fn a_knob_turned_while_recording_goes_into_a_lane() {
     let mut setup = on_tab(FILTER_TAB);
-    setup.press(crate::ui::buttons::REC);
-    setup.press(PLAY);
+    setup.live();
     // Past the count-in.
     setup.hear(96_000 * 2);
     let before = setup.project.tracks[0].slots[0].cutoff;
@@ -2421,7 +2427,7 @@ fn a_bend_is_recorded_with_its_note_and_played_back() {
     use crate::midi::Message;
     use crate::moves::{self, BEND};
     let mut setup = Setup::new();
-    setup.press(crate::ui::buttons::REC);
+    setup.ui.recording = true;
     setup.press(PLAY);
     setup.hear(96_000 * 2);
     let key = 38;
@@ -2481,8 +2487,7 @@ fn a_midi_keyboard_plays_the_chosen_track_and_records() {
         channel: 0,
         key: 38,
     };
-    setup.press(buttons::REC);
-    setup.press(PLAY);
+    setup.live();
     message(&mut setup, on);
     setup.hear(20_000);
     message(&mut setup, off);
@@ -2761,4 +2766,127 @@ fn a_loaded_table_keeps_the_settings_of_its_oscillator() {
     crate::kit::put_sample(track, 0, 3, 48, false, false).unwrap();
     assert_eq!((track.slots[0].sample, track.slots[0].tune), (3, 700));
     assert_eq!(track.slots[1].sample, 2);
+}
+
+#[test]
+fn rec_makes_the_pads_steps() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    // Top left, then the one below it.
+    setup.pad(0);
+    setup.pad(8);
+    let notes = setup.project.tracks[0].patterns[0].notes();
+    assert_eq!((notes[0].start, notes[1].start), (0, 8 * STEP as u16));
+    let pads = setup.with(|ui, studio| ui.lights(studio).pads);
+    assert_eq!((pads[0], pads[8], pads[1]), (canvas::RED, canvas::RED, 0));
+    // A tap on a trig on the screen chooses it and leaves it.
+    setup.tap(Tap::Step(8));
+    assert_eq!(setup.project.tracks[0].patterns[0].notes().len(), 2);
+}
+
+#[test]
+fn launch_turns_the_grid_page_and_tracks_picks_a_track() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    setup.press(LAUNCH);
+    setup.pad(0);
+    assert_eq!(
+        setup.project.tracks[0].patterns[0].notes()[0].start,
+        16 * STEP as u16
+    );
+    assert_eq!(setup.project.tracks[0].patterns[0].steps, 32);
+    setup.with(|ui, studio| ui.button(buttons::TRACKS, true, studio));
+    setup.pad(2);
+    setup.with(|ui, studio| ui.button(buttons::TRACKS, false, studio));
+    assert_eq!(setup.ui.track, 2);
+    assert!(setup.ui.seq16.on);
+}
+
+#[test]
+fn a_held_step_and_a_knob_lock_that_step_only() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    setup.pad(1);
+    setup.with(|ui, studio| ui.pad(0, 100, studio));
+    setup.with(|ui, studio| ui.knob(0, 7, studio));
+    setup.with(|ui, studio| ui.pad(0, 0, studio));
+    let track = &setup.project.tracks[0];
+    assert_eq!(track.patterns[0].notes().len(), 2);
+    assert_eq!(track.patterns[0].locks.get(0, 36, 0), Some(700));
+    assert_eq!(track.patterns[0].locks.get(1, 36, 0), None);
+    assert_eq!(track.slots[0].tune, 0, "the sound itself stays");
+    // With nothing held the knob sets the sound.
+    setup.with(|ui, studio| ui.knob(0, 2, studio));
+    assert_eq!(setup.project.tracks[0].slots[0].tune, 200);
+}
+
+#[test]
+fn locks_are_saved_and_loaded() {
+    let mut setup = Setup::new();
+    let pattern = &mut setup.project.tracks[0].patterns[0];
+    crate::digi::grid::toggle(pattern, 3, 36, None);
+    assert!(pattern.locks.set(3, 36, 0, -500));
+    let mut saved = String::new();
+    crate::project_file::write(&setup.project, &mut saved).unwrap();
+    setup.project.tracks[0].patterns[0].locks.clear();
+    crate::project_file::read(&mut setup.project, &saved).unwrap();
+    let locks = &setup.project.tracks[0].patterns[0].locks;
+    assert_eq!(locks.get(3, 36, 0), Some(-500));
+}
+
+#[test]
+fn the_digitakt_screen_picks_tracks_sets_volume_and_toggles_play() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    setup.press(buttons::UP);
+    assert_eq!(setup.ui.track, TRACKS - 1, "the arrows go round");
+    setup.press(buttons::DOWN);
+    setup.press(buttons::RIGHT);
+    setup.with(|ui, studio| ui.button(buttons::TRACKS, true, studio));
+    let before = setup.project.tracks[3].volume;
+    setup.with(|ui, studio| ui.knob(3, -5, studio));
+    setup.with(|ui, studio| ui.button(buttons::TRACKS, false, studio));
+    assert_eq!(setup.project.tracks[3].volume, before - 10);
+    setup.press(PLAY);
+    assert!(setup.engine.playing());
+    setup.press(PLAY);
+    assert!(!setup.engine.playing());
+}
+
+#[test]
+fn a_step_chosen_on_the_screen_takes_the_knobs() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    setup.tap(Tap::Step(3));
+    setup.with(|ui, studio| ui.knob(0, 4, studio));
+    let pattern = &setup.project.tracks[0].patterns[0];
+    assert_eq!(pattern.locks.get(3, 36, 0), Some(400));
+    setup.tap(Tap::ClearStep);
+    assert!(setup.project.tracks[0].patterns[0].notes().is_empty());
+}
+
+#[test]
+fn pages_set_the_trig_and_the_midi_channel_sends_notes() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    // SRC is shown first; its last knob is the channel.
+    setup.with(|ui, studio| ui.knob(7, 3, studio));
+    assert_eq!(setup.project.tracks[0].channel, 3);
+    setup.press(SEQ);
+    setup.with(|ui, studio| ui.pad(0, 100, studio));
+    setup.with(|ui, studio| ui.knob(1, -40, studio));
+    setup.with(|ui, studio| ui.pad(0, 0, studio));
+    assert_eq!(setup.project.tracks[0].patterns[0].notes()[0].velocity, 60);
+    setup.press(PLAY);
+    setup.hear(2_000);
+    assert_eq!(setup.engine.midi_out.pop(), Some([0x92, 36, 60]));
+    setup.press(STOP);
+}
+
+#[test]
+fn proj_leaves_the_steps_for_its_menu() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    setup.press(buttons::PROJ);
+    assert!(!setup.ui.seq16.on);
 }

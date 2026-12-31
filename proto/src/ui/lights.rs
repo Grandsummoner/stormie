@@ -23,7 +23,7 @@ impl Ui {
             Page::of_button(button) == Some(self.page)
                 || self.buttons_down >> button & 1 != 0
                 || (button == buttons::PLAY && engine.playing())
-                || (button == buttons::REC && self.recording)
+                || (button == buttons::REC && (self.recording || (self.seq16.on && self.seq16.rec)))
         });
         // Which pads have a sound, looked up once a track for all of them.
         let sounding = if matches!(self.page, Page::Tracks | Page::Inst | Page::Seq | Page::Fx) {
@@ -48,6 +48,11 @@ impl Ui {
                 self.pad_light(pad, engine, project, sounding)
             }
         });
+        let pads = if self.seq16.on && self.seq16.rec {
+            self.grid_lights(engine, project)
+        } else {
+            pads
+        };
         Lit { buttons, pads }
     }
 

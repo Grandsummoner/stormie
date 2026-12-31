@@ -76,7 +76,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FLASH_START, FLASH_LEN = 0x08000000, 0x200000
 DATA, HEADER = 1024, 16
 BLOCK = HEADER + DATA + 4
-PORTS = "/dev/serial/by-id/usb-Shokado_Shokado_*"
+PORTS = "/dev/serial/by-id/usb-Stormie_Stormie_*"
 # The second chip's flash, and the registers that say how it is protected.
 SECOND_FLASH, SECOND_FLASH_LEN = 0x08000000, 0x20000
 SECOND_REGS, SECOND_REGS_LEN = 0x52002000, 0x100

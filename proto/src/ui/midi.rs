@@ -155,6 +155,15 @@ impl Ui {
         if let Some(place) = self.keys.place_of(key) {
             self.key_up(place, studio);
         }
+        // A track that has this channel is played, else the chosen one.
+        let chosen = self.track;
+        let has_it = |track: &crate::project::Track| track.channel == channel + 1;
+        self.track = studio
+            .project
+            .tracks
+            .iter()
+            .position(has_it)
+            .unwrap_or(chosen);
         let free = self.keys.held.iter().position(|held| !held.down);
         let place = free.unwrap_or_else(|| {
             let place = usize::from(self.keys.oldest) % HELD;
@@ -169,6 +178,7 @@ impl Ui {
         studio.engine.set_touch(0, Express::STILL);
         self.keys.channel[place] = channel;
         self.record_start(place, express, studio);
+        self.track = chosen;
     }
 
     /// The movements of a note that was taken off the chosen pattern go with it.

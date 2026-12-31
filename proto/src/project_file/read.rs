@@ -133,6 +133,7 @@ fn track(project: &mut Project, json: &mut Json) -> Result<(), Error> {
             "gain_db" => track.volume = preset::volume(json.number()?),
             "pan" => track.pan = int(json)?,
             "mute" => track.mute = u8::from(json.boolean()?),
+            "channel" => track.channel = int::<u8>(json)?.min(16),
             "fault" => track.fault = int::<u8>(json)?.min(100),
             "solo" => project.solo |= u8::from(json.boolean()?) << number,
             "priority" => track.priority = word(json, &PRIORITIES)?,
@@ -303,6 +304,7 @@ fn pattern(
                 let place = moves::place(of_track, number.ok_or(DAMAGED)?);
                 json.array(|json| movement(moves, place, json))?;
             }
+            "locks" => json.array(|json| lock(pattern, json))?,
             _ => json.skip()?,
         }
         Ok(())
@@ -366,6 +368,27 @@ fn movement(moves: &mut Moves, place: u8, json: &mut Json) -> Result<(), Error> 
     let key = u8::try_from(key).map_err(|_| DAMAGED)?;
     let what = u8::try_from(what).map_err(|_| DAMAGED)?;
     moves.write(Move::new(place, start, key, what, value));
+    Ok(())
+}
+
+/// `[step, key, param, value]`
+fn lock(pattern: &mut Pattern, json: &mut Json) -> Result<(), Error> {
+    let mut values = [0i16; 4];
+    let mut count = 0;
+    json.array(|json| {
+        *values.get_mut(count).ok_or(DAMAGED)? = int(json)?;
+        count += 1;
+        Ok(())
+    })?;
+    let [step, key, param, value] = values;
+    let byte = |value: i16| u8::try_from(value).map_err(|_| DAMAGED);
+    if count < 4 {
+        return Err(DAMAGED);
+    }
+    // More than fit, as an earlier build could save, are left out.
+    pattern
+        .locks
+        .set(byte(step)?, byte(key)?, byte(param)?, value);
     Ok(())
 }
 

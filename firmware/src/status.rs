@@ -108,7 +108,7 @@ pub fn update(battery: Option<Battery>, last_restart: Option<Why>) {
     let (tall, second) = if crash.is_empty() { (52, 60) } else { (44, 44) };
     in_box(MIDDLE, |canvas| {
         let name = Rect::new(0, 0, WIDE as i32, tall);
-        canvas.text(name, "Shokado", Face::B41, TEXT, Align::Center);
+        canvas.text(name, "Stormie", Face::B41, TEXT, Align::Center);
         let below = Rect::new(0, second, WIDE as i32, 28);
         canvas.text(below, text, Face::S22, DIM, Align::Center);
         let lowest = Rect::new(0, 74, WIDE as i32, 26);

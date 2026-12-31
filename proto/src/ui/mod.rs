@@ -5,10 +5,13 @@
 
 mod bar;
 pub mod bento;
+mod boot;
 pub mod canvas;
 mod draw;
 mod effect_icons;
 pub mod faces;
+mod grid;
+pub use boot::{draw_boot, BOOT_FRAMES};
 mod input;
 mod jam;
 mod keyboard;
@@ -526,6 +529,15 @@ enum Tap {
     Dismiss,
     Entry(u16),
     Ask(PresetAsk),
+    /// Something in a menu that isn't designed yet.
+    /// A step of the grid.
+    Step(u8),
+    /// A page of the grid.
+    GridPage(u8),
+    ParamPage(u8),
+    PickTrack(u8),
+    Length,
+    ClearStep,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -738,6 +750,8 @@ pub struct Ui {
     request: Option<Request>,
     areas: [(Rect, Tap); AREAS],
     area_count: usize,
+    /// Grid recording, see `grid.rs`.
+    seq16: grid::Grid,
     pub extras: Extras,
 }
 
@@ -818,7 +832,8 @@ unsafe fn write_own(at: *mut Ui) {
         menu_open: false,
         drawer_until: 0,
         drawer_knob: 0,
-        splash_until: 0,
+        seq16: grid::Grid::OFF,
+            splash_until: 0,
         loading: None,
         press: None,
         mix_row: 0,

@@ -104,7 +104,7 @@ const FOLDER_SLICE_MS: u32 = 20;
 /// How often the system monitor's numbers are taken.
 const MEASURE_EVERY_MS: u32 = 500;
 /// Our own files: the settings, the template and unsaved work.
-const FOLDER: &str = "/Shokado";
+const FOLDER: &str = "/Stormie";
 const PROJECTS: &str = "/Projects";
 const ENDING: &str = ".shk";
 /// Samples are converted this many moments at a time, so the watchdog stays fed.
@@ -115,8 +115,8 @@ const TOLD: usize = 3;
 const CHECK: usize = 1024;
 /// The voices, the sequencer and the effects, in DTCM up to its end: mixing goes to them all
 /// the time, and DTCM is the fastest memory.
-const ENGINE: u32 = 0x2001_A000;
-const _: () = assert!(size_of::<Engine>() <= 0x6000);
+const ENGINE: u32 = 0x2001_9C00;
+const _: () = assert!(size_of::<Engine>() <= 0x6400);
 /// The screens' state, in DTCM behind the stack of fast_stack.rs.
 const UI: u32 = 0x2001_0000;
 const _: () = assert!(size_of::<Ui>() <= (ENGINE - UI) as usize);
@@ -597,6 +597,16 @@ impl Session {
     pub fn transport(&self) -> (bool, u16) {
         let running = self.engine.playing() && self.engine.counting() == 0;
         (running, self.project.tempo)
+    }
+
+    /// Show the step sequencer, the first screen.
+    pub fn home(&mut self) {
+        self.screens.home();
+    }
+
+    /// A note that the sequencer has for gear outside.
+    pub fn next_midi(&mut self) -> Option<[u8; 3]> {
+        self.engine.midi_out.pop()
     }
 
     pub fn follows_clock(&self, now: u32) -> bool {

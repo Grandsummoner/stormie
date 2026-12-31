@@ -23,6 +23,7 @@ pub mod clipper;
 pub mod controls;
 pub mod crash;
 pub mod cutoff;
+pub mod digi;
 pub mod drum;
 pub mod effects;
 pub mod engine;

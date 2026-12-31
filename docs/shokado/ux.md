@@ -821,7 +821,7 @@ loud, so that for example the kick makes room.
 Decided on 2026-12-28 (#89), with the details left to Claude: what is played on the pads is
 remembered also without Rec, and one press turns it into a pattern.
 
-- Hold Rec and press Play. It asks how much: the last 1, 2 or 4 bars.
+- Hold Rec and press Stop. It asks how much: the last 1, 2 or 4 bars.
 - Only what was played while the sequencer ran is remembered, the newest 256 notes, and not
   what the sequencer played by itself. Starting to play again forgets the run before, and so
   does the song going back. It can be kept after Stop too.

@@ -114,6 +114,9 @@ fn write_track(
         track.pan,
         track.mute != 0
     )?;
+    if track.channel != 0 {
+        write!(to, ", \"channel\": {}", track.channel)?;
+    }
     if track.fault != 0 {
         write!(to, ", \"fault\": {}", track.fault)?;
     }
@@ -276,6 +279,7 @@ fn write_pattern(
         "{{\"pattern\": {number}, \"steps\": {steps}, \"direction\": {direction}"
     )?;
     write_lanes(pattern, to)?;
+    write_locks(pattern, to)?;
     write_glitches(pattern, to)?;
     write_moves(moved, to)?;
     to.write_str(", \"notes\": [")?;
@@ -313,6 +317,24 @@ fn write_moves(moved: &[Move], to: &mut impl Write) -> fmt::Result {
             ..
         } = one;
         write!(to, "{comma}\n[{start},{key},{what},{value}]")?;
+    }
+    to.write_char(']')
+}
+
+/// Parameter locks, each `[step, key, param, value]`.
+fn write_locks(pattern: &Pattern, to: &mut impl Write) -> fmt::Result {
+    if pattern.locks.all().is_empty() {
+        return Ok(());
+    }
+    to.write_str(", \"locks\": [")?;
+    let mut between = Commas::default();
+    for lock in pattern.locks.all() {
+        between.next(to)?;
+        write!(
+            to,
+            "[{},{},{},{}]",
+            lock.step, lock.key, lock.param, lock.value
+        )?;
     }
     to.write_char(']')
 }

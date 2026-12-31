@@ -28,7 +28,16 @@ impl Ui {
         }
         if !down {
             self.button_up(button);
+        } else if self.home_button(button, studio) {
+        } else if self.seq16.on && button == super::buttons::LAUNCH {
+            self.next_grid_page();
+        } else if self.seq16.on && self.grid_button(button) {
         } else if let Some(page) = Page::of_button(button) {
+            // Its screen and menus would be hidden behind the steps. Tracks is held with
+            // a pad to choose a track, so it stays in step mode.
+            if page != Page::Tracks {
+                self.seq16.on = false;
+            }
             self.open_page(button, page, studio.project);
         } else {
             self.held_used = true;
@@ -54,7 +63,7 @@ impl Ui {
 
     fn button_up(&mut self, button: usize) {
         if button == REC && self.rec_held.take() == Some(false) {
-            self.recording = !self.recording;
+            self.toggle_grid();
         }
         if let Some((_, before, held)) = self.held.filter(|held| held.0 == button) {
             if self.held_used || held >= HOLD_MS {
@@ -72,10 +81,15 @@ impl Ui {
                 let redo = button == RIGHT;
                 self.request = Some(if redo { Request::Redo } else { Request::Undo });
             }
+            // REC held and Play: live recording.
+            PLAY if self.rec_held.is_some() => {
+                self.rec_held = Some(true);
+                self.start_live(studio);
+            }
             UP | DOWN => self.up_down(button == UP, studio),
             LEFT | RIGHT => self.sideways(if button == LEFT { -1 } else { 1 }, studio),
-            // With Rec held: keep what was just played.
-            PLAY if self.rec_held.is_some() => {
+            // With Rec held: keep what was just played. Not on Play, which records live.
+            STOP if self.rec_held.is_some() => {
                 self.rec_held = Some(true);
                 self.question = Some(Question::Keep);
             }
@@ -231,6 +245,12 @@ impl Ui {
         self.hands.touched();
         self.pads[pad].down = down;
         self.splash_until = 0;
+        // A pad that was playing when the grid came on still has to be let go as one.
+        let picking = self.buttons_down >> super::buttons::TRACKS & 1 != 0;
+        if (self.seq16.on && down && (self.seq16.rec || picking)) || self.seq16.holds(pad) {
+            self.grid_pad(pad, down, studio);
+            return;
+        }
         if !down {
             self.release(pad, studio);
             return;
@@ -435,10 +455,18 @@ impl Ui {
         self.volumes_turned = Some(self.now);
     }
 
+    #[allow(clippy::too_many_lines)] // One arm for each thing that can be tapped.
     fn tap(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {
         // Anything chosen, or a tap beside it, closes the menu.
         self.menu_open = tap == Tap::Menu && !self.menu_open;
         match tap {
+            Tap::Step(_)
+            | Tap::GridPage(_)
+            | Tap::ParamPage(_)
+            | Tap::PickTrack(_)
+            | Tap::Length
+            | Tap::ClearStep => self.tap_grid(tap, studio),
+            Tap::Menu | Tap::Card if self.seq16.on => self.tap_grid(tap, studio),
             Tap::Menu | Tap::Nothing => {}
             Tap::Click => self.switch_click(studio),
             Tap::Tab(tab) => (self.tabs[self.page as usize], self.view) = (tab, View::Project),
@@ -698,7 +726,7 @@ impl Ui {
     }
 
     /// Leave the open project for another one, asking first if that would lose changes.
-    fn leave_for(&mut self, next: Request) {
+    pub(super) fn leave_for(&mut self, next: Request) {
         if self.changed {
             self.view = View::Ask(next);
         } else {

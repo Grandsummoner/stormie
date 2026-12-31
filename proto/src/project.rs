@@ -283,6 +283,7 @@ pub struct Pattern {
     /// What was drawn or recorded to move settings, see [`crate::modulation`].
     pub lanes: [Lane; LANES],
     pub notes: [Note; NOTES],
+    pub locks: crate::digi::locks::Locks,
 }
 
 impl Pattern {
@@ -429,6 +430,9 @@ pub struct Track {
     pub priority: u8,
     /// Where it goes: `MAIN`, `OUT_1`, `OUT_2` or `OUT_3`. Of the project only, like the priority.
     pub output: u8,
+    /// Its MIDI channel, 1 to 16, for notes in and out. 0 is none.
+    pub channel: u8,
+    pub spare: u8,
     /// Milliseconds that the pitch takes from one note to the next, in mono and legato.
     pub glide: u16,
     /// Settings of this kind of instrument, see [`crate::instrument`].
@@ -465,6 +469,7 @@ impl Track {
         (self.kind, self.volume, self.pan, self.mute) = (DRUMS, 100, 0, 0);
         (self.fault, self.voicing, self.priority, self.glide) = (0, POLY, NORMAL, 0);
         self.output = MAIN;
+        (self.channel, self.spare) = (0, 0);
         (self.own, self.play) = ([0; OWN], Play::OFF);
         self.modulation = Modulation::NONE;
         // Not as a whole array, which would take a lot of stack.
@@ -478,6 +483,7 @@ impl Track {
             (pattern.steps, pattern.count, pattern.direction) = (16, 0, when::FORWARDS);
             pattern.lanes = [[0; POINTS]; LANES];
             pattern.glitches = [Glitch::NONE; GLITCHES];
+            pattern.locks.clear();
         }
     }
 

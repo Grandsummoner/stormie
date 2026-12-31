@@ -183,6 +183,12 @@ impl Host {
     }
 
     /// Send a clock, start or stop: a single byte of MIDI. Lost if nothing takes it.
+    /// Would this many more bytes be kept, or does nothing listen anyway?
+    pub fn takes(&self, bytes: usize) -> bool {
+        let listens = self.phase == Phase::Listening && self.output.is_some();
+        !listens || self.queued + bytes <= QUEUE
+    }
+
     pub fn send(&mut self, byte: u8) {
         let listens = self.phase == Phase::Listening && self.output.is_some();
         if listens && self.queued < QUEUE {

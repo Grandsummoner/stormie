@@ -9,7 +9,7 @@ use shokado_proto::crash::Why;
 use shokado_proto::exfat::NOT_FOUND;
 use shokado_proto::midi::{Message, Parser};
 use shokado_proto::midi_clock::Sender;
-use shokado_proto::ui::{draw_splash, Request, Studio, Ui};
+use shokado_proto::ui::{draw_boot, draw_splash, Request, Studio, Ui, BOOT_FRAMES};
 use shokado_proto::Command;
 use shokado_proto::{crc32, put_target};
 
@@ -254,6 +254,12 @@ impl App {
             }
             if screen::start(time).is_ok() {
                 screen::set_light(50);
+                if !woken && self.autostart.is_some() {
+                    for frame in 0..BOOT_FRAMES {
+                        Display::new().still(|canvas| draw_boot(canvas, frame));
+                        time.pause(90);
+                    }
+                }
                 self.showing_status = !woken && self.autostart.is_none();
             }
         }
@@ -321,6 +327,7 @@ impl App {
         match &mut self.groove {
             Some(groove) => {
                 groove.already_down(down);
+                groove.home();
                 if let Some(since) = self.splash_since.take() {
                     groove.splash(since);
                 }
@@ -574,9 +581,18 @@ impl App {
         if let Some(state) = changed.filter(|_| !output.dumping()) {
             crate::tell_controller(output, state);
         }
-        let Some(groove) = &self.groove else {
+        let Some(groove) = &mut self.groove else {
             return;
         };
+        // As many as there is room for now, the rest the next time round.
+        while usb_host::takes(3) {
+            let Some(message) = groove.next_midi() else {
+                break;
+            };
+            for byte in message {
+                usb_host::send(byte);
+            }
+        }
         // Whoever follows a clock doesn't send one, or the two would chase each other.
         if groove.follows_clock(now) {
             self.clock.forget();
