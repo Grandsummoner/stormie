@@ -156,9 +156,10 @@ impl Ui {
                 ("Master", MASTER_TAB),
             ],
             Page::Proj => &[
-                ("Project", 0),
-                ("System", SYSTEM_TAB),
-                ("Monitor", MONITOR_TAB),
+                ("Song", 0),
+                ("Projects", PROJECTS_TAB),
+                ("Setup", SETUP_TAB),
+                ("Bento", BENTO_TAB),
             ],
             Page::Fx => &[("Track", 0), ("Master", 1)],
             Page::Seq => &[("Notes", 0), ("Glitch", GLITCH_TAB)],

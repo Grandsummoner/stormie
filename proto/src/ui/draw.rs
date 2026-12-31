@@ -174,27 +174,23 @@ impl Ui {
             ],
             Page::Inst => &[
                 ("New instrument", Tap::Question(Question::NewKind)),
-                ("Cut into slices", Tap::Make(SAMPLER)),
-                ("Play as grains", Tap::Make(GRANULAR)),
-                ("Random wavetable", Tap::Make(WAVETABLE)),
-                ("New resonator", Tap::Make(RINGS)),
+                ("Slice this sound", Tap::Make(SAMPLER)),
+                ("Granulate this sound", Tap::Make(GRANULAR)),
             ],
             Page::Proj if self.view == View::Project && self.tab() == 0 => &[
-                ("New project", Tap::New),
-                ("Load project", Tap::ShowLoad),
                 ("Save", Tap::Save),
                 ("Save as a copy", Tap::SaveCopy),
-                ("Save as template", Tap::SaveTemplate),
                 ("Rename", Tap::Rename),
+                ("Save as template", Tap::SaveTemplate),
                 ("Resample", Tap::Resample),
+                ("Export stems", Tap::Stems),
             ],
-            Page::Proj if self.view == View::Project && self.tab() == SYSTEM_TAB => &[
-                ("Screensaver", Tap::Question(Question::Saver)),
-                ("Screen off", Tap::Question(Question::ScreenOff)),
-                ("Pad settings", Tap::ShowPads),
-                ("MPE", Tap::Mpe),
-                ("microSD mode", Tap::Card),
-            ],
+            Page::Proj if self.view == View::Project && self.tab() == SETUP_TAB => {
+                &[("Pad settings", Tap::ShowPads)]
+            }
+            Page::Proj if self.view == View::Project && self.tab() == BENTO_TAB => {
+                &[("microSD mode", Tap::Card)]
+            }
             Page::Proj if self.view == View::Pads => &[("Reset all pads", Tap::ResetPads)],
             _ => &[],
         }
@@ -267,16 +263,6 @@ impl Ui {
                 ("Throw it away", Tap::ForgetRecovery),
             ];
             self.draw_question(canvas, title.as_str(), line, &choices);
-        } else if self.asking == Some(Request::DevMode) {
-            self.draw_question(
-                canvas,
-                "Restart into the USB dev mode?",
-                "For loading builds from a computer. Unsaved work is kept.",
-                &[
-                    ("Stay", Tap::Answer(false)),
-                    ("Dev mode", Tap::Answer(true)),
-                ],
-            );
         } else if let Some(Request::Delete(number)) = self.asking {
             let name = self.project_at(number).unwrap_or("it");
             let title = text(format_args!("Delete {name}?"));
@@ -287,16 +273,6 @@ impl Ui {
                 &[
                     ("Keep it", Tap::Answer(false)),
                     ("Delete", Tap::Answer(true)),
-                ],
-            );
-        } else if self.asking.is_some() {
-            self.draw_question(
-                canvas,
-                "Restart into the stock firmware?",
-                "What isn't saved is lost.",
-                &[
-                    ("Stay", Tap::Answer(false)),
-                    ("Back to stock", Tap::Answer(true)),
                 ],
             );
         } else if let Some(question) = self.question {
@@ -355,12 +331,12 @@ impl Ui {
                 self.draw_target_question(canvas, studio);
                 return;
             }
-            Question::Saver | Question::ScreenOff => {
-                self.draw_saver_question(canvas, question);
-                return;
-            }
             Question::NewKind => {
                 self.draw_new_question(canvas, project);
+                return;
+            }
+            Question::Effect => {
+                self.draw_effect_question(canvas, project);
                 return;
             }
         };

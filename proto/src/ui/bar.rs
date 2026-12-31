@@ -7,9 +7,9 @@ use super::*;
 
 /// Every tab there is, in the order of the icons in tools/icons.py, then those whose icon is
 /// drawn here: the font is in the flashed build, so a new icon in it means flashing.
-pub(super) const TABS: [&str; 19] = [
-    "Sample", "Grain", "Envelope", "Filter", "Play", "Presets", "Tracks", "Sends", "Project",
-    "System", "Track", "Master", "Monitor", "Waves", "Notes", "Glitch", "Mod", "LFO", "EQ",
+pub(super) const TABS: [&str; 20] = [
+    "Sample", "Grain", "Envelope", "Filter", "Play", "Presets", "Tracks", "Sends", "Song", "Setup",
+    "Track", "Master", "Bento", "Waves", "Notes", "Glitch", "Mod", "LFO", "EQ", "Projects",
 ];
 /// The chosen tab shows its name, the others only their icon.
 const CHOSEN_WIDE: i32 = 150;
@@ -25,6 +25,14 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
     if let Some(letter) = "abcdefghijkl".get(at..at + 1) {
         let mark = Rect::new(x, y, 20, 20);
         canvas.text(mark, letter, Face::Icons, ink, Align::Left);
+        return;
+    }
+    if name == "Projects" {
+        // A list.
+        for row in 0..3 {
+            canvas.fill(Rect::new(x + 2, y + 3 + row * 6, 3, 3), ink);
+            canvas.fill(Rect::new(x + 7, y + 3 + row * 6, 11, 3), ink);
+        }
         return;
     }
     if name == "EQ" {
@@ -74,7 +82,7 @@ fn draw_icon(canvas: &mut Canvas, (x, y): (i32, i32), name: &str, ink: u16) {
         }
         return;
     }
-    // Bars of a level, for the monitor.
+    // Bars of a level, for the bento and how busy it is.
     for (n, high) in [6, 12, 9, 16].into_iter().enumerate() {
         canvas.fill(Rect::new(x + 1 + n as i32 * 5, y + 18 - high, 3, high), ink);
     }

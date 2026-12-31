@@ -196,12 +196,6 @@ impl Ui {
         }
         let project = &mut *studio.project;
         let Tap::Touch(slide) = tap else {
-            self.extras.mpe = !self.extras.mpe;
-            self.say(if self.extras.mpe {
-                "MPE is on"
-            } else {
-                "MPE is off"
-            });
             return;
         };
         let of = &mut project.tracks[self.track].modulation;

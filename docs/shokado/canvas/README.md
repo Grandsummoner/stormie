@@ -29,9 +29,9 @@ A name ending in `Knobs` is the same screen with the knob drawer open.
 | `Play*` | Inst's Play tab: chords, voices and glide, and the arpeggiator |
 | `Presets*` | browsing, playing, saving and the menu |
 | `Pads*`, `SystemMenu` | the pads' levels, and the menu that opens them |
-| `Proj*`, `System`, `SystemAsk`, `Monitor` | the project, its menu, loading, unsaved changes, system settings, going into the USB dev mode, how busy the bento is |
-| `Mix`, `Mix2` | the tracks, and the sends and master |
-| `Fx*` | the effects of a track, and of the whole mix |
+| `Proj*`, `System*`, `Monitor`, `BentoMenu` | Proj's tabs: the song (`Proj`), the projects (`ProjLoad`), unsaved changes, setup (`System`) and the bento with its monitor |
+| `Mix`, `Mix2` | the tracks, and the sends. The Master tab isn't drawn yet |
+| `Fx*` | the effects of a track, and of the whole mix, and the list to pick one from |
 
 ## Where the code differs
 
@@ -43,7 +43,6 @@ follow the canvas. Where the engine or the card can't give what it shows:
 - Scene transitions make no sound.
 - A multisample's blocks each say which notes they play. Velocity layers are only named in the
   title, not drawn as "soft" and "hard" blocks.
-- The list of projects has no dates or tempos, and presets have no sizes.
-- "Back to stock" on the bento only says how: stock's main app is no longer in flash.
+- Presets have no sizes.
 - The bar shows the battery when it is almost empty, and the play position in red while
   recording, which the canvas doesn't draw.

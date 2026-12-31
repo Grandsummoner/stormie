@@ -417,12 +417,6 @@ impl Machine {
             let mut dice = Dice::new(clock.map_or(1, |time| time.subsec_nanos()));
             return self.random_waves(track, &mut dice);
         }
-        if kind == RINGS {
-            self.engine.cut();
-            self.project.tracks[track].make_resonator();
-            ui.new_sounds(track);
-            return "Done".to_string();
-        }
         let slot = self.project.tracks[track].slots[ui.chosen_sound()];
         let Some(number) = usize::from(slot.sample).checked_sub(1) else {
             return "There is no sample here".to_string();

@@ -548,12 +548,12 @@ impl Ui {
             self.new_instrument(choice, studio);
             return;
         }
-        if question == Question::Target {
-            self.set_target(choice.into(), studio.project);
+        if question == Question::Effect {
+            self.choose_effect(choice, studio.project);
             return;
         }
-        if matches!(question, Question::Saver | Question::ScreenOff) {
-            self.set_saver(question, choice);
+        if question == Question::Target {
+            self.set_target(choice.into(), studio.project);
             return;
         }
         let grid = self.grid_ticks();
@@ -584,10 +584,9 @@ impl Ui {
             }
             Question::Keep
             | Question::ReplacePattern
-            | Question::Saver
-            | Question::ScreenOff
             | Question::Target
-            | Question::NewKind => {}
+            | Question::NewKind
+            | Question::Effect => {}
         }
         // The selected notes may have moved.
         self.note = None;

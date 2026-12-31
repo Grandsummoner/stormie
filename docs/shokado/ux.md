@@ -73,14 +73,14 @@ From left to right:
 
 Gone from it: the page's name (the lit button says it), the tempo, the project's name, the dot
 for unsaved changes (Proj says whether the project is saved), the battery's percentage (Proj,
-System has it) and the words about what is chosen.
+Bento has it) and the words about what is chosen.
 
 ## Knobs and the drawer
 
 The knobs are endless and only report their angle, so nothing can happen on a touch without
 turning. Turning one opens a drawer over the top of the screen with what all eight do, and it
 closes again by itself. The first nudge only opens it, so that nothing changes by surprise.
-Scene and Proj show their values on the screen itself and have no drawer, except in the list of projects.
+Scene and Proj show their values on the screen itself and have no drawer.
 Launch doesn't use the knobs.
 
 On Seq, knobs 5 to 7 change the selected note (below).
@@ -98,9 +98,11 @@ a crash, so that it can't crash again and again, and in the USB dev mode. With U
 2 s, so that a computer finds it first. A command from the computer in that time keeps the ready
 screen too. Play opens the groovebox from there.
 
-**USB dev mode**: Proj, System, "USB dev mode". It asks first (`SystemAsk` in the canvas), keeps
-unsaved work like turning off does, and restarts into the ready screen, where a computer can load
-builds. It lasts over restarts, until Play is pressed or the bento is turned off.
+**USB dev mode**: the command `tools/shokado.py devmode` from a computer. It keeps unsaved work
+like turning off does, and restarts into the ready screen, where a computer can load builds. It
+lasts over restarts, until Play is pressed or the bento is turned off. It had a button on Proj,
+System until 2026-12-31 (#183): the user wanted the mode kept and the button gone. The command is
+Claude's choice, and the build that runs has to know it.
 
 ## On and off
 
@@ -138,7 +140,7 @@ From then on the percentage is counted from the last time it was full: when the 
 done, or at a start on battery with 4.04 V or more. The count and what was learned are kept in
 `system.json`, saved with the volumes, and at once when something is learned. A start with a
 voltage that doesn't fit what was saved (charged or used without us) goes back to the voltage
-until it is full again. Proj, System shows the current and what was learned next to "Battery".
+until it is full again. Proj, Bento shows the current and what was learned next to "Battery".
 The levels for full and empty, and the rules above, were Claude's choice.
 
 ## Screensaver and screen off
@@ -146,7 +148,7 @@ The levels for full and empty, and the rules above, were Claude's choice.
 #158, built on 2026-12-30, not tried on a bento.
 
 - With nothing touched for 2 minutes the screensaver shows, after 5 the screen goes dark. Both
-  are set in the menu of Proj, System (Never, 1, 2, 5, 10 or 30 minutes) and kept in
+  are set on Proj, Setup (Never, 1, 2, 5, 10 or 30 minutes) and kept in
   `system.json`.
 - Only pads, buttons, knobs and the screen count, not a playing song or MIDI. Any of them brings
   the page back and also does its own job, a tap where the button was before included.
@@ -166,7 +168,7 @@ The levels for full and empty, and the rules above, were Claude's choice.
 | Song | Arrange scenes | | Timeline: add, move, repeat. A line under the parts that loop, if that isn't all of them | Position, repeats, loop from, loop to ("End" is the song's end, also when parts are added) | Add a scene to the end |
 | Mixer | Balance the mix | Tracks, EQ, Sends, Master | The 8 tracks: their faders, or what they send. Or the two effect sends and the master | Tracks: one per track, volume or pan, whichever was tapped. EQ: one per track, high, mid or low. Sends: one per track, reverb, delay or fault, whichever row was tapped. Master: the reverb's and delay's settings, 7: master | Mute and solo |
 | FX | 2 inserts per track, master chain | Track, Master | Effect slots, tap to choose | The effect's settings | Play the chosen track |
-| Proj | Project and device | Project, System, Monitor | The project: load, save, new, card. System: screen and pad settings, the scale of new projects, back to stock. Monitor: how busy the bento is (below) | Project: tempo, swing, root, scale, 8 master. System: screen, pad lights, pad touch, velocity curve, new scale. System's menu has Pad settings (below) | Not used |
+| Proj | Project and device | Song, Projects, Setup, Bento | See [Proj](#proj) | Song: tempo, swing, root, scale. Projects: 1 the list. Setup: one of its two rows. Bento: none | Not used |
 
 ## Notes
 
@@ -198,7 +200,7 @@ sequencer. Drawn in the canvas as `NotesKeys` and `NotesDrums`. Built, and tried
   opens in an older build cut short, or not at all.
 - Left and Right step through the bars. Up and Down jump an octave, or on a kit a page of
   sounds.
-- Swing is only on Proj.
+- Swing is only on Proj, Song.
 - **Select**, in the corner left of the ruler, chooses several notes (#75, decided on
   2026-12-27). While it is on, a tap chooses a note or lets it go, dragging draws a box, and a
   row's name chooses the whole row. Nothing is added or moved. Copy, Paste, Duplicate and
@@ -271,6 +273,13 @@ Claude's choices:
 
 ## Zooming the waveform
 
+Two fingers (#182, built on 2026-12-31, not tried on the bento): move them apart or together over
+the waveform of a kit's or a sampler's Sample tab to zoom in and out, and drag one finger to
+move along a zoomed one. Claude's choices: what is between the two fingers stays there, a step
+is taken when they are 1.5 times as far apart or two thirds, a finger must move 12 pixels before
+it scrolls, the buttons stay, and tapping a slice of a zoomed sampler no longer moves the view.
+With two fingers on a sampler the first still taps a slice. The simulator has one finger only.
+
 Asked for by the user on 2026-12-29, built the same day, not tried on the bento (#127). The
 Sample tab of a kit and of a sampler has "Zoom -" and "Zoom +". Claude's choices:
 
@@ -303,8 +312,10 @@ it, were Claude's choice.
 ## Sampler, granular and wavetable
 
 Built on 2026-12-28 (#51, #19, #105). Until one sample can be loaded from the card on the
-screens (#55), a track becomes one of these from Inst's menu: "Cut into slices" and "Play as
-grains" use the chosen sound of the track, "Random wavetable" needs none. What is below is
+screens (#55), a track becomes one of these from Inst's menu: "Slice this sound" and "Granulate
+this sound" use the chosen sound of the track, and "New instrument" makes an empty one of any
+kind. The menu has only these three (#180, 2026-12-31): "Random wavetable" and "New resonator"
+were the same as New instrument. What is below is
 Claude's choice unless it says otherwise, to be changed after trying it.
 
 **Sampler:** one sample cut into slices, one per pad.
@@ -342,7 +353,7 @@ press Random, play on the pads, press Random again.
 ## Resonator
 
 Built on 2026-12-30 (#173): the resonator of Mutable Instruments Rings. A track becomes one
-from Inst's menu, "New resonator", and needs no sample. All of this is Claude's choice, to be
+from Inst's menu, "New instrument", and needs no sample. All of this is Claude's choice, to be
 changed after trying it.
 
 - Three of Rings' models, on knob 1 and on three buttons: **Plate** (modes, as of a plate or a
@@ -393,26 +404,30 @@ Claude's choices, to be changed if they are in the way:
 
 ## Monitor
 
-Decided on 2026-12-27 (#42), and a tab of its own on Proj since 2026-12-28, as the user asked
-after trying it from System's menu. It shows how busy the bento is, as it is now and the highest
-since Reset. The sound is in the upper row:
+Decided on 2026-12-27 (#42). Since 2026-12-31 (#183) six boxes on Proj, Bento, each with a bar,
+green, and orange from half way. It shows how busy the bento is, as it is now and the highest
+since "Reset highs":
 
 - **Sound:** how much of its time the first core spends mixing. The rest of what it does isn't
   counted.
 - **Slowest piece:** the longest one piece of sound took to mix. At 100 % it is late.
-- **Voices**, the pieces of sound that were **late**, and the voices **dropped**.
+- **Voices**, of 24.
 - **Screen core** and **Picture:** how much of its time the second core draws, and how long one
   picture takes.
-- **Card behind:** how often a long sample went on without a piece that the card hadn't brought
+- **Late / dropped:** the pieces of sound that were late and the voices dropped. Beside it,
+  **card behind**: how often a long sample went on without a piece that the card hadn't brought
   yet. Each time is a hole of 0.7 ms in one voice.
-- **Samples:** the memory they take.
+
+The memory for samples is in the "Samples" box of Proj, Song. Claude's choices: that, "card
+behind" and the highest values in the corner of a box, none of which the drawn design had; a
+picture's bar is full at 100 ms; the last box is orange as soon as anything was counted.
 
 It is nowhere else on the screens. The tab's icon is drawn by the program, not taken from the
 font, so that adding it needed no flashing (Claude's choice).
 
 ## Pad settings
 
-Decided on 2026-12-26, for pads that ghost or stick. Proj, System, ☰, Pad settings shows the
+Decided on 2026-12-26, for pads that ghost or stick. Proj, Setup, ☰, Pad settings shows the
 16 pads in two rows of 8 with what each reads now, the most it read since the screen was
 opened, and its two levels: where it goes down, and below which it is let go. Hit or tap a pad
 to choose it, knobs 1 and 2 set the levels. ☰ has Reset all pads. Leaving the screen keeps
@@ -450,7 +465,7 @@ Not built: a channel for each track, controller knobs.
 
 **Bend, pressure and slide** (#159, built on 2026-12-30, not tried with a controller):
 
-- **MPE** is switched on from ☰ on Proj, System, off by default and kept in `system.json`.
+- **MPE** is switched on on Proj, Setup, off by default and kept in `system.json`.
   With it, each note has its own bend (48 semitones), pressure and slide, and channel 1 bends
   all of them (2). A controller can change both ranges (RPN 0), and its configuration message
   puts them back.
@@ -486,7 +501,7 @@ with any gear.
 ## microSD mode
 
 The card as a USB drive on the computer (#103). **microSD mode** in the ☰
-menu of Proj, System (a button on the page until #160). Unsaved changes are asked about first, as when opening another project. Then the
+menu of Proj, Bento. Unsaved changes are asked about first, as when opening another project. Then the
 groovebox closes and the screen says that the card is with the computer. The computer may read
 and write all of it, so eject it there before anything else: that also ends the mode. So does
 the Left button. The groovebox then opens again and reads the card anew, with the last project.
@@ -605,6 +620,16 @@ and taking the solo off brings back the mutes made by hand. Claude's choices: th
 and kept unsaved work keep a solo too, scenes don't, and Tracks says "SOLO" on a soloed track,
 so that it can be seen why the others are silent.
 
+## Sends and Master
+
+The Sends tab draws each track's sends as what they do (#181, design "B. Echoes" chosen by the
+user, built on 2026-12-31, not tried on a bento): a room that grows round a dot for the reverb,
+repeats that die away for the delay, and pieces that come apart for Fault. Drag up or down in a
+row to set it, or tap it and turn the knobs. On the Master tab the three levels look like a
+track's volume and can be dragged (#178). Claude's choices: 250 pixels of drag for all of a
+send, a frame round the row the knobs turn, and handles on the reverb's and delay's levels as
+well as on the master.
+
 ## Outputs
 
 #50, decided on 2026-12-27. On the bento since 2026-12-28. Each track goes to Main, Out 1,
@@ -630,21 +655,23 @@ Claude's choice, not tried on the bento yet.
 
 ## Metronome and count-in
 
-Decided on 2026-12-27 (#64). On the bento since 2026-12-28. Set under Proj, System, with
-knobs 6 to 8, and kept in `system.json`:
+Decided on 2026-12-27 (#64). On the bento since 2026-12-28. Set on Proj and kept in
+`system.json`:
 
-- **Click**: off, or how loud. It clicks on every beat while playing or recording, higher on the
+- **Click**: on or off with the button on Song, above knob 8, and how loud on Setup, 5 to
+  100 % (#183: apart since 2026-12-31, not tried on the bento). It clicks on every beat while playing or recording, higher on the
   first of a bar. Its loudness follows the headphone volume.
 - **Count-in**: off, one or two bars, when Play starts recording from stopped. The bottom bar
   counts the beats that are left. A pad hit a little before the end is recorded as the first
   note. With the click off, the count-in still clicks.
 - **Click on**: the headphones, or Out 1, 2 or 3 alone.
 
-That knob 6 is both the switch and the volume was Claude's choice.
+Switching it on or off works at once, also while playing, and is saved with the volumes, so
+that nothing is written to the card meanwhile (Claude's choice).
 
 ## Recording
 
-Asked for on 2026-12-28 (#114), built on 2026-12-29. Proj, System, "Record" says where a recorded
+Asked for on 2026-12-28 (#114), built on 2026-12-29. Proj, Setup, "Notes land" says where a recorded
 note goes, and it is kept in `system.json`:
 
 - **On 1/16**, the usual one: start and length go to the nearest 1/16, whatever grid Seq shows.
@@ -673,6 +700,10 @@ Decided on 2026-12-27 (#61). On the bento since 2026-12-28.
 - Undoing a preset or kit reads its old samples from the card again, which takes a moment.
 
 ## Effects
+
+"Change effect" opens the list of them (#179, built on 2026-12-31, not tried on a bento), the
+same kind of box as New instrument's. Claude's choices: four in a row, the one that is in the
+slot in white, picking it again keeps its knobs, and Cancel.
 
 Decided on 2026-12-27 (#48, #49). Each track has 2 inserts, and the whole mix has 2 more. An
 effect has four knobs:
@@ -717,7 +748,7 @@ effect has four knobs:
   and voices fade out if it gets tight.
 - How that is judged (built on 2026-12-30, not tried on a bento). Each insert that is on counts
   for about what it takes of the 5333 us of a piece of sound, and together they may take 1500.
-  "Change effect" passes over what doesn't fit and says "No time left for Tape". Switching one
+  In the list of effects what doesn't fit is dim, and tapping it says "No time left for Tape". Switching one
   on, or turning a filter's type to a sampler's, is refused the same way. A project or scene
   that has more already stays as it is. Claude's choices, to be adjusted once measured:
 
@@ -805,7 +836,7 @@ Decided on 2026-12-28 (#69): record what the bento plays, the whole mix or one t
 effects, from the next bar, for 1, 2 or 4 bars or until a press. A WAV in `/record`, which can
 then be loaded onto a pad or a sampler track.
 
-- "Resample" in the menu of the Proj page. It asks what (the whole mix or a track) and how long
+- "Resample" in the menu of Proj, Song. It asks what (the whole mix or a track) and how long
   (1, 2 or 4 bars, or until Stop), then "Start".
 - It records from the next bar, or from Play if the sequencer is stopped. Stop ends it early.
   The position on the bottom bar is red while it records.
@@ -819,7 +850,7 @@ then be loaded onto a pad or a sampler track.
 (#70) Each track that plays, as a WAV of its own, to carry into another program. Built on
 2026-12-29, not tried on the bento.
 
-- "Export stems" on the Resample screen, with the sequencer stopped.
+- "Export stems" in the menu of Proj, Song or on the Resample screen, with the sequencer stopped.
 - A file for each track that isn't muted (or, with a solo, that is soloed) and has notes in
   the pattern that Play would play. All are as long as the longest of these patterns, once
   round, at most 30 seconds.
@@ -859,7 +890,7 @@ is decided for it.
 (#88) One press makes a new groove, to start from or to play over. Built on 2026-12-29, not
 tried on the bento.
 
-- "Random idea" on the Project tab of Proj, between Scale and Volume. It asks about unsaved
+- "Random idea" on the Song tab of Proj, between Scale and Click. It asks about unsaved
   changes like "New project". Pressed again before anything is done to the idea, it makes
   another without asking.
 - Drums on track 1, bass on 2, chords on 3, a lead on 4, from presets on the card. Then Play.
@@ -1116,22 +1147,44 @@ Capitals don't matter. Claude's choices, to be changed if they are in the way:
 - Projects that are still in `/Shokado` aren't listed. They have to be copied, as we can't move
   files.
 
+## Proj
+
+Reorganised on 2026-12-31 (#183, design "A, revised" chosen by the user), not tried on a bento.
+Four tabs, and the Proj button again goes to the next one. Each value or group has one of the
+tracks' colours.
+
+- **Song**, the open project: its name and whether it is saved; tempo, swing, root and scale
+  (knobs 1 to 4); Random idea; Click on or off; the scale's notes; scenes, song length, samples
+  and file. ☰: Save, Save as a copy, Rename, Save as template, Resample, Export stems.
+- **Projects**: the saved ones, six at a time, the open one marked "Open now". Delete, New and
+  Open along the bottom, knob 1 and Up and Down choose. No menu. After New or Open it goes to
+  Song.
+- **Setup**: two rows of groups. The white frame shows the row that the knobs turn, a tap on the
+  other row (or Up and Down) moves it. Top: Screen (1 brightness, 2 screensaver, 3 screen off),
+  Pads (4 pad lights, 5 touch, 6 velocity), Controller (7 MPE). Bottom: Recording (1 click
+  volume, 2 count-in, 3 click on, 4 notes land), Starting up (5 start with, 6 new scale). ☰:
+  Pad settings.
+- **Bento**: battery, SD card, version and turning off, and the [monitor](#monitor). ☰: microSD
+  mode.
+
+Gone from Proj: the volume (it is on the Mixer's Master tab), "Back to stock" and the USB dev
+mode button (the mode is still there, see [Start](#start)). How to go back to stock is on the
+website's install page.
+
+Claude's choices: Up and Down on Setup, the small bars on Random idea, and "Samples" saying how
+much of the memory it is, where the bento has measured it.
+
 ## Projects
 
-The Proj page is the current project: name, whether it is saved, tempo, swing, root, scale and
-the scale's notes, volume, and what is in it. The menu has new, load, save, save as a copy, save as
-template and rename. Leaving a project with unsaved changes asks first: save, don't save or cancel.
-A project that opens without some of its samples says how many and names them, until OK is tapped.
-
-**Delete**, on the Load screen, takes the highlighted project off the card (#110), after asking
+**Delete**, on the Projects tab, takes the highlighted project off the card (#110), after asking
 with its name. Only projects, and only from `/Projects`: their samples stay. It can't be undone.
 The open project can be deleted too: it stays open and counts as never saved, and the next start
 doesn't look for it. A project whose records a computer split over two blocks of the card is left
 alone, with a note to delete it on a computer.
 
 What the groovebox opens with (#74, decided on 2026-12-27; on the bento since 2026-12-28)
-is chosen on the System settings, "Start with": Empty, Last project (the usual one) or
-Template. "Save as template" in the Proj menu makes the template, which opens as a new
+is chosen on Proj, Setup, "Start with": Empty, Last (the last project, the usual one) or
+Template. "Save as template" in the menu of Proj, Song makes the template, which opens as a new
 project without a name. If it can't be opened, or the bento restarted while opening it the
 last time, the groovebox starts empty and says why.
 

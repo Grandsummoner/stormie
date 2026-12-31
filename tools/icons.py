@@ -69,9 +69,9 @@ ICONS = [
     ],
     # Sends: an arrow.
     [line((4, 12), (18, 12)), line((13, 6), (19, 12), (13, 18))],
-    # Project: a page.
+    # Song: a page.
     [line((6, 3), (14, 3), (18, 7), (18, 21), (6, 21), (6, 3)), line((14, 3), (14, 7), (18, 7))],
-    # System: two sliders.
+    # Setup: two sliders.
     [line((4, 7), (20, 7)), line((4, 17), (20, 17)), line((9, 4), (9, 10)), line((15, 14), (15, 20))],
     # Track: its two inserts.
     [line((4, 8), (20, 8)), line((4, 16), (20, 16))],

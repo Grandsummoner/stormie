@@ -327,8 +327,8 @@ fn the_first_nudge_only_opens_the_drawer() {
 fn microsd_mode_saves_first_if_asked_to() {
     let mut setup = Setup::new();
     setup.ui.set_project("One", true);
-    for _ in 0..2 {
-        setup.press(PROJ); // the second time: its System tab
+    for _ in 0..4 {
+        setup.press(PROJ); // the fourth time: its Bento tab
     }
     setup.tap(Tap::Menu);
     setup.tap(Tap::Card);
@@ -343,8 +343,7 @@ fn deleting_a_project_is_asked_about() {
     let mut setup = Setup::new();
     setup.ui.set_projects(["One", "Two"].into_iter());
     setup.press(PROJ);
-    setup.tap(Tap::Menu);
-    setup.tap(Tap::ShowLoad);
+    setup.press(PROJ); // its Projects tab, which asks for the names
     assert_eq!(setup.ui.take_request(), Some(Request::Projects));
     setup.press(buttons::DOWN);
     setup.tap(Tap::Delete);
@@ -363,22 +362,19 @@ fn unsaved_changes_are_asked_about() {
     setup.ui.set_projects(["One", "Two"].into_iter());
     setup.ui.set_project("One", true);
     setup.press(PROJ);
-    setup.tap(Tap::Menu);
-    setup.tap(Tap::ShowLoad);
+    setup.press(PROJ);
     assert_eq!(setup.ui.take_request(), Some(Request::Projects));
     setup.press(buttons::DOWN);
     setup.tap(Tap::Load);
     setup.tap(Tap::Done);
     assert_eq!(setup.ui.take_request(), None, "cancelled");
-    setup.tap(Tap::Menu);
-    setup.tap(Tap::ShowLoad);
-    assert_eq!(setup.ui.take_request(), Some(Request::Projects));
     setup.tap(Tap::Load);
     setup.tap(Tap::SaveFirst);
     assert_eq!(setup.ui.take_request(), Some(Request::Save));
     assert_eq!(setup.ui.take_request(), Some(Request::Open(1)));
     // When saving fails, nothing is thrown away.
-    setup.tap(Tap::Menu);
+    setup.press(PROJ); // back to the list, from Song
+    assert_eq!(setup.ui.take_request(), Some(Request::Projects));
     setup.tap(Tap::New);
     setup.tap(Tap::SaveFirst);
     assert_eq!(setup.ui.take_request(), Some(Request::Save));
@@ -791,17 +787,8 @@ fn pads_play_while_on_the_effects() {
 }
 
 #[test]
-fn back_to_stock_asks_first() {
+fn stop_and_play_held_go_back_to_stock() {
     let mut setup = Setup::new();
-    setup.press(PROJ);
-    setup.press(PROJ);
-    setup.tap(Tap::Stock);
-    setup.tap(Tap::Answer(false));
-    assert_eq!(setup.ui.take_request(), None);
-    setup.tap(Tap::Stock);
-    setup.tap(Tap::Answer(true));
-    assert_eq!(setup.ui.take_request(), Some(Request::BackToStock));
-    // And holding Stop and Play does it without asking.
     setup.with(|ui, studio| ui.button(STOP, true, studio));
     setup.with(|ui, studio| ui.button(PLAY, true, studio));
     setup.wait(STOCK_HOLD_MS - 1);
@@ -811,16 +798,68 @@ fn back_to_stock_asks_first() {
 }
 
 #[test]
-fn dev_mode_asks_first() {
+fn proj_goes_round_its_four_tabs() {
+    let mut setup = Setup::new();
+    let shown = |setup: &mut Setup| {
+        setup.draw();
+        setup.ui.tabs[Page::Proj as usize]
+    };
+    for tab in [0, 1, 2, 3, 0] {
+        setup.press(PROJ);
+        assert_eq!(shown(&mut setup), tab);
+    }
+}
+
+#[test]
+fn another_project_shows_itself_on_song() {
+    let mut setup = Setup::new();
+    setup.ui.set_projects(["One", "Two"].into_iter());
+    setup.press(PROJ);
+    setup.press(PROJ);
+    assert_eq!(setup.ui.take_request(), Some(Request::Projects));
+    setup.turn(0, 1);
+    setup.draw();
+    setup.tap(Tap::Load);
+    assert_eq!(setup.ui.take_request(), Some(Request::Open(1)));
+    assert_eq!(setup.ui.tabs[Page::Proj as usize], 0);
+}
+
+#[test]
+fn the_click_is_switched_on_song_and_keeps_its_volume() {
     let mut setup = Setup::new();
     setup.press(PROJ);
-    setup.press(PROJ);
-    setup.tap(Tap::DevMode);
-    setup.tap(Tap::Answer(false));
-    assert_eq!(setup.ui.take_request(), None);
-    setup.tap(Tap::DevMode);
-    setup.tap(Tap::Answer(true));
-    assert_eq!(setup.ui.take_request(), Some(Request::DevMode));
+    setup.draw();
+    setup.tap(Tap::Click);
+    let click = setup.ui.extras.click;
+    assert_eq!((click.on, click.level), (true, 50));
+    assert_eq!(setup.ui.take_request(), None, "no write while playing");
+    assert!(setup.ui.volumes_wait(0));
+    setup.tap(Tap::Click);
+    assert!(!setup.ui.extras.click.on);
+}
+
+#[test]
+fn setup_turns_the_row_that_was_chosen() {
+    let mut setup = Setup::new();
+    for _ in 0..3 {
+        setup.press(PROJ);
+    }
+    let knob = |setup: &mut Setup, knob, steps| {
+        setup.with(|ui, studio| ui.knob(knob, steps, studio));
+    };
+    knob(&mut setup, 1, 1);
+    assert_eq!(setup.ui.extras.saver_after, 5);
+    knob(&mut setup, 6, 1);
+    assert!(setup.ui.extras.mpe);
+    setup.tap(Tap::SetupRow(1));
+    knob(&mut setup, 1, 1);
+    assert_eq!(setup.ui.extras.click.count_in, 1);
+    setup.press(buttons::UP);
+    knob(&mut setup, 1, 1);
+    assert_eq!(setup.ui.extras.saver_after, 10);
+    setup.press(buttons::DOWN);
+    knob(&mut setup, 0, -20);
+    assert_eq!(setup.ui.extras.click.level, crate::click::QUIETEST);
 }
 
 #[test]
@@ -843,15 +882,17 @@ fn drawing_stays_inside_the_picture() {
 }
 
 #[test]
-fn a_second_press_of_proj_shows_the_system_settings() {
+fn a_knob_on_setup_leaves_the_project_alone() {
     let mut setup = Setup::new();
-    setup.press(PROJ);
-    setup.press(PROJ);
-    setup.turn(4, 1);
+    for _ in 0..3 {
+        setup.press(PROJ);
+    }
+    setup.press(buttons::DOWN);
+    setup.turn(5, 1);
     assert_eq!(setup.ui.extras.new_key, 2);
     assert_eq!(setup.project.scale, 0);
     setup.press(PROJ);
-    setup.turn(4, 1);
+    setup.turn(5, 1);
     assert_eq!(setup.ui.extras.new_key, 2);
 }
 
@@ -900,6 +941,15 @@ fn every_screen(setup: &mut Setup, mut check: impl FnMut(&mut Setup)) {
         setup.press(button);
         check(setup);
     }
+    // The other tabs of Proj, and the list of effects.
+    for _ in 0..3 {
+        setup.press(PROJ);
+        check(setup);
+    }
+    setup.press(FX);
+    setup.tap(Tap::ChangeEffect(0));
+    check(setup);
+    setup.tap(Tap::Dismiss);
     for kind in [KEYS, SAMPLER, GRANULAR, WAVETABLE] {
         setup.project.tracks[0].kind = kind;
         setup.press(INST);
@@ -1180,8 +1230,9 @@ fn weak_readings_are_no_hit_and_a_stuck_pad_is_released() {
 #[test]
 fn the_pads_levels_are_set_on_their_own_screen_and_kept_on_leaving_it() {
     let mut setup = Setup::new();
-    setup.press(buttons::PROJ);
-    setup.press(buttons::PROJ);
+    for _ in 0..3 {
+        setup.press(buttons::PROJ);
+    }
     // The menu, then its only entry.
     setup.tap(Tap::Menu);
     setup.tap(Tap::ShowPads);
@@ -1266,11 +1317,41 @@ fn a_zoomed_waveform_stays_at_what_is_turned_and_turns_finer() {
 }
 
 #[test]
+fn two_fingers_zoom_the_waveform_and_one_moves_along_it() {
+    let mut setup = Setup::new();
+    let number = usize::from(setup.project.tracks[0].slots[0].sample) - 1;
+    setup.bank[number].frames = 62_000;
+    setup.press(buttons::INST);
+    let view = |setup: &mut Setup| setup.with(|ui, studio| ui.view_of(studio));
+    let pinch = |setup: &mut Setup, left, right| {
+        setup.with(|ui, studio| ui.pinch(Some([(left, 150), (right, 150)]), studio));
+    };
+    setup.with(|ui, studio| ui.touch_down(560, 150, studio));
+    pinch(&mut setup, 560, 720);
+    // The moment between them, a quarter of the waveform and more.
+    let under = setup.with(|ui, studio| ui.moment_at(640, studio));
+    pinch(&mut setup, 520, 760);
+    assert_eq!(view(&mut setup).len, 31_000, "once as far apart again");
+    assert_eq!(setup.with(|ui, studio| ui.moment_at(640, studio)), under);
+    pinch(&mut setup, 560, 720);
+    assert_eq!(view(&mut setup).len, 62_000, "and back");
+    pinch(&mut setup, 520, 760);
+    setup.with(|ui, studio| ui.touch_up(studio));
+    // One finger to the left shows what comes after.
+    let before = view(&mut setup);
+    setup.drag((700, 150), (695, 150));
+    assert_eq!(view(&mut setup), before, "a shaking finger moves nothing");
+    setup.drag((700, 150), (400, 150));
+    assert!(view(&mut setup).from > before.from);
+    assert_eq!(view(&mut setup).len, before.len);
+}
+
+#[test]
 fn the_system_monitor_keeps_the_highest_and_counts_from_the_reset() {
     let mut setup = Setup::new();
-    setup.press(buttons::PROJ);
-    setup.press(buttons::PROJ);
-    setup.press(buttons::PROJ);
+    for _ in 0..4 {
+        setup.press(buttons::PROJ);
+    }
     let busy = crate::ui::monitor::Measured {
         sound: 60,
         late: 5,
@@ -1548,10 +1629,12 @@ fn the_notes_are_quantized_from_the_menu() {
 #[test]
 fn the_metronome_is_kept_on_leaving_the_system_settings() {
     let mut setup = Setup::new();
-    setup.press(PROJ);
-    setup.press(PROJ);
-    setup.with(|ui, studio| ui.knob(5, 4, studio));
-    assert_eq!(setup.ui.extras.click.level, 20);
+    for _ in 0..3 {
+        setup.press(PROJ);
+    }
+    setup.press(buttons::DOWN);
+    setup.with(|ui, studio| ui.knob(0, 4, studio));
+    assert_eq!(setup.ui.extras.click.level, 70);
     setup.wait(10);
     assert_eq!(setup.ui.take_request(), None, "still on the page");
     setup.press(SEQ);
@@ -1842,7 +1925,7 @@ fn what_follows_a_first_save_waits_for_the_name() {
     let mut setup = Setup::new();
     setup.ui.set_project("", true);
     setup.press(PROJ);
-    setup.tap(Tap::Menu);
+    setup.press(PROJ);
     setup.tap(Tap::New);
     setup.tap(Tap::SaveFirst);
     assert_eq!(setup.ui.take_request(), Some(Request::Save));
@@ -1869,7 +1952,7 @@ fn leaving_the_keyboard_drops_what_waited() {
         let mut setup = Setup::new();
         setup.ui.set_project("", true);
         setup.press(PROJ);
-        setup.tap(Tap::Menu);
+        setup.press(PROJ);
         setup.tap(Tap::New);
         setup.tap(Tap::SaveFirst);
         setup.ui.take_request();
@@ -1910,9 +1993,11 @@ fn kept_work_is_asked_about_until_answered() {
 fn recording_as_played_is_chosen_on_the_system_settings() {
     for played in [false, true] {
         let mut setup = Setup::new();
-        setup.press(PROJ);
-        setup.press(PROJ);
-        setup.tap(Tap::RecordAs(played));
+        for _ in 0..3 {
+            setup.press(PROJ);
+        }
+        setup.press(buttons::DOWN);
+        setup.turn(3, if played { 1 } else { -1 });
         setup.press(SEQ);
         setup.press(buttons::REC);
         setup.press(PLAY);
@@ -1931,10 +2016,12 @@ fn recording_as_played_is_chosen_on_the_system_settings() {
 #[test]
 fn what_the_groovebox_starts_with_is_chosen_on_the_system_settings() {
     let mut setup = Setup::new();
-    setup.press(PROJ);
-    setup.press(PROJ);
+    for _ in 0..3 {
+        setup.press(PROJ);
+    }
+    setup.press(buttons::DOWN);
     assert_eq!(setup.ui.extras.start, START_LAST);
-    setup.tap(Tap::StartWith(START_TEMPLATE));
+    setup.turn(4, 1);
     assert_eq!(setup.ui.extras.start, START_TEMPLATE);
     setup.ui.frame(0);
     assert_eq!(setup.ui.take_request(), None, "kept on leaving, not before");
@@ -2414,18 +2501,60 @@ fn a_zones_root_and_keys_are_set_by_knobs() {
 }
 
 #[test]
-fn an_effect_that_might_not_fit_is_passed_over() {
+fn an_effect_is_chosen_from_a_list_and_only_if_it_fits() {
     use crate::effects;
+    let place = |kind| {
+        effects::OFFERED
+            .iter()
+            .position(|&offered| offered == kind)
+            .unwrap() as u8
+    };
     let mut setup = Setup::new();
     // All that there is time for, on the other tracks.
     for chain in &mut setup.project.inserts[1..8] {
         chain[0] = effects::chosen(effects::TAPE);
     }
     setup.project.inserts[0][0] = effects::chosen(effects::CRUSHER);
+    setup.project.inserts[0][0].settings[0] = 7;
     setup.press(FX);
     setup.tap(Tap::ChangeEffect(0));
-    assert_ne!(setup.project.inserts[0][0].kind, effects::TAPE);
+    // The one that is there keeps its knobs.
+    setup.tap(Tap::Choose(place(effects::CRUSHER)));
+    assert_eq!(setup.project.inserts[0][0].settings[0], 7);
+    setup.tap(Tap::ChangeEffect(0));
+    setup.tap(Tap::Choose(place(effects::TAPE)));
+    assert_eq!(
+        setup.project.inserts[0][0].kind,
+        effects::CRUSHER,
+        "no time for it"
+    );
+    setup.tap(Tap::ChangeEffect(0));
+    setup.tap(Tap::Choose(place(effects::DRUM)));
     assert_eq!(setup.project.inserts[0][0].kind, effects::DRUM);
+}
+
+#[test]
+fn the_sends_are_dragged_as_they_are_drawn() {
+    let mut setup = Setup::new();
+    setup.press(MIXER);
+    setup.tap(Tap::Tab(SENDS_TAB as u8));
+    // The third track's reverb, up, and its fault.
+    setup.drag((400, 150), (400, 100));
+    assert_eq!(setup.project.sends.reverb[2], 20);
+    setup.drag((400, 380), (400, 130));
+    assert_eq!(setup.project.tracks[2].fault, 100);
+    setup.tap(Tap::Tab(MASTER_TAB as u8));
+    let master = setup.ui.extras.master;
+    setup.drag((1100, 200), (1100, 200));
+    assert_eq!(
+        setup.ui.extras.master, master,
+        "a touch alone changes nothing"
+    );
+    setup.drag((1100, 200), (1100, 420));
+    assert_eq!(setup.ui.extras.master, master.saturating_sub(70));
+    let delay = setup.project.sends.returns[3];
+    setup.drag((700, 200), (700, 164));
+    assert_eq!(setup.project.sends.returns[3], (delay + 10).min(100));
 }
 
 #[test]
@@ -2433,9 +2562,9 @@ fn a_resonator_needs_no_sample() {
     let mut setup = Setup::new();
     setup.press(INST);
     setup.tap(Tap::Menu);
-    setup.tap(Tap::Make(RINGS));
-    assert_eq!(setup.ui.take_request(), Some(Request::Make(RINGS)));
-    setup.project.tracks[0].make_resonator();
+    setup.tap(Tap::Question(Question::NewKind));
+    setup.tap(Tap::Choose(5));
+    assert_eq!(setup.project.tracks[0].kind, RINGS);
     setup.tap(Tap::Model(2));
     assert_eq!(setup.project.tracks[0].own[crate::instrument::MODEL], 2);
     // Its knobs set the one sound, which has no sample.

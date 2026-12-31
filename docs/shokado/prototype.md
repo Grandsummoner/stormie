@@ -42,8 +42,8 @@ The knobs, buttons and pads are placed as on the bento.
 - Scene: a page of whole scenes. To start one from another page, right click Scene to keep it
   held, click a pad, and let go: you are back where you were. In the demo, "Break" turns the
   drums down and the keys up in the reverb. Look at the Mixer while changing scenes.
-- Proj: the menu in the bottom right corner has New and Load. Press Proj again for the system
-  settings.
+- Proj: Song, then press Proj again for Projects (New, Open), Setup and Bento. The menu in the
+  bottom right corner has Save.
 
 ## What doesn't work
 

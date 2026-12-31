@@ -202,16 +202,16 @@ const MODE_NAMES: [&str; 5] = ["One shot", "Gate", "Loop", "Stretch", "Repitch"]
 /// The tabs of Inst for the modulation matrix and its sources.
 const MOD_TAB: usize = 5;
 const LFO_TAB: usize = 6;
-/// The tab of Proj with the bento's settings.
-const SYSTEM_TAB: usize = 1;
+/// The tabs of Proj after Song: the list of projects, the settings and the bento itself.
+const PROJECTS_TAB: usize = 1;
+const SETUP_TAB: usize = 2;
+const BENTO_TAB: usize = 3;
 /// The Mixer's tab for low, mid and high (#169).
 const EQ_TAB: usize = 1;
 /// The Mixer's tab for what the tracks send.
 const SENDS_TAB: usize = 2;
 /// The Mixer's tab for the reverb, the delay and the master.
 const MASTER_TAB: usize = 3;
-/// The tab of Proj that shows how busy the bento is.
-const MONITOR_TAB: usize = 2;
 
 /// What the screens show that the project and the engine don't have yet. None of it
 /// changes the sound, except mute and solo.
@@ -271,8 +271,6 @@ pub enum Request {
     SaveCopy,
     New,
     BackToStock,
-    /// Restart into the ready screen, where a PC can load builds over USB.
-    DevMode,
     /// Delete the project of this place in the list from the card (#110).
     Delete(usize),
     /// Hand the card to the computer (#103).
@@ -299,7 +297,7 @@ pub enum Request {
     /// Keep the project as the template that new starts can open.
     SaveTemplate,
     /// Make the chosen track an instrument of this kind: a sampler or a granular one out of
-    /// its chosen sound's sample, a wavetable one with a new random sound, or a resonator.
+    /// its chosen sound's sample, or a wavetable one with a new random sound.
     Make(u8),
     /// Back to the wavetable sound before the last random one.
     StepBack,
@@ -340,9 +338,9 @@ pub enum PresetAsk {
 /// What the Proj button's page shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum View {
+    /// The tab itself.
     Project,
-    Load,
-    /// The pads' levels, from the System tab.
+    /// The pads' levels, from the Setup tab.
     Pads,
     /// Choosing what to record of what is played.
     Resample,
@@ -360,6 +358,10 @@ enum Tap {
     /// Open or close the page's menu.
     Menu,
     Tab(u8),
+    /// The metronome on or off, on Song.
+    Click,
+    /// Have the knobs turn this row of Setup.
+    SetupRow(u8),
     Track(u8),
     Mute(u8),
     Solo(u8),
@@ -367,6 +369,8 @@ enum Tap {
     MasterEffects,
     /// Which of volume, pan, reverb and delay the Mixer's knobs turn.
     MixRow(u8),
+    /// A level of the Mixer's Master tab: the reverb send, the delay send or the master.
+    Level(u8),
     Slot(u8),
     /// A note under a multisample, by the pad that plays it.
     Note(u8),
@@ -412,8 +416,6 @@ enum Tap {
     RenameTrack,
     /// Between Seq's notes and its lanes.
     SeqView,
-    /// MPE on or off.
-    Mpe,
     /// The chosen pattern's recorded bends and pressure go.
     ClearMoves,
     /// What a key's pressure, or its slide, changes on the chosen track.
@@ -450,7 +452,6 @@ enum Tap {
     Loud,
     SendUnit,
     Project(u8),
-    ShowLoad,
     ShowPads,
     ResetMonitor,
     PickPad(u8),
@@ -464,16 +465,10 @@ enum Tap {
     Done,
     SaveFirst,
     SaveTemplate,
-    /// What the groovebox opens with.
-    StartWith(u8),
-    /// Recorded notes stay where they were played, or go on the grid.
-    RecordAs(bool),
     /// The answers to the offer of unsaved work.
     Recover,
     ForgetRecovery,
     Discard,
-    Stock,
-    DevMode,
     Card,
     Delete,
     Answer(bool),
@@ -577,13 +572,12 @@ pub enum Question {
     Output,
     /// Whether a copied pattern replaces one that has notes.
     ReplacePattern,
-    /// Minutes until the screensaver, and until the screen is off.
-    Saver,
-    ScreenOff,
     /// What the lane of Seq changes.
     Target,
     /// The kind of a new instrument, which takes the place of the track's.
     NewKind,
+    /// The effect of the chosen insert.
+    Effect,
 }
 
 pub struct Ui {
@@ -622,6 +616,10 @@ pub struct Ui {
     playhead: u32,
     part: usize,
     project_at: usize,
+    /// The list of projects is on the screen, so its names have been asked for.
+    projects_shown: bool,
+    /// The row of Setup that the knobs turn.
+    setup_row: u8,
     insert: usize,
     recording: bool,
     /// The selected note, which the knobs change.
@@ -698,6 +696,8 @@ pub struct Ui {
     /// The shape of the sound that the Sound page shows.
     wave: wave::Peaks,
     zoom: zoom::Zoom,
+    /// What fingers on the waveform hold.
+    grab: Option<zoom::Grab>,
     /// The open project, and whether it differs from the saved one.
     project_name: Text,
     changed: bool,
@@ -729,6 +729,7 @@ macro_rules! write_fields {
     };
 }
 
+mod effect;
 mod glitched;
 mod history;
 // After the macro above, which it uses.
@@ -759,6 +760,8 @@ unsafe fn write_own(at: *mut Ui) {
         playhead: 0,
         part: 0,
         project_at: 0,
+        projects_shown: false,
+        setup_row: 0,
         insert: 0,
         recording: false,
         note: None,
@@ -810,6 +813,7 @@ unsafe fn write_own(at: *mut Ui) {
         browser: Browser::EMPTY,
         wave: wave::Peaks::NONE,
         zoom: zoom::Zoom::NONE,
+        grab: None,
         project_name: Text::EMPTY,
         changed: false,
         idea: false,
@@ -1038,7 +1042,7 @@ impl Ui {
             self.request = Some(Request::BackToStock);
         }
         // Kept on leaving the settings, not at every turn of a knob.
-        let system = self.page == Page::Proj && self.tab() == SYSTEM_TAB;
+        let system = self.page == Page::Proj && self.tab() == SETUP_TAB;
         let there = system && matches!(self.view, View::Project | View::Pads);
         if self.system_changed && !there && self.request.is_none() {
             (self.system_changed, self.request) = (false, Some(Request::SaveSystem));
@@ -1064,11 +1068,22 @@ impl Ui {
         if self.request.is_none() && self.presets_came_up() {
             return Some(Request::Preset(PresetAsk::Show));
         }
+        if self.request.is_none() && self.projects_came_up() {
+            return Some(Request::Projects);
+        }
         let request = self.request.take();
         if request.is_some() {
             self.request = self.then.take();
         }
         request
+    }
+
+    /// Each time the list of projects comes up, it is read again: the card may be another.
+    fn projects_came_up(&mut self) -> bool {
+        let shown = self.page == Page::Proj && self.tab() == PROJECTS_TAB;
+        let came_up = shown && !self.projects_shown;
+        self.projects_shown = shown;
+        came_up
     }
 
     /// The last request didn't work: don't go on to what was to follow it.

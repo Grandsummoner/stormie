@@ -33,7 +33,7 @@
 <li><a href="#song">Song</a></li>
 <li><a href="#mixer">Mixer</a><ul><li><a href="#outputs">Outputs</a></li></ul></li>
 <li><a href="#fx">FX</a></li>
-<li><a href="#proj">Proj</a><ul><li><a href="#resample">Resample</a></li><li><a href="#system">System</a></li><li><a href="#monitor">Monitor</a></li></ul></li>
+<li><a href="#proj">Proj</a><ul><li><a href="#resample">Resample</a></li><li><a href="#projects">Projects</a></li><li><a href="#setup">Setup</a></li><li><a href="#bento">Bento</a></li></ul></li>
 <li><a href="#computer">With a computer</a><ul><li><a href="#usbsound">Sound over USB</a></li><li><a href="#microsd">microSD mode</a></li></ul></li>
 <li><a href="#midi">MIDI</a></li>
 <li><a href="#power">On, off and saving</a></li>
@@ -149,7 +149,7 @@ their own speed, not the project's.</p>
   <img loading="lazy" src="screens/sampler.png" width="1280" height="480" alt="A drum loop in the sampler, cut at its hits into 16 slices">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Start</li><li>End</li><li>Pitch</li><li>Gain</li><li>Pan or Loop fade</li><li>Slices</li><li>Loop start</li><li>Loop end</li></ol>
-<p>To make one: choose a sound of a drum kit or multisample, then ☰, <strong>Cut into slices</strong>.</p>
+<p>To make one: choose a sound of a drum kit or multisample, then ☰, <strong>Slice this sound</strong>.</p>
 <h3 id="granular">Granular</h3>
 <p>A note is a cloud of short grains of the sample. <strong>Position</strong> can stay where it is or move through the
 sample while a note sounds.</p>
@@ -157,7 +157,7 @@ sample while a note sounds.</p>
   <img loading="lazy" src="screens/granular.png" width="1280" height="480" alt="A vocal sample on the granular engine, with the position marked in its wave">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Position</li><li>Grain size</li><li>Density</li><li>Window</li><li>Jitter</li><li>Pitch</li><li>Spread</li><li>Gain</li></ol>
-<p>To make one: choose a sound, then ☰, <strong>Play as grains</strong>.</p>
+<p>To make one: choose a sound, then ☰, <strong>Granulate this sound</strong>.</p>
 <h3 id="wavetable">Wavetable</h3>
 <p>Two oscillators, A and B, each moving through a table of waves. Press <strong>Random</strong>, play the pads,
 press it again. <strong>Step back</strong> returns to the last 8 sounds. When you like one, keep it with
@@ -166,10 +166,10 @@ press it again. <strong>Step back</strong> returns to the last 8 sounds. When yo
   <img loading="lazy" src="screens/wave.png" width="1280" height="480" alt="The wavetable synth: table A is VoxOooh, table B is MirrorSine">
 </figure>
 <ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Wave A</li><li>Wave B</li><li>Move</li><li>Speed</li><li>Mix A to B</li><li>Detune</li><li>Octave</li><li>Spread</li></ol>
-<p>To make one on any track: ☰, <strong>Random wavetable</strong>.</p>
+<p>To make one on any track: ☰, <strong>New instrument</strong>.</p>
 <h3 id="resonator">Resonator</h3>
 <p>Strings, plates and tubes that each note strikes, from Mutable Instruments Rings. It needs no sample. To make
-one on any track: ☰, <strong>New resonator</strong>.</p>
+one on any track: ☰, <strong>New instrument</strong>.</p>
 <p>Three buttons, or knob 1, pick what is struck: <strong>Plate</strong>, <strong>Sympathetic</strong> (a string
 and a second one that rings along) or <strong>String</strong> (stiff or buzzing). Knobs 2 to 5 are Structure,
 Brightness, Ring (how long it sounds) and Position (where it is struck), then pitch, gain and pan. Structure sets
@@ -270,8 +270,8 @@ back. The notes stay either way.</p>
 <p><strong>Automation</strong> in ☰ shows a lane over the whole page, with the notes faint behind: draw with a finger.
 Tap the chosen lane's name to say what it changes. <strong>Velocity</strong> sets how hard each note is played.
 <strong>Notes</strong> in ☰ goes back.</p>
-<p>Recorded notes land on the nearest sixteenth, or stay as you played them: see <strong>Record</strong> on
-<a href="#system">System</a>.</p>
+<p>Recorded notes land on the nearest sixteenth, or stay as you played them: see <strong>Notes land</strong> on
+<a href="#setup">Setup</a>.</p>
 <h3 id="variation">Variation</h3>
 <ul>
   <li>Turn <strong>Chance</strong> on past 100 % and the note plays only some times round, such as 1 of 2 or 4 of 4,
@@ -355,9 +355,8 @@ pairs can be recorded into a computer at once. The headphones always play everyt
 </section>
 <section id="fx">
 <h2>FX: effects</h2>
-<p>Two effects on each track, and two more on the whole mix (the second tab). <strong>Change effect</strong> goes to
-the next one. There is only so much processor time for effects: one that might not fit is passed over, with a
-message.</p>
+<p>Two effects on each track, and two more on the whole mix (the second tab). <strong>Change effect</strong> shows the
+list of them. There is only so much processor time for effects: one that might not fit is dim in the list.</p>
 <figure>
   <img loading="lazy" src="screens/fx-knobs.png" width="1280" height="480" alt="The FX page with a filter and a chorus, and the filter's settings in the knob row">
 </figure>
@@ -383,18 +382,23 @@ drum pad, is loud, so that the kick makes room for itself.</p>
 </section>
 <section id="proj">
 <h2>Proj: project and settings</h2>
-<p>The first tab is the open project. ☰ has New, Load, Save, Save as a copy, Save as template, Rename and Resample.
-Tracks and scenes are renamed from ☰ on their own pages; an empty name gives the made up one back.
-<strong>Delete</strong>, on the Load screen, takes the chosen project off the card after asking. Its samples stay, and it
-can't be undone. The list shows the first 16 projects, by name.</p>
+<p>Four tabs: press <kbd>Proj</kbd> again for the next one.</p>
+<p><strong>Song</strong> is the open project: tempo, swing, root and scale, <strong>Random idea</strong>, the
+metronome's <strong>Click</strong> on or off, and what is in it. ☰ has Save, Save as a copy, Rename, Save as template,
+Resample and Export stems. Tracks and scenes are renamed from ☰ on their own pages; an empty name gives the made up one
+back.</p>
 <figure>
-  <img loading="lazy" src="screens/project.png" width="1280" height="480" alt="The Project tab with its menu open">
+  <img loading="lazy" src="screens/project.png" width="1280" height="480" alt="The open project, from before the Proj page got its four tabs">
 </figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Tempo</li><li>Swing</li><li>Root</li><li>Scale</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li>Volume</li></ol>
+<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Tempo</li><li>Swing</li><li>Root</li><li>Scale</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
 <p>Root and scale decide which notes the pads play. With the scale All they play every note.</p>
 <figure>
   <img loading="lazy" src="screens/keyboard.png" width="1280" height="480" alt="The keyboard on the screen, for naming a project">
 </figure>
+<h3 id="projects">Projects</h3>
+<p>The saved projects. Choose one with a finger or knob 1, then <strong>Open</strong>, or start a <strong>New</strong>
+one. <strong>Delete</strong> takes the chosen project off the card after asking. Its samples stay, and it can't be
+undone. The list shows the first 16 projects, by name.</p>
 <h3 id="resample">Resample</h3>
 <p>Records what the bento plays, the whole mix or one track, from the next bar: 1, 2 or 4 bars, or until Stop. The
 take is saved as a WAV in <code>/record</code>, ready for <strong>Load sample</strong>. The bento stands still while it
@@ -402,31 +406,29 @@ saves, for about as long as the take is.</p>
 <figure>
   <img loading="lazy" src="screens/resample.png" width="1280" height="480" alt="The Resample screen: what to record and how long">
 </figure>
-<h3 id="system">System</h3>
-<figure>
-  <img loading="lazy" src="screens/system.png" width="1280" height="480" alt="The System tab: brightness, pads, metronome, battery and what to start with">
-</figure>
-<ol class="knobs" aria-label="What knobs 1 to 8 do"><li>Screen</li><li>Pad lights</li><li>Pad touch</li><li>Velocity</li><li>New key</li><li>Click</li><li>Count-in</li><li>Click on</li></ol>
+<h3 id="setup">Setup</h3>
+<p>The bento's settings, in two rows. The white frame shows the row that the knobs turn: tap the other one, or press
+<kbd>Up</kbd> or <kbd>Down</kbd>, to move it.</p>
+<p>The top row:</p>
+<ol class="knobs" aria-label="What knobs 1 to 8 do in the top row"><li>Screen</li><li>Screensaver</li><li>Screen off</li><li>Pad lights</li><li>Touch</li><li>Velocity</li><li>MPE</li><li class="none"><span>nothing</span></li></ol>
+<p>The bottom row:</p>
+<ol class="knobs" aria-label="What knobs 1 to 8 do in the bottom row"><li>Click volume</li><li>Count-in</li><li>Click on</li><li>Notes land</li><li>Start with</li><li>New scale</li><li class="none"><span>nothing</span></li><li class="none"><span>nothing</span></li></ol>
 <ul>
-  <li><strong>Click</strong> is the metronome, <strong>Count-in</strong> the bars it counts before a recording, and
-  <strong>Click on</strong> the output that plays it.</li>
-  <li><strong>Record</strong>: recorded notes on the grid, or as played.</li>
+  <li><strong>Click volume</strong> is how loud the metronome is (on and off is on Song), <strong>Count-in</strong> the
+  bars it counts before a recording, and <strong>Click on</strong> the output that plays it.</li>
+  <li><strong>Notes land</strong>: recorded notes on the grid, or as played.</li>
   <li><strong>Start with</strong>: an empty project, the last one, or your template.</li>
-  <li><strong>USB dev mode</strong> is for loading test builds from a computer. Press Play to leave it.</li>
-  <li><strong>Pad touch</strong> and <strong>Velocity</strong> change nothing yet.</li>
+  <li><strong>Touch</strong> and <strong>Velocity</strong> change nothing yet.</li>
 </ul>
 <p>If a pad plays by itself or sticks, tap ☰, <strong>Pad settings</strong>. It shows what every pad reads.
 Choose the pad, and raise with knobs 1 and 2 where it goes down and where it lets go.</p>
 <figure>
   <img loading="lazy" src="screens/pads.png" width="1280" height="480" alt="Pad settings: what each of the 16 pads reads, and its two levels">
 </figure>
-<h3 id="monitor">Monitor</h3>
-<p>How busy the bento is. If the sound crackles, look here: <strong>Late</strong> counts pieces of sound that weren't
-ready in time, <strong>Dropped</strong> sounds that were faded out to keep up, <strong>Card behind</strong>
-moments when the SD card was too slow.</p>
-<figure>
-  <img loading="lazy" src="screens/monitor.png" width="1280" height="480" alt="The Monitor tab while a song plays">
-</figure>
+<h3 id="bento">Bento</h3>
+<p>The battery, the card, the version, and how busy the bento is. If the sound crackles, look here:
+<strong>Late / dropped</strong> counts pieces of sound that weren't ready in time and sounds that were faded out to keep
+up, <strong>card behind</strong> moments when the SD card was too slow. ☰ has <a href="#microsd">microSD mode</a>.</p>
 </section>
 <section id="computer">
 <h2>With a computer</h2>
@@ -434,7 +436,7 @@ moments when the SD card was too slow.</p>
 <p>Connected by USB, the bento is also a sound card with eight channels at 48 kHz: the main mix, Out 1, Out 2 and
 Out 3, each in stereo. There is nothing to switch on. It was tried on Linux only.</p>
 <h3 id="microsd">microSD mode</h3>
-<p><strong>microSD mode</strong>, in the &#9776; menu of <a href="#system">System</a>, hands the SD card to the computer
+<p><strong>microSD mode</strong>, in the &#9776; menu of <a href="#bento">Bento</a>, hands the SD card to the computer
 as a USB drive. Unsaved changes are asked about first. Eject the drive on the computer before anything else, which also
 ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is slow: about 2 MB a second when writing.</p>
 </section>
@@ -444,7 +446,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
 <ul>
   <li>A USB controller plugged into the bento, or a keyboard on the MIDI in, plays the chosen track and records like the
   pads do. A drum kit's sounds are keys 36 and up. The sustain pedal, pitch bend, pressure and the mod wheel work.</li>
-  <li><strong>MPE</strong> controllers bend and shape each note on its own: switch it on from ☰ on Proj, System. What
+  <li><strong>MPE</strong> controllers bend and shape each note on its own: switch it on at Proj, Setup. What
   pressure and slide change is chosen for each track, with <strong>Pressure</strong> and <strong>Slide</strong> in ☰ on
   Tracks. The movements are recorded with the notes; <strong>Clear expression</strong> in ☰ on Seq takes them out.</li>
   <li>A MIDI clock that comes in is followed, with its Start and Stop.</li>
@@ -462,7 +464,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
 <ul>
   <li>Work that isn't saved is kept when you turn the bento off. Next time it asks whether to bring it back.</li>
   <li>Without a computer it turns itself off after 10 minutes with nothing pressed or playing.</li>
-  <li>With nothing touched for 2 minutes a screensaver shows, a box for each track, and after 5 minutes the screen goes dark. Any pad, button, knob or tap brings it back. Both times are set from ☰ on Proj, System.</li>
+  <li>With nothing touched for 2 minutes a screensaver shows, a box for each track, and after 5 minutes the screen goes dark. Any pad, button, knob or tap brings it back. Both times are set on Proj, Setup.</li>
   <li>If it ever restarts by itself, it stays on a plain screen that says why. Press <kbd>Play</kbd> to open the
   groovebox.</li>
 </ul>
@@ -474,7 +476,7 @@ ends the mode, or press <kbd>Left</kbd>. It was tried on Linux only, and it is s
   <li>Recording from the inputs.</li>
   <li>Loading a whole folder of samples as one instrument. <strong>Load folder</strong> only says so.</li>
   <li>Renaming, moving or deleting presets on the bento. Use a computer.</li>
-  <li>Pad touch and Velocity on System can be set but do nothing.</li>
+  <li>Touch and Velocity on Setup can be set but do nothing.</li>
 </ul>
 <p>Ideas and bugs are in the <a href="https://github.com/blablack/shokado-firmware/issues">issues on GitHub</a>.</p>
 </section>

@@ -6,7 +6,7 @@ use crate::engine::{DELAY_METER, MASTER_METER, REVERB_METER};
 use crate::modulation::sine;
 use crate::sidechain;
 use crate::ui::canvas::*;
-use crate::ui::draw::{draw_amount, name_face, Style, COLUMN};
+use crate::ui::draw::{name_face, Style, COLUMN};
 use crate::ui::*;
 
 impl Ui {
@@ -31,7 +31,9 @@ impl Ui {
         let row = match self.shown_row(tab) {
             0 => Rect::new(2, 42, 1276, 260),
             1 => Rect::new(2, 303, 1276, 34),
-            n => Rect::new(2, 44 + i32::from(n - 2) * 130, 1276, 128),
+            2 => Rect::new(2, 40, 1276, 166),
+            3 => Rect::new(2, 208, 1276, 119),
+            _ => Rect::new(2, 329, 1276, 109),
         };
         canvas.outline(row, 8, WHITE, 2);
     }
@@ -95,7 +97,8 @@ impl Ui {
         self.push_button(canvas, solo, ("Solo", Face::S22), style, tap);
     }
 
-    /// What one track sends to the reverb and the delay, and its fault.
+    /// What one track sends to the reverb and the delay, and its fault, each drawn as what
+    /// it does (#181).
     fn draw_shares(&mut self, canvas: &mut Canvas, studio: &Studio, number: usize) {
         let project = &*studio.project;
         let x = number as i32 * COLUMN + 4;
@@ -108,21 +111,23 @@ impl Ui {
         let name = self.track_name(project, number);
         canvas.text(chip, name.as_str(), Face::S22, INK, Align::Center);
         let rows = [
-            ("Reverb", project.sends.reverb[number]),
-            ("Delay", project.sends.delay[number]),
-            ("Fault", project.tracks[number].fault),
+            ("Reverb", project.sends.reverb[number], 40, 167),
+            ("Delay", project.sends.delay[number], 207, 121),
+            ("Fault", project.tracks[number].fault, 328, 108),
         ];
-        for (n, (label, value)) in rows.into_iter().enumerate() {
-            let rect = Rect::new(x + 8, 46 + n as i32 * 130, 136, 124);
-            canvas.round(rect, 6, SOFT);
-            let at = |down, high| Rect::new(rect.x + 8, rect.y + down, rect.wide - 16, high);
-            canvas.text(at(8, 24), label, Face::S19, DIM, Align::Left);
+        for (n, (label, value, y, high)) in rows.into_iter().enumerate() {
+            let at = Rect::new(x + 10, y + 4, 132, 24);
+            canvas.text(at, label, Face::S19, DIM, Align::Left);
             let shown = text(format_args!("{value}"));
-            canvas.text(at(40, 56), shown.as_str(), Face::B41, TEXT, Align::Center);
-            let bed = Rect::new(rect.x + 8, rect.y + 108, rect.wide - 16, 7);
-            draw_amount(canvas, bed, value, color);
-            self.area(rect, Tap::MixRow(n as u8 + 2));
+            canvas.text(at, shown.as_str(), Face::B26, TEXT, Align::Right);
+            if n > 0 {
+                canvas.fill(Rect::new(x + 8, y, 136, 1), TRACK_BED);
+            }
+            self.area(Rect::new(x, y, 152, high), Tap::MixRow(n as u8 + 2));
         }
+        draw_room(canvas, x + 76, project.sends.reverb[number], color);
+        draw_repeats(canvas, x, project.sends.delay[number], color);
+        draw_breaking(canvas, (x, number), project.tracks[number].fault, color);
     }
 
     /// Each track as a channel strip: the knobs of its high, mid and low.
@@ -187,6 +192,16 @@ impl Ui {
             // What the knob is set to, and beside it what is heard, left and right.
             let set = Rect::new(x + wide / 2 - 40, top, 36, high);
             meter(canvas, set, f32::from(level) / 100.0, color);
+            // The same handle as on a track's volume, to be dragged.
+            let cap = top + high - high * i32::from(level.min(100)) / 100;
+            canvas.round(Rect::new(set.x - 18, cap - 3, 60, 7), 3, WHITE);
+            let number = match heard {
+                REVERB_METER => 0,
+                DELAY_METER => 1,
+                _ => 2,
+            };
+            let finger = Rect::new(set.x - 42, top - 2, 84, high + 4);
+            self.area(finger, Tap::Level(number));
             for (side, level) in [12, 32].into_iter().zip(studio.engine.level(heard)) {
                 let bar = Rect::new(x + wide / 2 + side, top, 16, high);
                 meter(canvas, bar, shown_level(level), color);
@@ -361,5 +376,52 @@ fn draw_knob(canvas: &mut Canvas, rect: Rect, label: &str, value: i8, color: u16
     for out in (10..RADIUS - 3).step_by(3) {
         let (dot_x, dot_y) = place(value.into(), out);
         canvas.fill(Rect::new(dot_x - 2, dot_y - 2, 5, 5), WHITE);
+    }
+}
+
+/// The reverb: a room round the sound, with a ring for each fifth of the way up.
+fn draw_room(canvas: &mut Canvas, middle: i32, value: u8, color: u16) {
+    // The widest ring stays in its column and under the row's name.
+    const AT: i32 = 136;
+    let value = i32::from(value.min(100));
+    for ring in (1..=(value + 19) / 20).rev() {
+        let wide = 20 + ring * value * 21 / 100;
+        let high = 16 + ring * value * 22 / 100;
+        let rect = Rect::new(middle - wide / 2, AT - high / 2, wide, high);
+        let faded = shade(color, PANEL, (100 - (ring - 1) * 17) as u32);
+        canvas.outline(rect, wide.min(high) / 2, faded, 2);
+    }
+    canvas.round(Rect::new(middle - 9, AT - 9, 18, 18), 9, color);
+}
+
+/// The delay: the hit and its repeats, each as much weaker as less is sent.
+fn draw_repeats(canvas: &mut Canvas, x: i32, value: u8, color: u16) {
+    const FLOOR: i32 = 318;
+    const HIT: i32 = 72;
+    // In thousandths of the hit.
+    let mut level = 1000;
+    for repeat in 0..7 {
+        let (high, fill) = if repeat == 0 || level > 80 {
+            let faded = shade(color, PANEL, (level / 10).max(25) as u32);
+            ((HIT * level / 1000).max(4), faded)
+        } else {
+            (4, TRACK_BED)
+        };
+        let bar = Rect::new(x + 14 + repeat * 18, FLOOR - high, 12, high);
+        canvas.round(bar, 4, fill);
+        level = level * i32::from(value.min(100)) / 100;
+    }
+}
+
+/// The fault: a line in pieces, which jump further apart the more there is of it.
+fn draw_breaking(canvas: &mut Canvas, (x, track): (i32, usize), value: u8, color: u16) {
+    // Where each piece jumps to, in tenths of the most.
+    const JUMPS: [i32; 8] = [0, -10, 6, 10, -4, -9, 8, -2];
+    let value = i32::from(value.min(100));
+    let gap = 1 + value / 20;
+    for piece in 0..8 {
+        let jump = JUMPS[(piece + track) % JUMPS.len()] * value * 28 / 1000;
+        let rect = Rect::new(x + 12 + piece as i32 * 16, 392 + jump, 16 - gap, 12);
+        canvas.round(rect, 2, color);
     }
 }

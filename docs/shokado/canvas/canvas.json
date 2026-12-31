@@ -61,7 +61,7 @@
     "Mix2.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "Mixer: sends and master",
+      "title": "Mixer: sends",
       "w": 1280,
       "x": 1360,
       "y": 10000
@@ -173,7 +173,7 @@
     "Proj.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "Project",
+      "title": "Proj: Song",
       "w": 1280,
       "x": 0,
       "y": 8000
@@ -189,23 +189,15 @@
     "ProjLoad.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "Load a project",
+      "title": "Proj: Projects",
       "w": 1280,
       "x": 2720,
       "y": 8000
     },
-    "ProjLoadKnobs.dc.html": {
-      "h": 800,
-      "is_interactive": true,
-      "title": "Load a project, knob turned",
-      "w": 1280,
-      "x": 2720,
-      "y": 8880
-    },
     "ProjMenu.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "Project: menu",
+      "title": "Proj: Song, menu",
       "w": 1280,
       "x": 1360,
       "y": 8000
@@ -237,7 +229,7 @@
     "System.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "System settings",
+      "title": "Proj: Setup",
       "w": 1280,
       "x": 5440,
       "y": 8000
@@ -341,7 +333,7 @@
     "SystemMenu.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "System: menu",
+      "title": "Proj: Setup, menu",
       "w": 1280,
       "x": 5440,
       "y": 8880
@@ -373,7 +365,7 @@
     "Monitor.dc.html": {
       "h": 800,
       "is_interactive": true,
-      "title": "Monitor",
+      "title": "Proj: Bento",
       "w": 1280,
       "x": 8160,
       "y": 8000
@@ -425,14 +417,6 @@
       "w": 1280,
       "x": 9520,
       "y": 4880
-    },
-    "SystemAsk.dc.html": {
-      "h": 800,
-      "is_interactive": true,
-      "title": "System: USB dev mode?",
-      "w": 1280,
-      "x": 8160,
-      "y": 8880
     },
     "Ready.dc.html": {
       "h": 800,
@@ -521,6 +505,22 @@
       "w": 240,
       "x": 0,
       "y": 15760
+    },
+    "BentoMenu.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Proj: Bento, menu",
+      "w": 1280,
+      "x": 8160,
+      "y": 8880
+    },
+    "FxList.dc.html": {
+      "h": 800,
+      "is_interactive": true,
+      "title": "Effects: the list",
+      "w": 1280,
+      "x": 2720,
+      "y": 14000
     }
   },
   "order": [
@@ -551,7 +551,6 @@
     "ProjLoad.dc.html",
     "ProjAsk.dc.html",
     "System.dc.html",
-    "ProjLoadKnobs.dc.html",
     "Mix.dc.html",
     "Mix2.dc.html",
     "MixKnobs.dc.html",
@@ -578,9 +577,10 @@
     "WavetableKnobs.dc.html",
     "InstMenu.dc.html",
     "NewInstrument.dc.html",
-    "SystemAsk.dc.html",
     "Ready.dc.html",
-    "Lfo.dc.html"
+    "Lfo.dc.html",
+    "BentoMenu.dc.html",
+    "FxList.dc.html"
   ],
   "pages": [],
   "title": "Shokado design A"

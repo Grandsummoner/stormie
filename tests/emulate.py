@@ -1781,16 +1781,10 @@ def test_autostart():
 
 
 def test_dev_mode():
-    """From the System page into the dev mode, and the battery is looked at meanwhile."""
+    """Into the dev mode by the computer's command, and the battery is looked at meanwhile."""
 
     def session(b):
-        def tap(x, y):
-            b.touch_chip.touch((0, y, 1279 - x))
-            yield from wait_seconds(b, 0.2)
-            b.touch_chip.touch()
-            yield from wait_seconds(b, 0.3)
-
-        chip, audio = b.second_chip, b.audio_chip
+        audio = b.audio_chip
         b.sound = True
         while not audio.messages:
             yield
@@ -1799,17 +1793,8 @@ def test_dev_mode():
         audio.usb_limit = b"\x40\x01"
         yield from wait_seconds(b, 11)
         assert audio.usb_limit == USB_LIMIT, "the limit for USB isn't put back"
-        for _ in range(2):  # Proj, then its System page
-            chip.set(buttons=[7])
-            yield from wait_seconds(b, 0.05)
-            chip.set()
-            yield from wait_seconds(b, 0.5)
-        yield from tap(240, 404)
-        yield from tap(388, 276)  # Stay
-        yield from wait_seconds(b, 0.5)
-        assert bytes(b.uc.mem_read(DEV_MODE, 8)) == bytes(8), "it didn't ask"
-        yield from tap(240, 404)
-        yield from tap(640, 276)
+        yield from greet(b)
+        yield from send(b, b"devmode\n")
         yield from wait_seconds(b, 3)
         raise AssertionError("no restart")
 
@@ -2812,7 +2797,7 @@ def test_streaming():
         # A bar of what is played is recorded and saved as a WAV (#69): Proj, its menu,
         # Resample, Start, then Play.
         yield from answer("press proj", b"# press ok")
-        for spot in ("1252 460", "1090 402", "1200 413"):
+        for spot in ("1252 460", "1090 346", "1200 413"):
             yield from wait(0.3)
             yield from answer(f"tap {spot}", b"# tap ok")
         card.writable = True
@@ -2838,7 +2823,7 @@ def test_streaming():
         chip.set()
         yield from answer("press stop", b"# press ok")
         yield from answer("press proj", b"# press ok")
-        for spot in ("1252 460", "1090 402"):
+        for spot in ("1252 460", "1090 346"):
             yield from wait(0.3)
             yield from answer(f"tap {spot}", b"# tap ok")
         yield from wait(0.3)
@@ -3159,7 +3144,7 @@ def test_groove():
 
         def menu(row):
             yield from tap(1252, 460)
-            yield from tap(1090, 66 + row * 56)
+            yield from tap(1090, 122 + row * 56)
 
         yield from press(14)  # Stop
         yield from press(7)  # Proj
@@ -3167,10 +3152,10 @@ def test_groove():
         card.writable = True
         yield from tap(1252, 460)
         assert "saved /Projects/my SONG.shk" in (
-            yield from tapped(1090, 178, "# groove ok: saved")
+            yield from tapped(1090, 122, "# groove ok: saved")
         )
         yield from tap(1252, 460)
-        yield from tap(1090, 234)  # Save as a copy, which asks for a name
+        yield from tap(1090, 178)  # Save as a copy, which asks for a name
         yield from tapped(*done, "my SONG 1.shk")
         yield from wait(0.5)
         card.writable = False
@@ -3179,7 +3164,9 @@ def test_groove():
             card.blocks[2048 + n] for n in range(len(disk.data) // 512)
         )
         image.check()
-        yield from menu(0)  # New project
+        yield from press(7)  # its Projects tab
+        yield from wait(0.5)
+        yield from tap(1040, 410)  # New
         yield from wait(0.5)
         yield from press(2)  # Tracks
         start = len(audio.heard)
@@ -3188,26 +3175,26 @@ def test_groove():
         chip.set()
         yield from wait(0.2)
         assert not any(f[0] for f in audio.heard[start:]), "the new project isn't empty"
-        yield from press(7)
-        yield from menu(1)  # Load project
+        yield from press(7)  # Proj, which is on Song after New
+        yield from press(7)  # Projects
         yield from wait(0.5)
-        yield from tap(640, 87)  # the first in the list
+        yield from tap(640, 76)  # the first in the list
         card.writable = True  # it is the last project now, which the settings keep
         assert "3 samples, 0 missing" in (
-            yield from tapped(1200, 413, "# groove ok: opened")
+            yield from tapped(1200, 410, "# groove ok: opened")
         )
         card.writable = False
         yield from press(2)
         peak, _ = yield from hit(0, "velocity 127")
         assert abs(peak - 8000) < 2, peak
 
-        # Pad settings: System's menu, then a step of the first knob on pad 1. Leaving the
+        # Pad settings: Setup's menu, then a step of the first knob on pad 1. Leaving the
         # screen keeps them, with what was read from the card at the start.
-        yield from press(7)  # Proj
-        yield from press(7)  # System
+        for _ in range(3):  # Proj, then on to its Setup tab
+            yield from press(7)
         yield from wait(0.5)
         yield from tap(1252, 460)
-        yield from tap(1090, 290)  # Pad settings, above MPE and microSD mode
+        yield from tap(1090, 402)  # Pad settings
         chip.set(knobs=(-300, 0, 0, 0, 0, 0, 0, 0))
         yield from wait(0.05)
         card.writable = True
@@ -3660,7 +3647,7 @@ def test_card_mode():
         _, status = yield from disk_ask(b, transfer(0x2A, 0, 1), bytes(512))
         assert status == 1 and not card.written
 
-        for _ in range(2):  # Proj, then its System tab
+        for _ in range(4):  # Proj, then on to its Bento tab
             yield from ask(b"press proj", b"# press ok")
             yield from wait(0.3)
         yield from enter()
@@ -3690,7 +3677,7 @@ def test_card_mode():
         assert (yield from disk_ask(b, b"\0"))[1] == 1
         yield from wait(1)
 
-        for _ in range(2):
+        for _ in range(4):
             yield from ask(b"press proj", b"# press ok")
             yield from wait(0.3)
         yield from enter()
@@ -4052,7 +4039,7 @@ def test_start_up():
         assert "opened First" not in text, text
         yield from again("# groove ok: opened First.shk")
 
-        # "Save as template" in the Proj menu, then start with it: the System page.
+        # "Save as template" in the Proj menu, then start with it: the Setup tab.
         yield from press(7)  # Proj
         yield from wait(2.5)
         yield from tap(1252, 460)
@@ -4061,9 +4048,12 @@ def test_start_up():
         yield from told("# groove ok: saved /Shokado/template.json")
         b.touch_chip.touch()
         yield from wait(0.5)
-        yield from press(7)  # the System page
+        yield from press(7)  # Projects
+        yield from press(7)  # Setup
+        yield from press(8)  # Down: the knobs turn its bottom row
         yield from wait(0.5)
-        yield from tap(1190, 404)  # Template
+        chip.set(knobs=(0, 0, 0, 0, -300, 0, 0, 0))  # Start with: Template
+        yield from wait(0.5)
         chip.set(buttons=[2])  # Tracks, which keeps the settings
         yield from told("# groove ok: saved /Shokado/system.json")
         chip.set()
@@ -4086,7 +4076,7 @@ def test_start_up():
         yield from wait(0.5)
         card.writable = True
         yield from tap(1252, 460)
-        yield from tap(1090, 178)  # Save, which asks for a name
+        yield from tap(1090, 122)  # Save, which asks for a name
         yield from wait(0.5)
         b.touch_chip.touch((0, 433, 1279 - 1150))  # the keyboard's Save
         text = yield from told(".shk, ")

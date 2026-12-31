@@ -494,7 +494,7 @@ impl Session {
         self.draw_all();
     }
 
-    /// Where the first finger is. It takes a moment to ask.
+    /// Where the fingers are. It takes a moment to ask.
     pub fn touch(&mut self, time: &mut Millis) {
         let Some(touch) = &self.touch else {
             return;
@@ -525,9 +525,13 @@ impl Session {
             }
             // Another finger left on the screen doesn't take over.
             Some(id) => match points.iter().find(|point| point.finger == id) {
-                Some(point) => {
-                    let (x, y) = place(point);
+                Some(first) => {
+                    let (x, y) = place(first);
                     self.screens.touch_move(x, y, &mut studio);
+                    // Two fingers on a waveform zoom it (#182).
+                    let second = points.iter().find(|point| point.finger != id);
+                    let both = second.map(|second| [(x, y), place(second)]);
+                    self.screens.pinch(both, &studio);
                 }
                 None => self.screens.touch_up(&mut studio),
             },
@@ -724,7 +728,7 @@ impl Session {
             }
             // It ends the groovebox, so app.rs does it.
             // The app does these itself.
-            Request::DevMode | Request::CardMode => Ok(()),
+            Request::CardMode => Ok(()),
             Request::Preset(ask) => self.presets(ask, time, say),
             Request::Undo | Request::Redo => self.step_history(time, request == Request::Redo, say),
             Request::Make(kind) => self.make(kind, time, say),

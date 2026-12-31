@@ -153,8 +153,11 @@ impl Ui {
             Page::Inst if self.tab() == PRESETS_TAB => {
                 self.highlight(if up { -1 } else { 1 });
             }
-            Page::Proj if self.view == View::Load => {
+            Page::Proj if self.tab() == PROJECTS_TAB => {
                 self.pick_project(if up { -1 } else { 1 });
+            }
+            Page::Proj if self.tab() == SETUP_TAB && self.view == View::Project => {
+                self.setup_row = u8::from(!up);
             }
             Page::Tracks => {
                 let moved = self.move_half(up, studio.project);
@@ -384,6 +387,7 @@ impl Ui {
             self.held_used = true;
             self.tap(tap, (x, y), studio);
         }
+        self.grab_waveform((x, y), studio);
     }
 
     /// The finger on the screen moved.
@@ -392,6 +396,7 @@ impl Ui {
         self.drag_roll((x, y), studio);
         self.drag_fader(y, studio.project);
         self.draw_on_lane((x, y), studio);
+        self.drag_waveform(x, studio);
     }
 
     /// The finger is gone.
@@ -401,6 +406,7 @@ impl Ui {
         self.drop_stray_moves(studio);
         self.pencil = None;
         self.fader = None;
+        self.grab = None;
     }
 
     /// One shot, gate, loop and round again, for the chosen sound.
@@ -421,17 +427,27 @@ impl Ui {
         }
     }
 
+    /// The metronome on or off, at once. It is saved with the volumes, so that nothing is
+    /// written to the card while it plays.
+    fn switch_click(&mut self, studio: &mut Studio) {
+        self.extras.click.on = !self.extras.click.on;
+        studio.engine.set_click(self.extras.click);
+        self.volumes_turned = Some(self.now);
+    }
+
     fn tap(&mut self, tap: Tap, at: (i32, i32), studio: &mut Studio) {
         // Anything chosen, or a tap beside it, closes the menu.
         self.menu_open = tap == Tap::Menu && !self.menu_open;
         match tap {
             Tap::Menu | Tap::Nothing => {}
+            Tap::Click => self.switch_click(studio),
             Tap::Tab(tab) => (self.tabs[self.page as usize], self.view) = (tab, View::Project),
             Tap::Track(track) => self.tap_track(usize::from(track)),
             Tap::Split => self.toggle_split(),
             Tap::Mute(track) => self.toggle_mute(usize::from(track), studio.project),
             Tap::Solo(track) => self.toggle_solo(usize::from(track), studio.project),
             Tap::MixRow(row) => self.take_fader(row, at, studio.project),
+            Tap::Level(number) => self.take_level(number, at, studio.project),
             Tap::Slot(slot) => self.chosen[self.track] = slot,
             Tap::Voicing(voicing) => studio.project.tracks[self.track].voicing = voicing,
             Tap::Filter(kind) => self.choose_filter(kind, studio.project),
@@ -517,7 +533,7 @@ impl Ui {
             | Tap::OtherName
             | Tap::RenameTrack => self.tap_keyboard(tap, studio.project),
             Tap::SeqView | Tap::LaneRow(_) => self.tap_lanes(tap),
-            Tap::Mpe | Tap::Touch(_) | Tap::ClearMoves => self.tap_touch(tap, studio),
+            Tap::Touch(_) | Tap::ClearMoves => self.tap_touch(tap, studio),
             Tap::Choose(strength) => self.answer(strength, studio),
             _ => self.tap_project(tap),
         }
@@ -527,6 +543,8 @@ impl Ui {
     fn choose_slice(&mut self, x: i32, studio: &Studio) {
         let track = &studio.project.tracks[self.track];
         let at = self.moment_at(x, studio);
+        // A zoomed waveform doesn't jump to the slice that was tapped.
+        self.hold_view(studio);
         let slices = &track.slots[..slices::count(track)];
         let found = slices.iter().rposition(|slice| slice.start <= at);
         self.chosen[self.track] = found.unwrap_or(0) as u8;
@@ -535,7 +553,7 @@ impl Ui {
     /// Ask for another instrument on the track, made out of what is there.
     fn make(&mut self, kind: u8, project: &Project) {
         let slot = &project.tracks[self.track].slots[usize::from(self.chosen[self.track])];
-        if kind != WAVETABLE && !is_synth(kind) && slot.sample == 0 {
+        if kind != WAVETABLE && slot.sample == 0 {
             self.say("There is no sample here");
         } else {
             (self.request, self.tabs[Page::Inst as usize]) = (Some(Request::Make(kind)), 0);
@@ -651,11 +669,7 @@ impl Ui {
         let mut new = project.inserts[self.effect_slot()][self.insert];
         match tap {
             Tap::ChangeEffect(_) => {
-                new = effects::chosen(effects::after(new.kind));
-                // What there is no time for is passed over (#48). None always fits.
-                while !self.put_insert(new, project) {
-                    new = effects::chosen(effects::after(new.kind));
-                }
+                self.question = Some(Question::Effect);
                 return;
             }
             Tap::ToggleEffect(_) => new.on = !new.on,
@@ -688,16 +702,22 @@ impl Ui {
         if self.changed {
             self.view = View::Ask(next);
         } else {
-            (self.view, self.request) = (View::Project, Some(next));
+            self.go_on(next);
         }
+    }
+
+    /// Do what was waiting behind the question about unsaved changes. Another project
+    /// shows itself on Song.
+    fn go_on(&mut self, next: Request) {
+        if matches!(next, Request::Open(_) | Request::New) {
+            (self.tabs[Page::Proj as usize], self.projects_shown) = (0, false);
+        }
+        (self.view, self.request) = (View::Project, Some(next));
     }
 
     fn tap_project(&mut self, tap: Tap) {
         match tap {
             Tap::Project(n) => self.project_at = usize::from(n),
-            Tap::ShowLoad => {
-                (self.view, self.request) = (View::Load, Some(Request::Projects));
-            }
             Tap::Load if self.project_count > 0 => self.leave_for(Request::Open(self.project_at)),
             Tap::Delete if self.project_count > 0 => {
                 self.asking = Some(Request::Delete(self.project_at));
@@ -731,28 +751,17 @@ impl Ui {
                 let View::Ask(next) = self.view else {
                     return;
                 };
-                self.view = View::Project;
-                if tap == Tap::Discard {
-                    self.request = Some(next);
-                } else {
+                self.go_on(next);
+                if tap == Tap::SaveFirst {
                     (self.request, self.then) = (Some(Request::Save), Some(next));
                 }
             }
             Tap::SaveTemplate => self.request = Some(Request::SaveTemplate),
-            Tap::RecordAs(played) => {
-                self.extras.as_played = played;
-                self.system_changed = true;
-            }
-            Tap::StartWith(with) => {
-                self.extras.start = with;
-                self.system_changed = true;
-            }
+            Tap::SetupRow(row) => self.setup_row = row,
             Tap::Recover => (self.recovery, self.request) = (None, Some(Request::Recover)),
             Tap::ForgetRecovery => {
                 (self.recovery, self.request) = (None, Some(Request::ForgetRecovery));
             }
-            Tap::Stock => self.asking = Some(Request::BackToStock),
-            Tap::DevMode => self.asking = Some(Request::DevMode),
             Tap::Card => self.leave_for(Request::CardMode),
             Tap::Read => self.missing = None,
             Tap::Answer(yes) => {
@@ -775,11 +784,24 @@ impl Ui {
     }
 }
 
-/// What a finger holds on the Mixer: a track's volume, or one of the bands of its EQ.
+/// What a finger holds on the Mixer.
+#[derive(Debug, Clone, Copy)]
+enum Held {
+    /// The volume of a track.
+    Volume(usize),
+    /// A band of a track's EQ.
+    Band(usize, usize),
+    /// What a track sends to the reverb or the delay, or its fault: the row of the Sends tab.
+    Share(usize, u8),
+    /// What a send gives back, its place in [`Sends::returns`].
+    Return(usize),
+    /// How loud the headphones are.
+    Master,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Fader {
-    track: usize,
-    band: Option<usize>,
+    held: Held,
     /// Where the finger went down, and what the setting was then.
     from: (i32, i32),
 }
@@ -789,18 +811,37 @@ impl Ui {
     fn take_fader(&mut self, row: u8, (x, y): (i32, i32), project: &Project) {
         self.mix_row = row;
         let track = (x / crate::ui::draw::COLUMN).clamp(0, TRACKS as i32 - 1) as usize;
-        let band = match (self.shown_tab(project), row) {
-            (0, 0) => None,
-            (EQ_TAB, 5..=7) => Some(usize::from(row - 5)),
+        let held = match (self.shown_tab(project), row) {
+            (0, 0) => Held::Volume(track),
+            (EQ_TAB, 5..=7) => Held::Band(track, usize::from(row - 5)),
+            (SENDS_TAB, 2..=4) => Held::Share(track, row),
             _ => return,
         };
-        let value = band.map_or_else(
-            || i32::from(project.tracks[track].volume),
-            |band| i32::from(project.sends.eq[track][band]),
-        );
+        self.take(held, y, project);
+    }
+
+    /// Take hold of a level of the Master tab.
+    fn take_level(&mut self, number: u8, (_, y): (i32, i32), project: &Project) {
+        let held = match number {
+            0 => Held::Return(0),
+            1 => Held::Return(3),
+            _ => Held::Master,
+        };
+        self.take(held, y, project);
+    }
+
+    fn take(&mut self, held: Held, y: i32, project: &Project) {
+        let value = match held {
+            Held::Volume(track) => i32::from(project.tracks[track].volume),
+            Held::Band(track, band) => i32::from(project.sends.eq[track][band]),
+            Held::Share(track, 2) => i32::from(project.sends.reverb[track]),
+            Held::Share(track, 3) => i32::from(project.sends.delay[track]),
+            Held::Share(track, _) => i32::from(project.tracks[track].fault),
+            Held::Return(place) => i32::from(project.sends.returns[place]),
+            Held::Master => i32::from(self.extras.master),
+        };
         self.fader = Some(Fader {
-            track,
-            band,
+            held,
             from: (y, value),
         });
     }
@@ -808,18 +849,39 @@ impl Ui {
     /// Up is more. It moves from where it was, so a touch alone changes nothing.
     fn drag_fader(&mut self, y: i32, project: &mut Project) {
         let Some(Fader {
-            track,
-            band,
+            held,
             from: (from_y, value),
         }) = self.fader
         else {
             return;
         };
         let up = from_y - y;
-        match band {
+        // How far up `value` of 0 to `most` is after this much of a drag of `long` pixels.
+        let moved = |most: i32, long: i32| (value + up * most / long).clamp(0, most) as u8;
+        match held {
             // The fader is 250 pixels long.
-            None => project.tracks[track].volume = (value + up * 200 / 250).clamp(0, 200) as u8,
-            Some(band) => project.sends.eq[track][band] = (value + up).clamp(-100, 100) as i8,
+            Held::Volume(track) => project.tracks[track].volume = moved(200, 250),
+            Held::Band(track, band) => {
+                project.sends.eq[track][band] = (value + up).clamp(-100, 100) as i8;
+            }
+            Held::Share(track, row) => {
+                // All of the way is about as far as two rows are high.
+                let share = moved(100, 250);
+                match row {
+                    2 => project.sends.reverb[track] = share,
+                    3 => project.sends.delay[track] = share,
+                    _ => project.tracks[track].fault = share,
+                }
+            }
+            // As long as their meters are.
+            Held::Return(place) => project.sends.returns[place] = moved(100, 360),
+            Held::Master => {
+                let master = moved(100, 312);
+                if master != self.extras.master {
+                    self.extras.master = master;
+                    self.volumes_turned = Some(self.now);
+                }
+            }
         }
     }
 }

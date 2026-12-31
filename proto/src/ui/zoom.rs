@@ -14,6 +14,8 @@ pub(super) enum Point {
     End,
     LoopStart,
     LoopEnd,
+    /// Where fingers on the waveform left it (#182).
+    Held,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -22,13 +24,31 @@ pub(super) struct Zoom {
     /// The track and sample that were zoomed. Any other is shown whole.
     of: (u8, u16),
     around: Point,
+    /// The moment in the middle, if the fingers left it there.
+    middle: u32,
 }
+
+/// Fingers on the waveform (#182): the moment of the sample under them, and the column it
+/// was at when they took hold.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Grab {
+    moment: u32,
+    from: i32,
+    /// How far apart two fingers were at the last step of the zoom, or 0 for one.
+    apart: i32,
+}
+
+/// Fingers closer than this count as this far apart.
+const NEAREST: i32 = 60;
+/// One finger takes hold of the waveform once it moved this far.
+const SLACK: i32 = 12;
 
 impl Zoom {
     pub(super) const NONE: Self = Self {
         level: 0,
         of: (0, 0),
         around: Point::Start,
+        middle: 0,
     };
 }
 
@@ -72,6 +92,7 @@ impl Ui {
             Point::LoopEnd if looped => slot.loop_to,
             Point::LoopStart => slot.start,
             Point::LoopEnd => end,
+            Point::Held => self.zoom.middle,
         };
         View {
             from: middle.saturating_sub(len / 2).min(frames - len),
@@ -97,5 +118,109 @@ impl Ui {
     /// A point of the sound is being turned: the waveform stays there.
     pub(super) fn zoom_around(&mut self, point: Point) {
         self.zoom.around = point;
+    }
+
+    /// Whether a finger here is on the waveform, with nothing lying over it.
+    fn on_waveform(&self, (x, y): (i32, i32), project: &Project) -> bool {
+        let track = &project.tracks[self.track];
+        let rows = match track.kind {
+            DRUMS => 52..268,
+            SAMPLER => 56..396,
+            _ => return false,
+        };
+        let sample = track.slots[usize::from(self.chosen[self.track])].sample;
+        let covered = self.menu_open
+            || self.question.is_some()
+            || self.naming.is_some()
+            || self.asking.is_some()
+            || self.missing.is_some();
+        self.page == Page::Inst
+            && self.shown_tab(project) == 0
+            && !covered
+            && sample != 0
+            && (0..WIDTH as i32).contains(&x)
+            && rows.contains(&y)
+    }
+
+    /// Leave the waveform so that this moment is under this column.
+    fn hold_at(&mut self, moment: u32, x: i32, studio: &Studio) {
+        let (left, span) = if studio.project.tracks[self.track].kind == DRUMS {
+            (20, 1240)
+        } else {
+            (16, 1248)
+        };
+        let len = self.view_of(studio).len;
+        let before = (x - left).clamp(0, span) as u64 * u64::from(len) / span as u64;
+        let from = moment.saturating_sub(before as u32);
+        self.zoom.around = Point::Held;
+        self.zoom.middle = from + len / 2;
+        self.zoom.of = self.zoom_key(studio.project);
+    }
+
+    /// Keep what is shown where it is, when a tap would move it.
+    pub(super) fn hold_view(&mut self, studio: &Studio) {
+        if self.zoom_level(studio.project) > 0 {
+            let view = self.view_of(studio);
+            self.zoom.around = Point::Held;
+            self.zoom.middle = view.from + view.len / 2;
+        }
+    }
+
+    /// One finger landed: on a zoomed waveform it may move along the sample.
+    pub(super) fn grab_waveform(&mut self, at: (i32, i32), studio: &Studio) {
+        let zoomed = self.zoom_level(studio.project) > 0;
+        self.grab = (zoomed && self.on_waveform(at, studio.project)).then(|| Grab {
+            moment: self.moment_at(at.0, studio),
+            from: at.0,
+            apart: 0,
+        });
+    }
+
+    /// The finger moved along the waveform: what it holds goes with it.
+    pub(super) fn drag_waveform(&mut self, x: i32, studio: &Studio) {
+        let Some(grab) = self.grab.filter(|grab| grab.apart == 0) else {
+            return;
+        };
+        if (x - grab.from).abs() > SLACK {
+            // From here on it follows however little it moves.
+            self.grab = Some(Grab {
+                from: -(WIDTH as i32),
+                ..grab
+            });
+            self.hold_at(grab.moment, x, studio);
+        }
+    }
+
+    /// Two fingers on the screen, or not any more. Spread on the waveform they zoom in,
+    /// pinched they zoom out, and what is between them stays there.
+    pub fn pinch(&mut self, fingers: Option<[(i32, i32); 2]>, studio: &Studio) {
+        let Some([one, other]) = fingers else {
+            // The finger that stays doesn't take hold again.
+            self.grab = self.grab.filter(|grab| grab.apart == 0);
+            return;
+        };
+        let on = |finger| self.on_waveform(finger, studio.project);
+        let middle = (one.0 + other.0) / 2;
+        let apart = (one.0 - other.0)
+            .abs()
+            .max((one.1 - other.1).abs())
+            .max(NEAREST);
+        let held = self.grab.filter(|grab| grab.apart > 0);
+        let Some(mut grab) = held else {
+            self.grab = (on(one) && on(other)).then(|| Grab {
+                moment: self.moment_at(middle, studio),
+                from: middle,
+                apart,
+            });
+            return;
+        };
+        // Each step shows half or twice as much, after half as far apart again.
+        let closer = apart * 2 >= grab.apart * 3;
+        if closer || apart * 3 <= grab.apart * 2 {
+            self.zoom_by(closer, studio);
+            grab.apart = apart;
+            self.grab = Some(grab);
+        }
+        self.hold_at(grab.moment, middle, studio);
     }
 }

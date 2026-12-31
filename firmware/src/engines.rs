@@ -125,12 +125,6 @@ impl Session {
         }
         let start = time.now();
         let track = self.screens.track();
-        if kind == RINGS {
-            self.engine.cut();
-            self.project.tracks[track].make_resonator();
-            self.loaded(track, 0, say);
-            return Ok(());
-        }
         let slot = self.project.tracks[track].slots[self.screens.chosen_sound()];
         if slot.sample == 0 {
             return Err("There is no sample here");

@@ -188,15 +188,10 @@ pub fn knobs(kind: u8) -> [Knob; 4] {
     }
 }
 
-/// The effect that "Change effect" goes to after this one.
-pub fn after(kind: u8) -> u8 {
-    let next = (kind + 1) % NAMES.len() as u8;
-    if next == REVERB {
-        next + 1
-    } else {
-        next
-    }
-}
+/// What an insert can be, in the order of the list to choose from.
+pub const OFFERED: [u8; 9] = [
+    NONE, DRIVE, DELAY, FILTER, CHORUS, COMPRESSOR, CRUSHER, TAPE, DRUM,
+];
 
 /// An effect of this kind, on, with its knobs where they start.
 pub fn chosen(kind: u8) -> Insert {

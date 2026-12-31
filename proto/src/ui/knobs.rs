@@ -9,6 +9,7 @@ use crate::effects::{self, Time};
 use crate::engine::SampleInfo;
 use crate::instrument::*;
 use crate::system::{self, PadLevels};
+use crate::system::{START_EMPTY, START_TEMPLATE};
 use crate::transition::LENGTHS;
 use crate::{granular, rings, slices, stretch, wavetable, when};
 
@@ -125,6 +126,11 @@ pub(super) enum Setting {
     ClickLevel,
     CountIn,
     ClickOut,
+    Saver,
+    ScreenOff,
+    Mpe,
+    NotesLand,
+    StartWith,
 }
 
 /// What a knob's box says: its name, its value, and how full its bar is in percent.
@@ -373,12 +379,15 @@ impl Ui {
         use Setting::*;
         let row = |of: &[Setting]| core::array::from_fn(|n| of.get(n).copied().unwrap_or(Nothing));
         match self.view {
-            View::Project if self.tab() == SYSTEM_TAB => row(&[
-                Brightness, PadLights, PadTouch, Curve, NewKey, ClickLevel, CountIn, ClickOut,
-            ]),
-            View::Project if self.tab() == MONITOR_TAB => row(&[]),
-            View::Project => row(&[Tempo, Swing, Root, Scale, Nothing, Nothing, Nothing, Master]),
-            View::Load => row(&[Choice]),
+            View::Project => match self.tab() {
+                PROJECTS_TAB => row(&[Choice]),
+                SETUP_TAB if self.setup_row == 0 => row(&[
+                    Brightness, Saver, ScreenOff, PadLights, PadTouch, Curve, Mpe,
+                ]),
+                SETUP_TAB => row(&[ClickLevel, CountIn, ClickOut, NotesLand, StartWith, NewKey]),
+                BENTO_TAB => row(&[]),
+                _ => row(&[Tempo, Swing, Root, Scale]),
+            },
             View::Pads => row(&[PadPress, PadRelease]),
             View::Resample | View::Ask(_) => row(&[]),
         }
@@ -413,7 +422,7 @@ impl Ui {
                 ENVELOPE_TAB | FILTER_TAB | PLAY_TAB | MOD_TAB | LFO_TAB
             ))
             || self.page == Page::Scene
-            || (self.page == Page::Proj && self.view != View::Load)
+            || self.page == Page::Proj
     }
 
     /// A knob turned by this many steps. Where the page doesn't show what the knobs do,
@@ -467,6 +476,7 @@ impl Ui {
             }
             NewKey | PadLights | PadTouch | Curve => self.turn_choice(setting, steps),
             ClickLevel | CountIn | ClickOut => self.turn_click(setting, steps),
+            Saver | ScreenOff | Mpe | NotesLand | StartWith => self.turn_setup(setting, steps),
             Choice => self.pick_project(steps as isize),
             Folder => self.browse(steps as isize),
             InFolder => self.highlight(steps as isize),
@@ -604,13 +614,37 @@ impl Ui {
     fn turn_click(&mut self, setting: Setting, steps: i32) {
         let click = &mut self.extras.click;
         let before = *click;
-        let (value, by, most) = match setting {
-            Setting::ClickLevel => (&mut click.level, 5, 100),
-            Setting::CountIn => (&mut click.count_in, 1, click::MOST_BARS.into()),
-            _ => (&mut click.output, 1, click::OUTPUTS.into()),
+        let (value, by, least, most) = match setting {
+            Setting::ClickLevel => (&mut click.level, 5, click::QUIETEST.into(), 100),
+            Setting::CountIn => (&mut click.count_in, 1, 0, click::MOST_BARS.into()),
+            _ => (&mut click.output, 1, 0, click::OUTPUTS.into()),
         };
-        *value = turned((*value).into(), steps, by, 0, most) as u8;
+        *value = turned((*value).into(), steps, by, least, most) as u8;
         self.system_changed |= *click != before;
+    }
+
+    fn turn_setup(&mut self, setting: Setting, steps: i32) {
+        let extras = &mut self.extras;
+        let before = (extras.saver_after, extras.off_after, extras.start);
+        let switches = (extras.mpe, extras.as_played);
+        let minutes = |set: u8| {
+            let at = saver::AFTER.iter().position(|&of| of == set).unwrap_or(0);
+            let last = saver::AFTER.len() as i32 - 1;
+            saver::AFTER[turned(at as i32, steps, 1, 0, last) as usize]
+        };
+        let switch = |on: bool| turned(i32::from(on), steps, 1, 0, 1) != 0;
+        match setting {
+            Setting::Saver => extras.saver_after = minutes(extras.saver_after),
+            Setting::ScreenOff => extras.off_after = minutes(extras.off_after),
+            Setting::Mpe => extras.mpe = switch(extras.mpe),
+            Setting::NotesLand => extras.as_played = switch(extras.as_played),
+            _ => {
+                let most = START_TEMPLATE.into();
+                extras.start = turned(extras.start.into(), steps, 1, 0, most) as u8;
+            }
+        }
+        self.system_changed |= before != (extras.saver_after, extras.off_after, extras.start)
+            || switches != (extras.mpe, extras.as_played);
     }
 
     /// By bars. Playing jumps there at once, stopped Play starts there.
@@ -885,10 +919,9 @@ impl Ui {
             }
             Brightness => percent("Screen", self.extras.brightness),
             Output(_) | Return(_) | Shimmer | SceneWhen | SceneWith | SceneOver | SceneKeeps(_)
-            | Root | Scale | ClickLevel | CountIn | ClickOut | NewKey | PadLights | PadTouch
-            | PadPress | PadRelease | Curve | Choice | Folder | InFolder => {
-                self.show_other(setting, project)
-            }
+            | Root | Scale | ClickLevel | CountIn | ClickOut | Saver | ScreenOff | Mpe
+            | NotesLand | StartWith | NewKey | PadLights | PadTouch | PadPress | PadRelease
+            | Curve | Choice | Folder | InFolder => self.show_other(setting, project),
             ChordType | Inversion | Strum | ArpMode | ArpRate | ArpOctaves | ArpGate => {
                 self.show_play(setting, project)
             }
@@ -1175,10 +1208,7 @@ impl Ui {
                 )
             }
             Setting::PadLights => percent("Pad lights", extras.pads[0]),
-            Setting::ClickLevel => match extras.click.level {
-                0 => ("Click", text(format_args!("Off")), 0),
-                level => percent("Click", level),
-            },
+            Setting::ClickLevel => percent("Click volume", extras.click.level),
             Setting::CountIn => {
                 let bars = extras.click.count_in;
                 let value = match bars {
@@ -1196,8 +1226,33 @@ impl Ui {
                 };
                 ("Click on", value, output * 33)
             }
-            Setting::PadTouch => percent("Pad touch", extras.pads[1]),
-            _ => percent("Velocity curve", extras.pads[2]),
+            Setting::PadTouch => percent("Touch", extras.pads[1]),
+            Setting::Saver => show_minutes("Screensaver", extras.saver_after),
+            Setting::ScreenOff => show_minutes("Screen off", extras.off_after),
+            Setting::Mpe => {
+                let value = if extras.mpe { "On" } else { "Off" };
+                let amount = u8::from(extras.mpe) * 100;
+                ("MPE", text(format_args!("{value}")), amount)
+            }
+            Setting::NotesLand => {
+                let value = if extras.as_played {
+                    "As played"
+                } else {
+                    "On 1/16"
+                };
+                let amount = u8::from(extras.as_played) * 100;
+                ("Notes land", text(format_args!("{value}")), amount)
+            }
+            Setting::StartWith => {
+                let value = match extras.start {
+                    START_EMPTY => "Empty",
+                    START_TEMPLATE => "Template",
+                    _ => "Last",
+                };
+                let amount = extras.start * 50;
+                ("Start with", text(format_args!("{value}")), amount)
+            }
+            _ => percent("Velocity", extras.pads[2]),
         }
     }
 
@@ -1389,6 +1444,19 @@ fn effect(insert: Insert, n: usize) -> (&'static str, Text, u8) {
         _ => text(format_args!("{value} %")),
     };
     (knob.name, shown, amount)
+}
+
+/// One of [`saver::AFTER`], 0 being never.
+fn show_minutes(name: &'static str, minutes: u8) -> (&'static str, Text, u8) {
+    let at = saver::AFTER
+        .iter()
+        .position(|&of| of == minutes)
+        .unwrap_or(0);
+    let value = match minutes {
+        0 => text(format_args!("Never")),
+        minutes => text(format_args!("{minutes} min")),
+    };
+    (name, value, (at * 100 / (saver::AFTER.len() - 1)) as u8)
 }
 
 fn percent(name: &'static str, value: u8) -> (&'static str, Text, u8) {

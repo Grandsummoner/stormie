@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Talk to Shokado over USB. Needs only Python, on Linux.
 
-  tools/shokado.py hello | info | reboot
+  tools/shokado.py hello | info | reboot | devmode
   tools/shokado.py charger         the battery charger's registers, only read
   tools/shokado.py m4 [start]      what the second core does, or start our program on it
   tools/shokado.py screen          start the screen
@@ -507,7 +507,7 @@ def second(port, path):
 
 def main():
     args = sys.argv[1:]
-    simple, with_value = ("hello", "info", "reboot", "charger", "screen", "memory", "card", "loopback"), ("color", "light")
+    simple, with_value = ("hello", "info", "reboot", "charger", "screen", "memory", "card", "loopback", "devmode"), ("color", "light")
     watched = ("touch", "controls")
     good = args and (
         (args[0] in simple and len(args) == 1)
@@ -539,8 +539,8 @@ def main():
         load(port, Path(args[1]) if len(args) == 2 else image.out_dir() / "memory.bin")
     elif args[0] == "charger":
         charger(port)
-    elif args[0] == "reboot":
-        port.send("reboot")
+    elif args[0] in ("reboot", "devmode"):
+        port.send(args[0])
         print("\n".join(replies(port)))
     elif args[0] in watched:
         watch(port, args[0], int(args[1]) if len(args) == 2 else 30)

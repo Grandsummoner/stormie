@@ -206,7 +206,7 @@ fn serve(time: &mut clock::Millis, app: &mut App, report: &Report) -> ! {
         if open {
             output.send(&mut serial);
         }
-        pc.act(app, time, now);
+        pc.act(app, time, output, now);
         watchdog::feed();
     }
 }
@@ -254,6 +254,7 @@ struct Pc {
     /// When to start the loaded build, and when to restart.
     start_at: Option<u32>,
     reboot_at: Option<u32>,
+    dev_mode_at: Option<u32>,
 }
 
 impl Pc {
@@ -264,6 +265,7 @@ impl Pc {
             put: None,
             start_at: None,
             reboot_at: None,
+            dev_mode_at: None,
         }
     }
 
@@ -302,6 +304,13 @@ impl Pc {
                 Some(Command::Reboot) => {
                     output.text("# restarting\r\n");
                     self.reboot_at = Some(now.wrapping_add(200));
+                }
+                Some(Command::DevMode) if app.is_off() || app.in_card_mode() => {
+                    output.text("# not while off or in microSD mode\r\n");
+                }
+                Some(Command::DevMode) => {
+                    output.text("# restarting into the USB dev mode\r\n");
+                    self.dev_mode_at = Some(now.wrapping_add(200));
                 }
                 Some(Command::Put { .. }) if app.is_off() => {
                     put_failed(output, "off, hold the power button");
@@ -388,7 +397,7 @@ impl Pc {
     }
 
     /// Start the loaded build or restart, once it is time.
-    fn act(&mut self, app: &mut App, time: &mut clock::Millis, now: u32) {
+    fn act(&mut self, app: &mut App, time: &mut clock::Millis, output: &mut Output, now: u32) {
         let due = |at: Option<u32>| at.is_some_and(|at| now.wrapping_sub(at) as i32 >= 0);
         if due(self.start_at) {
             if let Some(load) = &self.load {
@@ -397,6 +406,11 @@ impl Pc {
                 app.wake(time);
                 load.start(time);
             }
+        }
+        if due(self.dev_mode_at) {
+            // Once only: it stays on if unsaved work couldn't be kept.
+            self.dev_mode_at = None;
+            app.restart_into_dev_mode(time, output);
         }
         if due(self.reboot_at) {
             sound::stop(time); // or it stays awake in the base

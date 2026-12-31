@@ -40,31 +40,6 @@ impl Ui {
         }
     }
 
-    /// The choices of [`AFTER`], with the one that is set in white.
-    pub(super) fn draw_saver_question(&mut self, canvas: &mut Canvas, question: Question) {
-        let (title, set) = match question {
-            Question::Saver => ("Screensaver after", self.extras.saver_after),
-            _ => ("Screen off after", self.extras.off_after),
-        };
-        let line = "With nothing touched. Playing doesn't count, and any touch wakes it.";
-        let names = ["Never", "1 min", "2 min", "5 min", "10 min", "30 min"];
-        let choices: [(&str, Tap); 7] = core::array::from_fn(|n| match names.get(n) {
-            Some(&name) => (name, Tap::Choose(n as u8)),
-            None => ("Cancel", Tap::Dismiss),
-        });
-        let white = AFTER.iter().position(|&minutes| minutes == set);
-        self.draw_choices(canvas, title, line, &choices, white);
-    }
-
-    pub(super) fn set_saver(&mut self, question: Question, choice: u8) {
-        let minutes = AFTER[usize::from(choice).min(AFTER.len() - 1)];
-        match question {
-            Question::Saver => self.extras.saver_after = minutes,
-            _ => self.extras.off_after = minutes,
-        }
-        self.system_changed = true;
-    }
-
     /// Eight boxes, one for each track, laid out like the pads of two rows.
     #[inline(never)] // its own frame: drawing is deep in the stack
     pub(super) fn draw_saver(&self, canvas: &mut Canvas, studio: &Studio) {

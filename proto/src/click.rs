@@ -1,10 +1,12 @@
 //! The metronome's click, and how it is set.
 
-/// What Proj, System sets. Kept in `system.json`.
+/// What Proj sets, on Song and on Setup. Kept in `system.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
-    /// Percent. 0 is no metronome.
+    /// Percent, at least [`QUIETEST`].
     pub level: u8,
+    /// The metronome clicks. A count-in clicks without this too.
+    pub on: bool,
     /// Bars counted before recording starts: 0 to [`MOST_BARS`].
     pub count_in: u8,
     /// 0 is the headphones, 1 to 3 are Out 1 to 3.
@@ -13,29 +15,28 @@ pub struct Settings {
 
 pub const MOST_BARS: u8 = 2;
 pub const OUTPUTS: u8 = 3;
-/// What a count-in clicks at while the metronome is off.
-const COUNT_IN_LEVEL: u8 = 50;
+/// How loud the click is until it is set, and the range of that.
+const USUAL_LEVEL: u8 = 50;
+pub const QUIETEST: u8 = 5;
 
 impl Settings {
     pub const DEFAULT: Self = Self {
-        level: 0,
+        level: USUAL_LEVEL,
+        on: false,
         count_in: 0,
         output: 0,
     };
 
-    /// Within the ranges.
+    /// Within the ranges. A level of 0 is no metronome, as files from before say it.
     pub fn new(level: u8, count_in: u8, output: u8) -> Self {
         Self {
-            level: level.min(100),
+            level: match level {
+                0 => USUAL_LEVEL,
+                level => level.clamp(QUIETEST, 100),
+            },
+            on: level > 0,
             count_in: count_in.min(MOST_BARS),
             output: output.min(OUTPUTS),
-        }
-    }
-
-    pub fn count_in_level(&self) -> u8 {
-        match self.level {
-            0 => COUNT_IN_LEVEL,
-            level => level,
         }
     }
 }

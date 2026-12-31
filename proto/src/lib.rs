@@ -117,6 +117,8 @@ pub enum Command {
     Info,
     Dump,
     Reboot,
+    /// Restart into the ready screen, where a PC can load builds over USB.
+    DevMode,
     Load {
         len: u32,
         crc: u32,
@@ -228,6 +230,7 @@ impl LineParser {
             b"info" => Some(Command::Info),
             b"dump" => Some(Command::Dump),
             b"reboot" => Some(Command::Reboot),
+            b"devmode" => Some(Command::DevMode),
             b"screen" => Some(Command::Screen),
             b"charger" => Some(Command::Charger),
             b"loopback" => Some(Command::Loopback),
@@ -684,6 +687,7 @@ mod tests {
     #[test]
     fn screen_commands() {
         assert_eq!(parse(b"screen\n"), [Command::Screen]);
+        assert_eq!(parse(b"devmode\n"), [Command::DevMode]);
         assert_eq!(parse(b"touch\n"), [Command::Touch]);
         assert_eq!(parse(b"controls\n"), [Command::Controls]);
         assert_eq!(parse(b"memory 128\n"), [Command::Memory(128)]);

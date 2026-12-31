@@ -317,7 +317,7 @@ impl App {
 
     /// Restart into the flashed build, which then stays on the ready screen.
     #[inline(never)]
-    fn restart_into_dev_mode(&mut self, time: &mut Millis, output: &mut Output) {
+    pub fn restart_into_dev_mode(&mut self, time: &mut Millis, output: &mut Output) {
         if !self.keep_unsaved(time, output, "Restarting") {
             return;
         }
@@ -457,9 +457,12 @@ impl App {
                 self.groove_command(command, time, output, now);
             }
             Command::Peek(address) => crate::peek(output, &mut self.link, time, address),
-            Command::Reboot | Command::Load { .. } | Command::Put { .. } => {}
+            Command::Reboot
+            | Command::DevMode
+            | Command::Load { .. }
+            | Command::Put { .. } => {}
             Command::Unknown => output.text(
-                "# commands: hello, info, dump, load, charger, m4, screen, touch, controls, sound, card, files, streams, get, put, replace, play, groove, kit, keys, sampler, granular, save, open, color, light, picture, press, tap, turn, midi, memory, peek, reboot\r\n",
+                "# commands: hello, info, dump, load, charger, m4, screen, touch, controls, sound, card, files, streams, get, put, replace, play, groove, kit, keys, sampler, granular, save, open, color, light, picture, press, tap, turn, midi, memory, peek, reboot, devmode\r\n",
             ),
         }
     }
@@ -807,9 +810,7 @@ impl App {
         let held = output.sending_picture(now);
         groove.draw(time.now(), held);
         let request = groove.request();
-        if request == Some(Request::DevMode) {
-            self.restart_into_dev_mode(time, output);
-        } else if request == Some(Request::CardMode) {
+        if request == Some(Request::CardMode) {
             self.enter_card_mode(time, output);
         } else if let Some(request) = request {
             self.listing = None;

@@ -332,7 +332,7 @@ rustup with target `thumbv7em-none-eabihf` and component `llvm-tools`. Ghidra 12
 - `.venv/bin/python tests/emulate.py`: run the finished image in an emulator
   (setup: `python3 -m venv .venv && .venv/bin/pip install unicorn`)
 - `python3 tests/pc_tool.py`: test the PC tool
-- `tools/shokado.py hello | info | dump | reboot`: talk to a real Shokado
+- `tools/shokado.py hello | info | dump | reboot | devmode`: talk to a real Shokado
 - `tools/patch_controller.py`: make `private/builds/controller-dump/bento2.bin`, stock's plus
   `tools/controller_patch.rs`. `.venv/bin/python tests/controller_patch.py` runs it in an
   emulator, `tools/check.sh` doesn't
@@ -676,8 +676,9 @@ The flashed build opens the groovebox by itself at power on (the user, 2026-12-2
 `groove` without a number. `docs/shokado/ux.md`, Start, says when it stays on the ready screen
 instead. A build loaded over USB never does: `groove` or Play starts it.
 
-For work from the PC there is the USB dev mode (Proj, System): the ready screen, with the second
-core asleep, over restarts too. `load` also works while the groovebox runs. The mark for it is in
+For work from the PC there is the USB dev mode (`tools/shokado.py devmode`, no button since #183):
+the ready screen, with the second core asleep, over restarts too. A running build from before
+doesn't know the command. `load` also works while the groovebox runs. The mark for it is in
 D3 SRAM (`crash.rs`), so losing power ends it. The emulator's tests set it, unless they ask for
 `autostart`.
 

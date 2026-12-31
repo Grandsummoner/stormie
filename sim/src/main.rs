@@ -95,7 +95,6 @@ fn serve(request: Request, ui: &mut Ui, machine: &mut Machine) {
         Request::Recover | Request::ForgetRecovery | Request::Start => return,
         Request::SaveTemplate => "Templates are only kept on the bento".to_string(),
         Request::BackToStock => "The bento would restart into stock now".to_string(),
-        Request::DevMode => "The bento would restart into its dev mode now".to_string(),
         Request::Projects => {
             machine.list_projects(ui);
             return;
@@ -205,22 +204,21 @@ fn shots(folder: &Path, machine: &mut Machine, ui: &mut Ui) -> std::io::Result<(
     press(ui, machine, buttons::SCENE);
     save(ui, machine, "scene")?;
     press(ui, machine, buttons::PROJ);
-    // The bar's menu, then what it leads to.
-    ui.touch(1244, 460, &mut machine.studio());
-    save(ui, machine, "proj-menu")?;
-    ui.touch(1090, 237, &mut machine.studio());
-    save(ui, machine, "proj-load")?;
-    // Proj again goes to the settings and the monitor, and once more back to the project.
+    // Proj again goes to its next tab, and once more back to the project.
     to_tab(ui, machine, buttons::PROJ, 0);
     save(ui, machine, "proj")?;
     ui.touch(1244, 460, &mut machine.studio());
     save(ui, machine, "proj-menu")?;
-    ui.touch(1090, 181, &mut machine.studio());
-    save(ui, machine, "proj-ask")?;
-    to_tab(ui, machine, buttons::PROJ, 1);
-    save(ui, machine, "system")?;
-    to_tab(ui, machine, buttons::PROJ, 2);
-    save(ui, machine, "monitor")?;
+    ui.touch(1244, 460, &mut machine.studio());
+    for (tab, name) in [(1, "proj-projects"), (2, "proj-setup"), (3, "proj-bento")] {
+        to_tab(ui, machine, buttons::PROJ, tab);
+        if let Some(Request::Projects) = ui.take_request() {
+            machine.list_projects(ui);
+        }
+        save(ui, machine, name)?;
+    }
+    // Leave Proj as it came.
+    to_tab(ui, machine, buttons::PROJ, 0);
     // A track of keys: notes, its presets, and the drawer.
     press(ui, machine, buttons::DOWN);
     press(ui, machine, buttons::SEQ);
@@ -280,18 +278,13 @@ fn instrument_shots(ui: &mut Ui, machine: &mut Machine, save: &mut Save) -> std:
     save(ui, machine, "keys-play-on")?;
     press(ui, machine, buttons::TRACKS);
     save(ui, machine, "tracks-arp")?;
-    to_tab(ui, machine, buttons::PROJ, 1);
-    save(ui, machine, "system")?;
+    // Pad settings, from Setup's menu.
+    to_tab(ui, machine, buttons::PROJ, 2);
     ui.touch(1244, 460, &mut machine.studio());
-    save(ui, machine, "system-menu")?;
+    save(ui, machine, "setup-menu")?;
     ui.touch(1090, 400, &mut machine.studio());
     ui.pad_reading(3, 2704);
     save(ui, machine, "pad-settings")?;
-    // Done, back to the settings.
-    ui.touch(1200, 412, &mut machine.studio());
-    save(ui, machine, "system")?;
-    ui.touch(160, 404, &mut machine.studio());
-    save(ui, machine, "stock-ask")?;
     Ok(())
 }
 

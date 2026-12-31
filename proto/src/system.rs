@@ -1,5 +1,6 @@
 //! The bento's own settings, which belong to no project, and the JSON file they are kept in:
-//! `{"pads": [[down, let go], ...], "click": [level, count-in bars, output], "key": n,
+//! `{"pads": [[down, let go], ...], "click": [level or 0 if off, count-in bars, output],
+//! "click_level": n, "key": n,
 //! "volumes": [master, Out 1, Out 2, Out 3], "start": n, "as_played": n, "saver": n, "screen_off": n, "mpe": n,
 //! "battery": [capacity, drawn, mV], "last": "name"}`, one
 //! pair of pads for each of the 16 pads.
@@ -79,8 +80,11 @@ pub fn write(settings: &Settings, to: &mut impl fmt::Write) -> fmt::Result {
         let comma = if n + 1 < pads.len() { "," } else { "" };
         writeln!(to, "    [{}, {}]{comma}", pad.press, pad.release)?;
     }
-    let (level, count_in, output) = (click.level, click.count_in, click.output);
+    // Builds from before take a level of 0 as off, and don't know the one kept apart.
+    let level = if click.on { click.level } else { 0 };
+    let (count_in, output) = (click.count_in, click.output);
     writeln!(to, "  ],\n  \"click\": [{level}, {count_in}, {output}],")?;
+    writeln!(to, "  \"click_level\": {},", click.level)?;
     writeln!(to, "  \"key\": {},", settings.key)?;
     let [master, first, second, third] = settings.volumes;
     writeln!(to, "  \"volumes\": [{master}, {first}, {second}, {third}],")?;
@@ -127,6 +131,10 @@ pub fn read(text: &str) -> Result<Settings, &'static str> {
             Ok::<_, &'static str>(u8::try_from(number).unwrap_or(u8::MAX))
         };
         click = click::Settings::new(next()?, next()?, next()?);
+    }
+    if let Some((_, value)) = text.split_once("\"click_level\"") {
+        let level = numbers(value).next().ok_or(BAD)??.min(100) as u8;
+        click.level = level.max(click::QUIETEST);
     }
     // A file from before doesn't have it, which is the first choice.
     let key = match text.split_once("\"key\"") {
@@ -235,6 +243,29 @@ mod tests {
         assert_eq!((old.start, old.last), (START_LAST, Text::EMPTY));
         assert!(!old.as_played);
         assert_eq!(old.battery, gauge::Saved::NONE);
+    }
+
+    #[test]
+    fn a_click_that_is_off_keeps_its_volume() {
+        let off = click::Settings {
+            on: false,
+            ..click::Settings::new(70, 0, 0)
+        };
+        let mut text = String::new();
+        let settings = Settings {
+            click: off,
+            ..usual()
+        };
+        write(&settings, &mut text).unwrap();
+        assert_eq!(read(&text).unwrap().click, off);
+        // As a build from before reads it: no click.
+        assert!(text.contains("\"click\": [0, 0, 0]"), "{text}");
+    }
+
+    /// What a file with only the pads is read as.
+    fn usual() -> Settings {
+        let pads = "[1000, 800],".repeat(16);
+        read(&format!("{{\"pads\": [{pads}]}}")).unwrap()
     }
 
     #[test]

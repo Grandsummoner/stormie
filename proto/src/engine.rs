@@ -2231,7 +2231,7 @@ impl Engine {
     fn run_tick(&mut self, source: &Source) {
         if self.counting > 0 {
             if self.counting.is_multiple_of(BEAT) {
-                let level = self.click.count_in_level();
+                let level = self.click.level;
                 self.clicking = click::Sound::start(level, self.counting.is_multiple_of(BAR));
             }
             self.counting -= 1;
@@ -2239,7 +2239,7 @@ impl Engine {
         }
         let project = source.project;
         let tick = self.tick;
-        if self.click.level > 0 && tick.is_multiple_of(BEAT) {
+        if self.click.on && tick.is_multiple_of(BEAT) {
             self.clicking = click::Sound::start(self.click.level, tick.is_multiple_of(BAR));
         }
         if let Some(part) = self.song {

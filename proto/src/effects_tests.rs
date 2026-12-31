@@ -127,17 +127,10 @@ fn switching_the_effect_starts_it_afresh() {
 
 #[test]
 fn every_effect_but_the_reverb_is_offered() {
-    let mut kind = NONE;
-    let offered: Vec<u8> = (0..9)
-        .map(|_| {
-            kind = after(kind);
-            kind
-        })
-        .collect();
-    assert_eq!(
-        offered,
-        [DRIVE, DELAY, FILTER, CHORUS, COMPRESSOR, CRUSHER, TAPE, DRUM, NONE]
-    );
+    let mut offered = OFFERED.to_vec();
+    offered.push(REVERB);
+    offered.sort_unstable();
+    assert_eq!(offered, (0..NAMES.len() as u8).collect::<Vec<_>>());
 }
 
 #[test]
