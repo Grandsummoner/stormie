@@ -372,7 +372,8 @@ Once per clone: `git config core.hooksPath tools/githooks`,
 
 ## Layout
 
-- `controller/`: our `bento2.bin`, for the second chip. One loop, no interrupts. `start.rs` locks its
+- `controller/`: our `bento2.bin`, for the second chip. One loop, and one interrupt, a timer's for the
+  lights. `echo.rs` runs the reverb and delay for the main chip (#79). `start.rs` locks its
   flash, `protection.rs` shuts off the flash and QSPI controllers, `scan.rs` reads pads, knobs and
   buttons, `lights.rs` and `link.rs` do the rest. The sums are in `proto/src/second_chip.rs`, the
   messages in `proto/src/controls.rs`. `tests/second_chip.py` is its emulator.
