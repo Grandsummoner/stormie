@@ -7,6 +7,7 @@ use crate::modulation::sine;
 use crate::sidechain;
 use crate::ui::canvas::*;
 use crate::ui::draw::{name_face, Style, COLUMN};
+use crate::ui::effect_icons::{draw_icon, has_icon, ICON};
 use crate::ui::*;
 
 impl Ui {
@@ -194,13 +195,14 @@ impl Ui {
             meter(canvas, set, f32::from(level) / 100.0, color);
             // The same handle as on a track's volume, to be dragged.
             let cap = top + high - high * i32::from(level.min(100)) / 100;
-            canvas.round(Rect::new(set.x - 18, cap - 3, 60, 7), 3, WHITE);
+            // Centred on the bar, which is 36 wide.
+            canvas.round(Rect::new(set.x - 12, cap - 3, 60, 7), 3, WHITE);
             let number = match heard {
                 REVERB_METER => 0,
                 DELAY_METER => 1,
                 _ => 2,
             };
-            let finger = Rect::new(set.x - 42, top - 2, 84, high + 4);
+            let finger = Rect::new(set.x - 24, top - 2, 84, high + 4);
             self.area(finger, Tap::Level(number));
             for (side, level) in [12, 32].into_iter().zip(studio.engine.level(heard)) {
                 let bar = Rect::new(x + wide / 2 + side, top, 16, high);
@@ -318,8 +320,22 @@ impl Ui {
         let at = Rect::new(x + 20, 16, 200, 28);
         canvas.text(at, title.as_str(), Face::S22, DIM, Align::Left);
         let name = effects::NAMES[usize::from(insert.kind) % effects::NAMES.len()];
-        let at = Rect::new(x, 90, 632, 70);
-        canvas.text(at, name, name_face(insert.kind), TEXT, Align::Center);
+        let mut at = Rect::new(x, 90, 632, 70);
+        let face = name_face(insert.kind);
+        if has_icon(insert.kind) {
+            // The picture and the name, centred as one.
+            const GAP: i32 = 18;
+            let wide = width(name, face);
+            let left = x + (632 - ICON - GAP - wide) / 2;
+            draw_icon(
+                canvas,
+                (left, at.y + (at.high - ICON) / 2),
+                insert.kind,
+                TEXT,
+            );
+            at = Rect::new(left + ICON + GAP, at.y, wide, at.high);
+        }
+        canvas.text(at, name, face, TEXT, Align::Center);
         if insert.kind == effects::DELAY {
             let button = Rect::new(x + 171, 166, 290, 52);
             let style = Style::on(insert.ping_pong, Style::Plain);
