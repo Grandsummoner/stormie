@@ -744,6 +744,8 @@ impl App {
         self.groove = crate::start_groove(output, &mut self.link, time, loudness);
         self.told_gaps = (0, now);
         if let Some(groove) = &mut self.groove {
+            // Also after USB drive mode, which closes it.
+            groove.home();
             groove.set_battery(self.battery, &mut self.gauge);
             if let Err(why) = groove.offer_recovery(time) {
                 if !output.dumping() {

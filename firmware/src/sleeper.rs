@@ -58,7 +58,7 @@ __sleeper:
 );
 
 global_asm!(concat!(
-    ".section .sleeper, \"a\"\n__version: .ascii \"Shokado ",
+    ".section .sleeper, \"a\"\n__version: .ascii \"Stormie ",
     env!("CARGO_PKG_VERSION"),
     "\"\n.space 32 - (. - __version)\n.balign 32\n.previous\n.cpu cortex-m7"
 ));

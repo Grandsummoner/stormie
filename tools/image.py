@@ -225,7 +225,7 @@ def verify():
     starts = int.from_bytes(sleeper[4:8], "little")
     check(SLEEPER + 0x44 < starts < SLEEPER + SLEEPER_LEN and starts & 1, "the second core has its program")
     named = sleeper.find(VERSION_MARK, 0, SLEEPER_LEN)
-    check(sleeper[named + 4 :].startswith(f"Shokado {version()}\0".encode()), "the bootloader finds the version")
+    check(sleeper[named + 4 :].startswith(f"Stormie {version()}\0".encode()), "the bootloader finds the version")
     print("bento2.bin")
     check(len(second) == BENTO2_LEN, f"as long as stock's, {len(second)} bytes, {len(second.rstrip(FREE))} of them ours")
     check_vectors(check, second, CONTROLLER, 0x20004000)
