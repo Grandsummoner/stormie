@@ -1,8 +1,9 @@
 //! The screen packed for the PC's mirror: each run of one colour as its length and the
 //! colour, 2 bytes each. The screens are mostly flat, so this is a small part of them.
 
-/// The longest run, so that packing one never takes long.
-const LONGEST: usize = 4096;
+/// The longest run. A packet of 512 bytes holds 128 of them and is filled between the
+/// other work of the main loop, so this bounds how long that work waits.
+const LONGEST: usize = 64;
 
 /// Pack from `pixels`, 2 bytes each, as much as fits in `out`. Returns the bytes taken and
 /// the bytes written.
