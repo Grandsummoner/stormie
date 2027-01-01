@@ -585,10 +585,9 @@ impl Ui {
     }
 
     fn draw_tracks_strip(&mut self, canvas: &mut Canvas, studio: &Studio) {
-        for track in 0..TRACKS {
+        for (track, of) in studio.project.tracks.iter().enumerate() {
             let at = Rect::new(4 + track as i32 * 79, 60, 75, 92);
             let chosen = track == self.track;
-            let of = &studio.project.tracks[track];
             let fill = if chosen { WHITE } else { PANEL };
             let ink = if chosen { BACKGROUND } else { WHITE };
             canvas.round(at, 8, fill);
