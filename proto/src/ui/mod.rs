@@ -538,6 +538,10 @@ enum Tap {
     PickTrack(u8),
     Length,
     ClearStep,
+    /// The next of the screen brightnesses.
+    Brightness,
+    /// Where the sounds are loaded.
+    Sounds,
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -1035,6 +1035,8 @@ struct Picture {
     sum: u32,
     left: usize,
     since: u32,
+    /// Sent as runs of one colour.
+    packed: bool,
 }
 
 /// Everything waiting to go to the PC: text first, then the dump.
@@ -1123,6 +1125,21 @@ impl Output {
                 sum: !0,
                 left: picture.len(),
                 since: now,
+                packed: false,
+            });
+        }
+    }
+
+    /// The picture on the screen as runs, which takes far less time.
+    fn start_shot(&mut self, pixels: &'static [u8], now: u32) {
+        if !self.dumping() {
+            let _ = write!(self, "# shot starts, {} bytes\r\n", pixels.len());
+            self.file = pixels;
+            self.picture = Some(Picture {
+                sum: !0,
+                left: pixels.len(),
+                since: now,
+                packed: true,
             });
         }
     }
@@ -1150,9 +1167,15 @@ impl Output {
         self.text_len -= len;
 
         if self.text_len == 0 {
-            let n = (self.packet_size - len).min(self.file.len());
-            self.packet[len..len + n].copy_from_slice(&self.file[..n]);
-            self.file = &self.file[n..];
+            let room = &mut self.packet[len..self.packet_size];
+            let (taken, n) = if self.picture.as_ref().is_some_and(|picture| picture.packed) {
+                shokado_proto::digi::runs::pack(self.file, room)
+            } else {
+                let n = room.len().min(self.file.len());
+                room[..n].copy_from_slice(&self.file[..n]);
+                (n, n)
+            };
+            self.file = &self.file[taken..];
             if let Some(picture) = &mut self.picture {
                 picture.sum = shokado_proto::crc32_more(picture.sum, &self.packet[len..len + n]);
                 if self.file.is_empty() {

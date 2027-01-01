@@ -677,6 +677,12 @@ impl Session {
         bento::lights(&self.screens.lights_of(self.engine, self.project), light)
     }
 
+    /// The pads' colours at full brightness, for the PC's mirror.
+    pub fn pads(&self) -> [u32; 16] {
+        let lit = self.screens.lights_of(self.engine, self.project);
+        bento::lights(&lit, 100).pads
+    }
+
     /// What the screens want done with the card.
     pub fn request(&mut self) -> Option<Request> {
         let mut request = self.screens.take_request();

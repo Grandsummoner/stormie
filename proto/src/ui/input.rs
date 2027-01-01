@@ -465,7 +465,9 @@ impl Ui {
             | Tap::ParamPage(_)
             | Tap::PickTrack(_)
             | Tap::Length
-            | Tap::ClearStep => self.tap_grid(tap, studio),
+            | Tap::ClearStep
+            | Tap::Brightness
+            | Tap::Sounds => self.tap_grid(tap, studio),
             Tap::Menu | Tap::Card if self.seq16.on => self.tap_grid(tap, studio),
             Tap::Menu | Tap::Nothing => {}
             Tap::Click => self.switch_click(studio),

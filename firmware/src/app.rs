@@ -145,6 +145,8 @@ fn needs_screen(command: &Command) -> bool {
             | Command::Controls
             | Command::Sound(_)
             | Command::Picture
+            | Command::Leds
+            | Command::Shot
     )
 }
 
@@ -253,7 +255,7 @@ impl App {
                 status::show(self.battery, self.last_restart);
             }
             if screen::start(time).is_ok() {
-                screen::set_light(50);
+                screen::set_light(10);
                 if !woken && self.autostart.is_some() {
                     for frame in 0..BOOT_FRAMES {
                         Display::new().still(|canvas| draw_boot(canvas, frame));
@@ -406,7 +408,8 @@ impl App {
             output.text("# the screen is off, start it with: screen\r\n");
             return;
         }
-        if (needs_screen(&command) && command != Command::Picture)
+        if (needs_screen(&command)
+            && !matches!(command, Command::Picture | Command::Leds | Command::Shot))
             || matches!(
                 command,
                 Command::Screen | Command::Groove(_) | Command::Memory(_) | Command::Play(..)
@@ -449,6 +452,8 @@ impl App {
                 output.text("# ok\r\n");
             }
             Command::Picture => output.start_picture(screen::picture(), now),
+            Command::Leds => self.send_leds(output),
+            Command::Shot => output.start_shot(screen::picture(), now),
             Command::Press(_) | Command::Tap(..) | Command::Turn(..) | Command::Midi(..) => {
                 self.by_hand(&command, output, now);
             }
@@ -520,6 +525,21 @@ impl App {
     }
 
     /// Push a button, tap the screen, turn a knob or play over MIDI for the PC.
+    /// The pads' colours as one line, 16 of RRGGBB.
+    fn send_leds(&mut self, output: &mut Output) {
+        let pads = self.groove.as_ref().map_or([0; 16], |groove| groove.pads());
+        output.text("# leds ");
+        for color in pads {
+            let mut hex = [b' '; 7];
+            for (place, digit) in hex.iter_mut().take(6).enumerate() {
+                let value = color >> (20 - 4 * place) & 15;
+                *digit = b"0123456789abcdef"[value as usize];
+            }
+            output.text(core::str::from_utf8(&hex).unwrap_or(""));
+        }
+        output.text("\r\n");
+    }
+
     fn by_hand(&mut self, command: &Command, output: &mut Output, now: u32) {
         if let (true, Command::Press(button)) = (self.in_card_mode(), command) {
             self.card_button(1 << *button, output, now);

@@ -238,6 +238,16 @@ impl Ui {
                     }
                 }
             }
+            Tap::Brightness => {
+                let now = self.extras.brightness;
+                let next = [5, 10, 25, 50, 100].into_iter().find(|&level| level > now);
+                self.extras.brightness = next.unwrap_or(5);
+                self.system_changed = true;
+            }
+            Tap::Sounds => {
+                self.seq16.on = false;
+                self.page = Page::Inst;
+            }
             // The project's screens, where unsaved changes are asked about too.
             Tap::Menu | Tap::Card => {
                 self.seq16.on = false;
@@ -568,18 +578,15 @@ impl Ui {
             color,
             Align::Left,
         );
-        let state = if studio.engine.playing() {
-            "PLAY"
-        } else {
-            "STOP"
-        };
-        canvas.text(
-            Rect::new(880, 4, 100, 48),
-            state,
-            Face::B26,
-            WHITE,
-            Align::Left,
-        );
+        if studio.engine.playing() {
+            let at = Rect::new(806, 4, 70, 48);
+            canvas.text(at, "PLAY", Face::B26, AMBER, Align::Left);
+        }
+        let light = text(format_args!("LIGHT {}%", self.extras.brightness));
+        let at = Rect::new(884, 6, 98, 44);
+        canvas.round(at, 8, PANEL);
+        canvas.text(at, light.as_str(), Face::B18, WHITE, Align::Center);
+        self.area(at, Tap::Brightness);
         self.boxed(canvas, Rect::new(990, 6, 140, 44), "USB", None, Tap::Card);
         self.boxed(canvas, Rect::new(1138, 6, 136, 44), "MENU", None, Tap::Menu);
     }
@@ -668,6 +675,19 @@ impl Ui {
         };
         let at = Rect::new(656, 62, 300, 48);
         canvas.text(at, title.as_str(), Face::B31, WHITE, Align::Left);
+        if self.seq16.selected.is_none() {
+            // A new project's tracks are silent until something is loaded.
+            let track = &studio.project.tracks[self.track];
+            let samples = matches!(track.kind, DRUMS | KEYS);
+            let silent = samples && track.slots.iter().all(|slot| slot.sample == 0);
+            let (label, lit) = if silent {
+                ("NO SOUND - LOAD", Some(AMBER))
+            } else {
+                ("SOUNDS", None)
+            };
+            let at = Rect::new(1020, 62, 254, 46);
+            self.boxed(canvas, at, label, lit, Tap::Sounds);
+        }
         if let Some(step) = self.seq16.selected {
             let label = text(format_args!("STEP {}", step + 1));
             let at = Rect::new(940, 62, 170, 48);

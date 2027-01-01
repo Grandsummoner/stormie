@@ -2890,3 +2890,14 @@ fn proj_leaves_the_steps_for_its_menu() {
     setup.press(buttons::PROJ);
     assert!(!setup.ui.seq16.on);
 }
+
+#[test]
+fn the_screen_dims_to_5_from_the_main_screen() {
+    let mut setup = Setup::new();
+    setup.press(buttons::REC);
+    setup.ui.extras.brightness = 100;
+    setup.tap(Tap::Brightness);
+    assert_eq!(setup.ui.extras.brightness, 5);
+    setup.tap(Tap::Brightness);
+    assert_eq!(setup.ui.extras.brightness, 10);
+}

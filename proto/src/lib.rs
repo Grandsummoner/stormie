@@ -173,6 +173,10 @@ pub enum Command {
     Light(u32),
     /// Send what is on the screen to the PC.
     Picture,
+    /// Send the colours of the 16 pads.
+    Leds,
+    /// Send the screen packed in runs.
+    Shot,
     /// Push a button of the groovebox and let it go, counted from 0.
     Press(usize),
     /// Tap the groovebox's screen here.
@@ -233,6 +237,8 @@ impl LineParser {
             b"screen" => Some(Command::Screen),
             b"charger" => Some(Command::Charger),
             b"picture" => Some(Command::Picture),
+            b"leds" => Some(Command::Leds),
+            b"shot" => Some(Command::Shot),
             b"m4" => Some(Command::SecondCore(false)),
             b"m4 start" => Some(Command::SecondCore(true)),
             b"touch" => Some(Command::Touch),
