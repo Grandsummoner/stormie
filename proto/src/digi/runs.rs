@@ -1,9 +1,16 @@
 //! The screen packed for the PC's mirror: each run of one colour as its length and the
 //! colour, 2 bytes each. The screens are mostly flat, so this is a small part of them.
 
-/// The longest run. A packet of 512 bytes holds 128 of them and is filled between the
-/// other work of the main loop, so this bounds how long that work waits.
-const LONGEST: usize = 64;
+/// The longest run. One reply holds about 110, so this bounds how much one request reads.
+const LONGEST: usize = 128;
+
+/// A quick sum of a part of the screen, for the PC to see whether it changed.
+pub fn sum(pixels: &[u8]) -> u32 {
+    let (words, _) = pixels.as_chunks::<4>();
+    words.iter().fold(0x811c_9dc5, |sum, &word| {
+        (sum ^ u32::from_le_bytes(word)).wrapping_mul(0x0100_0193)
+    })
+}
 
 /// Pack from `pixels`, 2 bytes each, as much as fits in `out`. Returns the bytes taken and
 /// the bytes written.

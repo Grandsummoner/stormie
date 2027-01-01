@@ -14,7 +14,6 @@ import json
 import os
 import sys
 import time
-import zlib
 from pathlib import Path
 
 import numpy as np
@@ -49,31 +48,56 @@ def find(named):
     )
 
 
+PIXELS = 1280 * HEIGHT
+BLOCKS = 16
+
+
+class Screen:
+    """The last picture, brought up to date piece by piece."""
+
+    def __init__(self):
+        self.pixels = bytearray(PIXELS * 2)
+        self.sums = {}
+
+    def update(self, port):
+        size = PIXELS // BLOCKS
+        for block in range(BLOCKS):
+            port.write(b"sum %d\n" % block)
+            total = wait_for(port, f"# sum {block} ", 3).split()[-1]
+            if self.sums.get(block) != total:
+                self.fetch(port, block * size, (block + 1) * size)
+                self.sums[block] = total
+        return bytes(self.pixels)
+
+    def fetch(self, port, at, end):
+        tries = 0
+        while at < end:
+            port.write(b"part %d %d\n" % (at, end))
+            words = wait_for(port, f"# part {at} ", 3).split()
+            try:
+                upto, packed = int(words[3]), bytes.fromhex(words[4])
+                data = b"".join(
+                    packed[i + 2 : i + 4] * int.from_bytes(packed[i : i + 2], "little")
+                    for i in range(0, len(packed), 4)
+                )
+                if not at < upto <= end or len(data) != (upto - at) * 2:
+                    raise ValueError
+            except (ValueError, IndexError):
+                # A line that got mixed with another: ask again.
+                tries += 1
+                if tries > 3:
+                    raise ValueError("the screen keeps arriving damaged") from None
+                continue
+            self.pixels[at * 2 : upto * 2] = data
+            at, tries = upto, 0
+
+
+_screen = Screen()
+
+
 def shot(port):
-    """The screen's pixels, sent as runs of one colour: a length and a colour, 2 bytes each."""
-    port.write(b"shot\n")
-    size = int(wait_for(port, "# shot starts", 2).split()[-2])
-    data, got, used, end = bytearray(), bytearray(), 0, time.time() + 20
-    while len(data) < size:
-        if time.time() > end:
-            raise ValueError("the picture stopped part way")
-        got += port.read(max(1, port.in_waiting))
-        while len(data) < size and len(got) - used >= 4:
-            data += got[used + 2 : used + 4] * int.from_bytes(
-                got[used : used + 2], "little"
-            )
-            used += 4
-    # What came after the runs is the start of the last line.
-    tail = bytes(got[used:])
-    while b"picture ends" not in tail or not tail.endswith(b"\n"):
-        more = port.readline()
-        if not more:
-            raise ValueError("the picture has no end")
-        tail += more
-    crc = int(tail.split()[-1], 16)
-    if len(data) != size or zlib.crc32(got[:used]) != crc:
-        raise ValueError("the picture arrived damaged")
-    return bytes(data)
+    """The screen's pixels. Only the parts that changed are asked for again."""
+    return _screen.update(port)
 
 
 def upright(data):

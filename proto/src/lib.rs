@@ -175,8 +175,10 @@ pub enum Command {
     Picture,
     /// Send the colours of the 16 pads.
     Leds,
-    /// Send the screen packed in runs.
-    Shot,
+    /// Send the runs of the screen from one pixel up to another, as many as fit a reply.
+    Part(u32, u32),
+    /// Send a sum of one 16th of the screen.
+    Sum(u32),
     /// Push a button of the groovebox and let it go, counted from 0.
     Press(usize),
     /// Tap the groovebox's screen here.
@@ -238,7 +240,6 @@ impl LineParser {
             b"charger" => Some(Command::Charger),
             b"picture" => Some(Command::Picture),
             b"leds" => Some(Command::Leds),
-            b"shot" => Some(Command::Shot),
             b"m4" => Some(Command::SecondCore(false)),
             b"m4 start" => Some(Command::SecondCore(true)),
             b"touch" => Some(Command::Touch),
@@ -267,6 +268,13 @@ pub fn put_target(path: &str) -> Result<(&str, &str), &'static str> {
 fn with_values(line: &[u8]) -> Option<Command> {
     let line = core::str::from_utf8(line).ok()?;
     // Names may have spaces, so they take the rest of the line.
+    if let Some(rest) = line.strip_prefix("part ") {
+        let (from, to) = rest.split_once(' ')?;
+        return Some(Command::Part(from.parse().ok()?, to.parse().ok()?));
+    }
+    if let Some(block) = line.strip_prefix("sum ") {
+        return block.parse().ok().map(Command::Sum);
+    }
     if let Some(path) = line.strip_prefix("files ") {
         return Path::new(path.trim_ascii()).map(Command::Files);
     }

@@ -135,6 +135,33 @@ pub struct App {
 #[path = "card_mode.rs"]
 mod card_mode;
 
+/// A sum of one 16th of the screen, so that the PC asks only for what changed.
+fn send_sum(output: &mut Output, block: u32) {
+    let pixels = screen::picture();
+    let size = pixels.len() / 16;
+    let start = (block as usize % 16) * size;
+    let sum = shokado_proto::digi::runs::sum(&pixels[start..start + size]);
+    let _ = write!(output, "# sum {block} {sum:08x}\r\n");
+}
+
+/// One reply's worth of the screen, for the PC's mirror: `# part from next runs`.
+fn send_part(output: &mut Output, from: u32, to: u32) {
+    let pixels = screen::picture();
+    let end = (to as usize).min(pixels.len() / 2);
+    let start = (from as usize).min(end);
+    let mut packed = [0; 440];
+    let (taken, n) = shokado_proto::digi::runs::pack(&pixels[2 * start..2 * end], &mut packed);
+    let _ = write!(output, "# part {start} {} ", start + taken / 2);
+    for run in packed[..n].as_chunks::<4>().0 {
+        let _ = write!(
+            output,
+            "{:02x}{:02x}{:02x}{:02x}",
+            run[0], run[1], run[2], run[3]
+        );
+    }
+    output.text("\r\n");
+}
+
 /// Is this command of no use with the screen off?
 fn needs_screen(command: &Command) -> bool {
     matches!(
@@ -146,7 +173,8 @@ fn needs_screen(command: &Command) -> bool {
             | Command::Sound(_)
             | Command::Picture
             | Command::Leds
-            | Command::Shot
+            | Command::Part(..)
+            | Command::Sum(_)
     )
 }
 
@@ -381,6 +409,7 @@ impl App {
     }
 
     /// Run a command from the PC. The ones about the USB connection itself aren't ours.
+    #[allow(clippy::too_many_lines)] // One arm for each command.
     pub fn command(
         &mut self,
         command: Command,
@@ -409,7 +438,10 @@ impl App {
             return;
         }
         if (needs_screen(&command)
-            && !matches!(command, Command::Picture | Command::Leds | Command::Shot))
+            && !matches!(
+                command,
+                Command::Picture | Command::Leds | Command::Part(..) | Command::Sum(_)
+            ))
             || matches!(
                 command,
                 Command::Screen | Command::Groove(_) | Command::Memory(_) | Command::Play(..)
@@ -452,8 +484,7 @@ impl App {
                 output.text("# ok\r\n");
             }
             Command::Picture => output.start_picture(screen::picture(), now),
-            Command::Leds => self.send_leds(output),
-            Command::Shot => output.start_shot(screen::picture(), now),
+            Command::Leds | Command::Part(..) | Command::Sum(_) => self.mirror(&command, output),
             Command::Press(_) | Command::Tap(..) | Command::Turn(..) | Command::Midi(..) => {
                 self.by_hand(&command, output, now);
             }
@@ -525,6 +556,15 @@ impl App {
     }
 
     /// Push a button, tap the screen, turn a knob or play over MIDI for the PC.
+    /// What the PC's mirror asks for, each answered with one short line.
+    fn mirror(&mut self, command: &Command, output: &mut Output) {
+        match *command {
+            Command::Part(from, to) => send_part(output, from, to),
+            Command::Sum(block) => send_sum(output, block),
+            _ => self.send_leds(output),
+        }
+    }
+
     /// The pads' colours as one line, 16 of RRGGBB.
     fn send_leds(&mut self, output: &mut Output) {
         let pads = self.groove.as_ref().map_or([0; 16], |groove| groove.pads());
